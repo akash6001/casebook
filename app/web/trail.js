@@ -2,21 +2,23 @@
 import { $, $$, S, ICON, api, esc, guard, paperUrl, refresh, short, toast, today, dialog } from './ui.js';
 
 const KEY = 'pd.detour';
-export const activeId = () => { const i = localStorage.getItem(KEY); return i && S.question?.has(i) ? i : ''; };
-export const setActive = i => { i ? localStorage.setItem(KEY, i) : localStorage.removeItem(KEY); drawTrail(); };
+// The questions being followed, outermost first. A question can have a parent that was never followed itself.
+const stack = () => { const v = localStorage.getItem(KEY) || ''; let l; try { l = v[0] === '[' ? JSON.parse(v) : v ? chain(v).map(q => q.id) : []; } catch { l = []; } return l.filter(i => S.question?.has(i)); };
+const keep = l => { l.length ? localStorage.setItem(KEY, JSON.stringify(l)) : localStorage.removeItem(KEY); drawTrail(); };
+export const activeId = () => stack().pop() || '';
 /** Questions from the outermost to this one. */
 export function chain(id) { const out = []; for (let q = S.question.get(id); q && !out.includes(q); q = S.question.get(q.parent)) out.unshift(q); return out; }
 export const spotUrl = q => q.paper && S.paper.has(q.paper) ? paperUrl(q.paper, q.page, q.y) : q.parent && S.question.has(q.parent) ? '#/question/' + q.parent : '#/questions';
 export const place = q => { const p = S.paper.get(q.paper); return p ? `${short(p.meta.title, 44)}${q.page ? ', p. ' + q.page : q.place ? ', ' + q.place : ''}` : q.paper ? 'a paper you removed' : ''; };
 
-export function follow(id) { setActive(id); location.hash = '#/question/' + id; }
+export function follow(id) { const up = chain(id).map(q => q.id); keep([...stack().filter(i => i !== id && up.includes(i)), id]); location.hash = '#/question/' + id; }
 /** Leave a detour: close it or keep it open, step out one level, go to the exact spot. */
 export const goBack = guard(async (id, status) => {
   if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words on this page. Leave anyway?')) return;
   S.dirty = false;
   const q = S.question.get(id);
   if (status && status !== q.status) { await api('question', { id, status, date: today() }, 'PUT'); await refresh(); }
-  setActive(q.parent && S.question.has(q.parent) ? q.parent : '');
+  keep(stack().filter(i => i !== id));
   const u = spotUrl(q);
   if (location.hash === u) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = u;
   toast(status === 'answered' ? 'Answered. Back where you left off.' : 'Left open. Back where you left off.');
@@ -42,16 +44,16 @@ export function drawTrail() {
 export function ask({ paper = '', page = 0, y = 0, quote = '' } = {}) {
   const parent = activeId(), pq = parent && S.question.get(parent);
   const d = dialog('Ask a question', `${quote ? `<div class="origin">${esc(short(quote, 260))}</div>` : ''}
-    <label class="f" for="aq">What don't you understand?</label><input class="inp" id="aq" style="width:100%" placeholder="e.g. Why does the particle count matter here?">
-    ${pq ? `<label style="display:block;margin-top:12px;font-size:14px"><input type="checkbox" id="ap" checked> It came up while following “${esc(short(pq.title, 60))}”</label>` : ''}
+    <label class="f" for="aq">Your question</label><input class="inp" id="aq" style="width:100%" placeholder="e.g. Why does the particle count matter here?">
+    ${pq ? `<label style="display:block;margin-top:12px;font-size:14px"><input type="checkbox" id="ap" checked> Follow-up to “${esc(short(pq.title, 60))}”</label>` : ''}
     <p class="sub">${paper ? `You can come back to p. ${page} of this paper at any time.` : 'It won\'t be tied to a spot in a paper.'}</p>`,
-    `<button class="btn" data-k>Save for later</button><button class="btn pri" data-f>Look into it now</button>`);
+    `<button class="btn" data-f>Look into it now</button><button class="btn pri" data-k>Save</button>`);
   const input = $('#aq', d); input.focus();
   const go = guard(async now => {
     const r = await api('question', { title: input.value, paper, page, y, quote, parent: pq && $('#ap', d).checked ? parent : '', date: today() });
     await refresh(); d.close();
-    if (now) follow(r.id); else { drawTrail(); toast('Saved. It\'s on your Questions page.'); }
+    if (now) follow(r.id); else { drawTrail(); toast('Question saved'); }
   });
   $('[data-k]', d).addEventListener('click', () => go(false)); $('[data-f]', d).addEventListener('click', () => go(true));
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(true); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(false); });
 }

@@ -304,6 +304,29 @@ class Clock(DeskCase):
         self.assertRegex(me()["opened"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")
         self.assertRegex(me()["annotated"], r"^\d{4}-\d\d-\d\dT")  # taking a highlight away is a change too
 
+    def test_question_keeps_its_passage(self):
+        k = self.paper()
+        i = self.call("question", {"title": "Why?", "paper": k, "page": 2, "y": .3, "rects": [[.1, .2, .3, .04], ["x"], [9, 9, 9, 9]]})["id"]
+        q = lambda: next(q for q in self.call("state")["questions"] if q["id"] == i)
+        self.assertEqual(q()["rects"], [[.1, .2, .3, .04]])
+        self.call("question", {"id": i, "status": "answered"}, "PUT")
+        self.assertEqual(q()["rects"], [[.1, .2, .3, .04]])
+
+    def test_papers_that_need_a_look(self):
+        k = self.call("paper", {"meta": {"title": "Only a title here"}})["key"]
+        me = lambda: next(p for p in self.call("state")["papers"] if p["id"] == k)
+        self.assertEqual(me()["trouble"], ["details"])
+        pdf = self.d.path("paper", k).parent / "x.pdf"
+        pdf.write_bytes(b"<html>login page</html>")
+        self.assertEqual(me()["trouble"], ["damaged", "details"])
+        up = self.call("upload", raw=b"%PDF-1.4 fine", method="POST")["upload"]
+        self.assertIn("already has", self.fails(400, "attach", {"key": k, "upload": up}))
+        self.call("attach", {"key": k, "upload": up, "replace": True})
+        self.assertEqual(me()["trouble"], ["details"])
+        self.assertTrue(any(f.name.endswith("x.pdf") for f in (self.d.root / ".trash").iterdir()))
+        self.call("pdf-trouble?key=" + k, {"why": "locked"}, "PUT")
+        self.assertEqual(me()["trouble"], ["locked", "details"])
+
     def test_unreadable_log_is_kept(self):
         k = self.paper()
         p = self.d.root / "reading/log-2026-12.json"

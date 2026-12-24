@@ -5,6 +5,8 @@ import json
 import mimetypes
 import os
 import re
+import sys
+import shlex
 import time
 import traceback
 import urllib.parse
@@ -21,6 +23,10 @@ for t, e in (("text/javascript", ".mjs"), ("text/javascript", ".js"), ("font/wof
     mimetypes.add_type(t, e)
 MAX_UPLOAD = 300 * 1024 * 1024
 TEXTY = re.compile(r"\.(py|m|jl|r|js|mjs|ts|c|cc|cpp|h|hpp|rs|sh|java|lua|xml|urdf|sdf|mjcf|launch|csv|json|yaml|yml|txt|md|ipynb|html?|toml|cfg|ini|cmake|tex|bib)$", re.I)
+
+
+# how to start this app again, shown when a page loses it
+START = f"cd {shlex.quote(str(Path(__file__).resolve().parent.parent))} && python3 desk.py" + "".join(" " + shlex.quote(a) for a in sys.argv[1:] if a != "--no-browser")
 
 
 def make_handler(desk: Desk):
@@ -165,7 +171,7 @@ def make_handler(desk: Desk):
             return fn(b, q)
 
         def get_state(self, q):
-            self.ok(desk.state())
+            self.ok({**desk.state(), "start": START})
 
         def get_paper(self, q):
             p = desk.paper(q["key"])
@@ -248,7 +254,7 @@ def make_handler(desk: Desk):
             self.ok(desk.add_paper(meta, self.upload_path(b.get("upload")), url))
 
         def post_attach(self, b, q):
-            desk.attach_pdf(b["key"], self.upload_path(b["upload"]))
+            desk.attach_pdf(b["key"], self.upload_path(b["upload"]), bool(b.get("replace")))
             self.ok()
 
         def post_bibtex(self, b, q):
@@ -317,6 +323,16 @@ def make_handler(desk: Desk):
         def put_code_link(self, b, q):
             desk.link_code(b["key"], b)
             self.ok(desk.code(b["key"]))
+
+        def get_ping(self, q):
+            self.ok()
+
+        def put_pdf_trouble(self, b, q):
+            why = b.get("why") or ""
+            if why not in ("", "damaged", "locked"):
+                raise ValueError("unknown problem")
+            desk.pdf_trouble(q["key"], why)
+            self.ok()
 
         def put_opened(self, b, q):
             self.ok({"opened": desk.mark_opened(q["key"])})

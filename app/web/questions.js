@@ -1,8 +1,9 @@
 // Questions: all of them as trees, and one question's page.
 import { $, $$, S, ICON, api, askText, chipEditor, tagUrl, menu, dur, esc, guard, ownWords, paperUrl, plural, refresh, setMain, short, toast, today, trash, copy } from './ui.js';
-import { activeId, ask, chain, drawTrail, follow, goBack, place, setActive, spotUrl } from './trail.js';
+import { activeId, ask, chain, drawTrail, follow, goBack, place, spotUrl } from './trail.js';
 import { noteCard, pasteNote, targetName } from './notes.js';
 import { passage } from './reader.js';
+import { addFollowUp, questionList } from './qbox.js';
 
 const QS = { open: 'Open', answered: 'Answered', dropped: 'Not needed' };
 const mark = { open: '?', answered: '✓', dropped: '–' };
@@ -34,17 +35,17 @@ export function viewQuestions(params) {
 export async function viewQuestion(id) {
   const q = S.question.get(id); if (!q) throw new Error('That question isn\'t here any more.');
   drawTrail();
-  const p = S.paper.get(q.paper), notes = S.notes.filter(n => n.on === 'question:' + id), kids = S.questions.filter(x => x.parent === id), on = activeId() === id, up = chain(id).slice(0, -1);
+  const p = S.paper.get(q.paper), notes = S.notes.filter(n => n.on === 'question:' + id), on = activeId() === id, up = chain(id).slice(0, -1);
   const el = setMain(`<div class="crumb"><a href="#/questions">Questions</a>${up.map(x => ` / <a href="#/question/${x.id}">${esc(x.title)}</a>`).join('')}</div>
     <div class="pagehead" style="margin-bottom:14px"><h1>${esc(q.title)}</h1><span class="pill ${q.status}">${QS[q.status]}</span>${q.status !== 'open' ? '<button class="btn" data-a="open">Open it again</button>' : on ? '' : '<button class="btn" data-a="answered">Mark as answered</button><button class="btn pri" data-a="follow">Look into it now</button>'}
-      ${menu(ICON.more, `<button id="sub">Ask a follow-up</button><button id="re">Reword it</button>${q.status === 'open' ? '<button data-a="dropped">Not needed after all</button>' : ''}<button id="del" class="danger">Delete</button>`, 'right')}</div>
+      ${menu(ICON.more, `<button id="re">Reword it</button>${q.status === 'open' ? '<button data-a="dropped">Not needed after all</button>' : ''}<button id="del" class="danger">Delete</button>`, 'right')}</div>
     <div class="two"><div>
       ${p ? `<div class="card" style="margin-bottom:14px"><h3>What raised it</h3>${q.quote ? `<div class="origin">${esc(q.quote)}</div>` : ''}${p.hasPdf && q.page ? `<a class="crop" id="crop" href="${spotUrl(q)}" aria-label="Open the paper at this passage"></a>` : ''}<p style="margin:10px 0 0;font-size:14.5px"><a href="${spotUrl(q)}">${esc(p.meta.title)}${q.page ? ', page ' + q.page : ''}</a></p></div>` : ''}
       <div id="own"></div><div id="notes"></div><label class="f">Tags</label><div id="qt"></div></div>
     <div><div class="card answer"><h3>Find the answer</h3>
         <label class="f" for="fq">In your papers and notes</label><input class="inp" type="search" id="fq" style="width:100%"><div id="fr"></div>
         <span class="f">With Claude</span><div class="toolbar" style="margin:0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste Claude's note</button></div></div>
-      ${kids.length ? `<div class="card" style="margin-top:12px"><h3>What this led to</h3>${questionTree(kids)}</div>` : ''}
+      <div class="card" style="margin-top:12px"><h3>Follow-ups</h3><div id="fu"></div><input class="inp" id="fun" style="width:100%;margin-top:8px" placeholder="Add a follow-up, then Enter" aria-label="Add a follow-up" autocomplete="off"></div>
       ${q.visited.length ? `<div class="card" style="margin-top:12px"><h3>Papers you opened on the way</h3>${q.visited.map(k => S.paper.get(k)).filter(Boolean).map(x => `<div class="row"><a class="t" href="${paperUrl(x.id)}">${esc(x.meta.title)}</a></div>`).join('')}</div>` : ''}</div></div>`);
   ownWords($('#own'), { title: 'My answer', text: q.answer, hint: 'What you found', ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
   chipEditor($('#qt'), q.tags, { draw: (t, x) => `<span class="pill"><a href="${tagUrl(t)}" style="text-decoration:none">${esc(t)}</a>${x}</span>`, options: S.tags.map(t => t.title), placeholder: 'Add a tag', save: tags => api('question', { id, tags }, 'PUT') });
@@ -56,7 +57,9 @@ export async function viewQuestion(id) {
   })));
   const again = () => viewQuestion(id);
   $('#paste').addEventListener('click', () => pasteNote({ question: id, paper: q.paper, done: again }));
-  $('#sub').addEventListener('click', () => { setActive(id); ask({ }); });
+  const below = () => { const out = new Set([id]); for (let n = 0; n !== out.size;) { n = out.size; for (const x of S.questions) if (out.has(x.parent)) out.add(x.id); } out.delete(id); return S.questions.filter(x => out.has(x.id)); };
+  const fl = questionList($('#fu'), { list: below });
+  $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   $('#prompt').addEventListener('click', () => copy(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title).`, 'Copied. Paste it into any Claude chat.'));
   $('#del').addEventListener('click', guard(() => trash('question', id, `“${short(q.title)}”`, '#/questions')));

@@ -1,7 +1,7 @@
 // The PDF reader: highlights, margin notes, question pins, code pins.
-import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, toast, today } from './ui.js';
+import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
 import { guessTitle, joined, oldGuess } from './pdftext.js';
-import { ask, setActive } from './trail.js';
+import { askBox, closeBox, questionBox, samePlace } from './qbox.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
 const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
@@ -28,7 +28,14 @@ export async function openReader(d, params, hooks) {
   const lib = await pdfjs(), pagesEl = $('#pages'), listEl = $('#annlist');
   let doc;
   try { doc = await lib.getDocument({ url: '/pdf/' + d.id, cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: './vendor/pdfjs/standard_fonts/' }).promise; }
-  catch (e) { pagesEl.innerHTML = `<p class="err" style="padding:16px">This PDF could not be opened: ${esc(e.message)}</p>`; return null; }
+  catch (e) {
+    if (e.name === 'UnexpectedResponseException' && !e.status || /failed to fetch|load failed|networkerror/i.test(e.message)) { stopped(); addEventListener('desk-back', () => location.reload(), { once: true }); return null; }
+    const locked = e.name === 'PasswordException'; await api('pdf-trouble?key=' + d.id, { why: locked ? 'locked' : 'damaged' }, 'PUT').catch(() => {}); refresh();
+    pagesEl.innerHTML = `<div class="trouble"><h2>${locked ? 'This PDF needs a password' : 'This PDF can\'t be opened'}</h2><p>${locked ? 'Save a copy without the password, then add it here.' : 'The file is damaged, or it was only partly downloaded. Download the paper again, check that it opens in another app, then add it here.'}</p><label class="btn pri">Choose another copy<input type="file" accept="application/pdf" hidden></label><p class="sub">Your notes, tags and questions stay. The old file moves to .trash.</p></div>`;
+    $('input', pagesEl).addEventListener('change', guard(async ev => { const f = ev.target.files[0]; if (!f) return; const u = await api('upload', await f.arrayBuffer()); await api('attach', { key: d.id, upload: u.upload, replace: true }); await refresh(); toast('PDF replaced'); dispatchEvent(new HashChangeEvent('hashchange')); }));
+    return null;
+  }
+  if (S.paper.get(d.id)?.trouble?.some(x => x !== 'details')) api('pdf-trouble?key=' + d.id, { why: '' }, 'PUT').then(refresh).catch(() => {});
   if (!pagesEl.isConnected) return null;
   const ann = d.annotations; ann.items ||= [];
   const zk = 'pd.zoom2.' + d.id, sizes = [], divs = [], done = new Set();
@@ -60,7 +67,7 @@ export async function openReader(d, params, hooks) {
   }
   function marks(n) {
     const div = divs[n - 1]; if (!div || !done.has(n)) return;
-    $$('.hl,.hlpin,.qpin,.cpin', div).forEach(x => x.remove());
+    $$('.hl,.hlpin,.ql1,.qpin,.cpin', div).forEach(x => x.remove());
     const put = (tag, cls, css, text = '') => { const e = document.createElement(tag); e.className = cls; Object.assign(e.style, css); e.textContent = text; div.append(e); return e; };
     for (const a of ann.items.filter(a => a.page === n)) {
       const bg = COLORS[a.color] || COLORS.yellow;
@@ -69,10 +76,11 @@ export async function openReader(d, params, hooks) {
       if (a.note && a.rects[0]) { const r = a.rects[0], p = put('div', 'hlpin', { left: Math.min(98, (r[0] + r[2]) * 100) + '%', top: r[1] * 100 + '%', background: bg }); p.title = a.note; p.addEventListener('click', e => { e.stopPropagation(); noteBox(a, p.getBoundingClientRect()); }); }
     }
     let lastY = -1;
-    for (const q of S.questions.filter(q => q.paper === d.id && q.page === n).sort((a, b) => a.y - b.y)) {
+    for (const q of S.questions.filter(q => q.paper === d.id && q.page === n && !samePlace(q)).sort((a, b) => a.y - b.y)) {
+      if (q.rects.length) { const g = put('div', 'ql1 ' + q.status, {}); for (const r of q.rects) { const e = document.createElement('i'); Object.assign(e.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%' }); g.append(e); } }
       const y = Math.max(q.y, lastY < 0 ? 0 : lastY + 26 / div.clientHeight); lastY = y;
       const p = put('a', 'qpin ' + q.status, { top: y * 100 + '%' }, q.status === 'answered' ? '✓' : '?');
-      p.href = '#/question/' + q.id; p.title = `${q.title} (${q.status})`; p.addEventListener('click', () => { if (q.status === 'open') setActive(q.id); });
+      p.href = '#/question/' + q.id; p.dataset.q = q.id; p.title = q.title; p.setAttribute('aria-label', `Question: ${q.title}`); p.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); questionBox(q.id, p.getBoundingClientRect()); });
     }
     const cs = hooks.code().filter(f => +f.page === n);
     if (cs.length) { const p = put('a', 'cpin', {}, '▶ ' + cs.length); p.href = paperUrl(d.id, 0, 0, 'code'); p.title = 'Code for this page: ' + cs.map(f => f.result || f.path).join(', '); p.addEventListener('click', e => { e.preventDefault(); hooks.side(); hooks.tab('code'); }); }
@@ -110,6 +118,8 @@ export async function openReader(d, params, hooks) {
   pagesEl.addEventListener('click', e => {
     const pg = e.target.closest('.pg'); if (!pg || !getSelection().isCollapsed || e.target.closest('a,.hlpin')) return;
     const b = pg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+    const inside = rs => rs.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]), q = S.questions.find(q => q.paper === d.id && q.page === +pg.dataset.n && !samePlace(q) && inside(q.rects));
+    if (q) return questionBox(q.id, { left: e.clientX, top: e.clientY - 10, bottom: e.clientY + 10 });
     const a = ann.items.find(a => a.page === +pg.dataset.n && a.rects.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])); if (a) noteBox(a, { left: e.clientX, top: e.clientY - 8, bottom: e.clientY + 8 });
   });
   const save = () => api('annotations?key=' + d.id, ann, 'PUT');
@@ -137,7 +147,8 @@ export async function openReader(d, params, hooks) {
   $('#wide').addEventListener('click', () => { const hide = !$('#pp').classList.contains('noside'); hide ? localStorage.setItem('pd.noside', 1) : localStorage.removeItem('pd.noside'); side(hide); setTimeout(() => zoom(fit()), 40); });
   hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
   if (!localStorage.getItem('pd.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('pd.tip', 1); $('#tip').hidden = true; }); }
-  $('#askp').addEventListener('click', () => ask({ paper: d.id, page: pos.page, y: pos.y }));
+  const askPage = () => askBox($('#askp').getBoundingClientRect(), { paper: d.id, page: pos.page, y: pos.y }, { saved: hooks.asked });
+  $('#askp').addEventListener('click', askPage);
   const off = onTick((st, s, held) => { const c = $('#clock'); if (!c) return off(); const time = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; c.className = 'clock ' + (st === 'on' ? 'on' : 'off'); c.textContent = st === 'on' ? time : st === 'paused' ? 'paused ' + time : 'just looking'; const tip = st === 'looking' ? 'Not counting yet. It starts once you stay on a page, or select, write or ask something. Click to start it now.' : held ? 'Paused by you. Click to go on.' : st === 'paused' ? 'Paused because you stopped. It goes on when you do. Click to keep it paused.' : 'Reading time on this visit. Click to pause.'; if (c.title !== tip) { c.title = tip; c.setAttribute('aria-label', `Reading clock, ${c.textContent}. ${tip}`); } });
   $('#clock').addEventListener('click', toggleClock);
 
@@ -155,7 +166,7 @@ export async function openReader(d, params, hooks) {
     pop.style.left = Math.max(8, Math.min(innerWidth - 390, last.left)) + 'px'; pop.style.top = Math.max(8, last.top - 48) + 'px'; document.body.append(pop);
     $$('button', pop).forEach(b => b.addEventListener('mousedown', guard(async e => {
       e.preventDefault(); e.stopPropagation(); const page = +pg.dataset.n, merged = merge(rects); kill();
-      if (b.dataset.ask) { sel.removeAllRanges(); return ask({ paper: d.id, page, y: merged[0][1], quote: text }); }
+      if (b.dataset.ask) { sel.removeAllRanges(); const g = document.createElement('div'); g.className = 'ql1 open'; g.innerHTML = merged.map(r => `<i style="left:${r[0] * 100}%;top:${r[1] * 100}%;width:${r[2] * 100}%;height:${r[3] * 100}%"></i>`).join(''); pg.append(g); return askBox(last, { paper: d.id, page, y: merged[0][1], quote: text, rects: merged }, { saved: hooks.asked, closed: () => g.remove() }); }
       const a = { id: Math.random().toString(36).slice(2, 10), page, rects: merged, text, note: '', color: b.dataset.c, created: today() };
       if (b.dataset.note) { sel.removeAllRanges(); return noteBox(a, last); }
       ann.items.push(a); sel.removeAllRanges(); await save(); marks(page); list(); toast('Highlight saved');
@@ -165,14 +176,16 @@ export async function openReader(d, params, hooks) {
   document.addEventListener('mousedown', away);
   const redraw = () => divs.forEach((_, i) => marks(i + 1));
   addEventListener('desk-state', redraw);
-  addEventListener('hashchange', () => { kill(); closeNote(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy(); }, { once: true });
+  addEventListener('hashchange', () => { closeBox(); kill(); closeNote(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy(); }, { once: true });
 
   layout(); list();
   const pl = S.paper.get(d.id)?.place;
   if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0); else if (pl) go(pl.page, pl.y, false); else here();
   if (d.needText) indexText(doc, d.id);
   fixTitle(doc, d);
-  return { go, pos: () => pos, redraw };
+  /** Scroll to a question and open it there. */
+  const showQuestion = q => { go(q.page, q.y, false); const top = samePlace(q) ? S.question.get(q.parent) : q; setTimeout(() => { const p = $(`.qpin[data-q="${CSS.escape(top.id)}"]`, pagesEl); questionBox(q.id, p ? p.getBoundingClientRect() : { left: 200, top: 120, bottom: 140 }); }, 350); };
+  return { go, pos: () => pos, redraw, askPage, showQuestion };
 }
 function merge(rs) {  // the browser gives one box per piece of text: join them into one box per line and column
   const out = [];

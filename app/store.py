@@ -357,12 +357,43 @@ class Desk:
                 note = f"The PDF could not be downloaded ({e}). You can drop it on the paper's page."
         return {"key": key, "duplicate": False, "note": note}
 
-    def attach_pdf(self, key, pdf: Path):
+    def attach_pdf(self, key, pdf: Path, replace=False):
         d = self.need("paper", key).parent
-        if self.pdf(key):
+        old = self.pdf(key)
+        if old and not replace:
             raise ValueError("This paper already has a PDF.")
+        if old:
+            (self.root / ".trash").mkdir(exist_ok=True)
+            shutil.move(str(old), str(self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{old.name}"))
+            (self.root / ".cache" / "words" / f"{key}.txt").unlink(missing_ok=True)
+        self.pdf_trouble(key, "")
         shutil.move(str(pdf), str(d / f"{key}.pdf"))
         self.edit("paper", key, {"pdf": f"{key}.pdf"})
+
+    def pdf_trouble(self, key, why):
+        """Remember that the reader could not open this PDF, or that now it can."""
+        self.need("paper", key)
+        with self.lock:
+            p = self.root / "reading" / "pdf-trouble.json"
+            d = self.json(p, {})
+            if d.get(key, "") != why:
+                d.pop(key, None) if not why else d.update({key: why})
+                self.dump(p, d)
+
+    def trouble(self, key, meta, seen) -> list:
+        """What needs a look on this paper: "damaged", "locked", "details"."""
+        out, pdf = [], self.pdf(key)
+        if pdf:
+            try:
+                with open(pdf, "rb") as f:
+                    good = b"%PDF-" in f.read(1024)
+            except OSError:
+                good = False
+            if not good or seen.get(key):
+                out.append("damaged" if not good else seen[key])
+        if not meta.get("authors") or not meta.get("year"):
+            out.append("details")
+        return out
 
     # ----- generic edit -----
     def edit(self, kind, i, meta: dict | None = None, body: str | None = None, base: str | None = None):
@@ -389,9 +420,22 @@ class Desk:
         except (TypeError, ValueError):
             y = 0.0
         return {"id": i, "title": str(m.get("title") or i), "status": st, "paper": str(m.get("paper") or ""),
-                "page": m.get("page") if isinstance(m.get("page"), int) else 0, "y": y, "quote": str(m.get("quote") or ""),
+                "page": m.get("page") if isinstance(m.get("page"), int) else 0, "y": y, "rects": self.rects(m.get("rects")), "quote": str(m.get("quote") or ""),
                 "place": str(m.get("place") or ""), "parent": str(m.get("parent") or ""), "visited": as_list(m.get("visited")), "tags": as_list(m.get("tags")),
-                "created": str(m.get("created") or ""), "closed": str(m.get("closed") or ""), "answer": body.strip()}
+                "created": str(m.get("created") or ""), "asked": str(m.get("asked") or ""), "closed": str(m.get("closed") or ""), "answer": body.strip()}
+
+    @staticmethod
+    def rects(v) -> list:
+        """The passage's boxes on the page, kept as one line of text: x y w h; x y w h"""
+        out = []
+        for r in str(v or "").split(";") if not isinstance(v, list) else v:
+            try:
+                n = [round(float(x), 4) for x in (r.split() if isinstance(r, str) else r)]
+            except (TypeError, ValueError):
+                continue
+            if len(n) == 4 and all(-0.1 <= x <= 1.1 for x in n):
+                out.append(n)
+        return out[:80]
 
     def add_question(self, b: dict) -> str:
         title = re.sub(r"\s+", " ", str(b.get("title") or "")).strip()
@@ -405,9 +449,9 @@ class Desk:
             i = self.free_id("question", slugify(title)[:50].strip("-"))
             self.write(self.path("question", i), dump_md({
                 "title": title, "status": "open", "paper": b.get("paper") or "", "page": int(b.get("page") or 0),
-                "y": str(round(float(b.get("y") or 0), 4)), "quote": re.sub(r"\s+", " ", str(b.get("quote") or "")).strip()[:600],
+                "y": str(round(float(b.get("y") or 0), 4)), "rects": "; ".join(" ".join(map(str, r)) for r in self.rects(b.get("rects"))), "quote": re.sub(r"\s+", " ", str(b.get("quote") or "")).strip()[:600],
                 "place": b.get("place") or "", "parent": b.get("parent") or "", "visited": [], "tags": [],
-                "created": b.get("date") or time.strftime("%Y-%m-%d"), "closed": ""}, "\n" + str(b.get("answer") or "")))
+                "created": b.get("date") or time.strftime("%Y-%m-%d"), "asked": f"{time.time():.3f}", "closed": ""}, "\n" + str(b.get("answer") or "")))
         return i
 
     def edit_question(self, i, b):
@@ -777,6 +821,7 @@ class Desk:
         notes = [self.note(i) for i in self.ids("note")]
         places = self.json(self.root / "reading" / "places.json", {})
         opened = self.json(self.root / "reading" / "opened.json", {})
+        seen = self.json(self.root / "reading" / "pdf-trouble.json", {})
         secs, pages = {}, {}
         for s in self.sessions():
             k = s.get("paper")
@@ -790,7 +835,7 @@ class Desk:
             d = self.code_dir(k)
             links = self.json(d / "links.json", {}) if d.exists() else {}
             p.pop("body")
-            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), opened=opened.get(k) or (places.get(k) or {}).get("at", ""), annotated=self.annotated(k), first=[t for t in p["meta"]["prereqs"] if slugify(t) not in known],
+            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), opened=opened.get(k) or (places.get(k) or {}).get("at", ""), annotated=self.annotated(k), trouble=self.trouble(k, p["meta"], seen), first=[t for t in p["meta"]["prereqs"] if slugify(t) not in known],
                      open=sum(q["paper"] == k and q["status"] == "open" for q in questions), hasCode=d.exists(), linked=len(links))
             papers.append(p)
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]

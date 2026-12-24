@@ -70,7 +70,8 @@ function viewDesk() {
 }
 const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags and notes.</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
 
-let shown = location.hash, turn = 0;
+let shown = location.hash, turn = 0, again = false;
+addEventListener('desk-back', async () => { await refresh().catch(() => {}); if (again) { again = false; route(); } });
 async function route() {
   if (typeof S.dirty === 'function' && S.dirty() && location.hash !== shown) { if (!confirm('You have unsaved words on this page. Leave anyway?')) { history.replaceState(null, '', shown || '#/desk'); return; } }
   S.dirty = false; shown = location.hash; page = null; const my = ++turn;
@@ -89,7 +90,7 @@ async function route() {
     else if (k === 'papers') viewPapers(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
     else if (k === 'tags') viewTags(); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
     else if (k === 'code') await viewCode(); else if (k === 'claude') viewClaude(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'search') await viewSearch(params); else viewDesk();
-  } catch (e) { console.error(e); if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
+  } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
   nav(); drawTrail();
 }
 addEventListener('keydown', e => {
@@ -104,4 +105,4 @@ addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
 theme();
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
-catch (e) { setMain(`<h1>Research Reading Assistant couldn't start</h1><p>${esc(e.message)}</p>`); }
+catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Research Reading Assistant couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }

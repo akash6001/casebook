@@ -7,10 +7,20 @@ export const S = { papers: [], questions: [], tags: [], notes: [], root: '' };
 
 export async function api(path, body, method) {
   const raw = body instanceof Blob || body instanceof ArrayBuffer;
-  const r = await fetch('/api/' + path, body === undefined && !method ? {} : { method: method || 'POST', body: raw ? body : JSON.stringify(body ?? {}) });
+  let r;
+  try { r = await fetch('/api/' + path, body === undefined && !method ? {} : { method: method || 'POST', body: raw ? body : JSON.stringify(body ?? {}) }); }
+  catch { stopped(); throw Object.assign(new Error('The app has stopped, so that didn\'t work. Start it again and retry.'), { stopped: true }); }
   const d = (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text();
   if (!r.ok) throw new Error(d.error || r.statusText);
   return d;
+}
+/** The page can't reach the app: say how to start it, and carry on by itself once it's back. */
+export function stopped() {
+  if ($('#stopped')) return;
+  const b = document.createElement('div'); b.id = 'stopped'; b.setAttribute('role', 'alert'); const cmd = S.start || 'python3 desk.py';
+  b.innerHTML = `<b>The app has stopped</b><span>Your papers and notes are safe. Open Terminal and run this. The page carries on by itself.</span><span class="cmd"><code>${esc(cmd)}</code><button class="btn sm">Copy</button></span>`;
+  document.body.append(b); $('button', b).addEventListener('click', () => copy(cmd));
+  const t = setInterval(async () => { try { if (!(await fetch('/api/ping')).ok) return; } catch { return; } clearInterval(t); b.remove(); toast('Connected again'); dispatchEvent(new Event('desk-back')); }, 2000);
 }
 export async function refresh() {
   Object.assign(S, await api('state'));

@@ -23,7 +23,7 @@ export function viewPapers(params) {
     <div class="libbar"><input id="fq" type="search" placeholder="Find by title, author or tag" aria-label="Find papers" value="${esc(st.q || '')}">
       <select id="fs" aria-label="Status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <select id="ft" aria-label="Tag">${tagOptions()}</select>
-      <select id="fr" aria-label="Show"><option value="">Everything</option><option value="ready">Ready to read</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option></select><select id="fd" aria-label="Date">${dateOptions()}</select><span class="sub" id="fc"></span></div>
+      <select id="fr" aria-label="Show"><option value="">Everything</option><option value="ready">Ready to read</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select><select id="fd" aria-label="Date">${dateOptions()}</select><span class="sub" id="fc"></span></div>
     <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> know first</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with Claude</button><button class="btn" id="bx">Untick all</button></div>
     <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
   $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || ''; $('#fd').value = st.date || '';
@@ -33,11 +33,11 @@ export function viewPapers(params) {
   const bar = () => { $('#bb').hidden = !ticked.size; $('#bn').textContent = plural(ticked.size, 'paper'); $('#all').checked = !!ticked.size && $$('[data-k]', el).every(c => c.checked); };
   const rows = () => {
     const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, date: $('#fd').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
-    const l = S.papers.filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'ready' ? m.status !== 'read' && !p.first.length : f.show === 'open' ? p.open : !p.hasPdf)) && dated(p, f.date) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
+    const l = S.papers.filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'ready' ? m.status !== 'read' && !p.first.length : f.show === 'open' ? p.open : f.show === 'fix' ? p.trouble.length : !p.hasPdf)) && dated(p, f.date) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
       .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     $('#fc').textContent = `${l.length} of ${S.papers.length}`;
     $('#bib').href = '/api/bibtex?download=1&keys=' + l.map(p => p.id).join(',');
-    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}${p.hasPdf ? '' : ' · no PDF'}${p.linked ? ' · code' : ''}</small>${p.meta.tags.length || p.first.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.filter(t => !p.first.includes(t)).slice(0, 3).map(t => tagPill(t)).join('')}${p.first.slice(0, 2).map(t => `<a class="pill weak" href="${tagUrl(t)}">${esc(t)} · know first</a>`).join('')}${p.first.length > 2 ? `<span class="sub">+${p.first.length - 2} to know first</span>` : ''}</div>` : ''}</td>
+    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${[esc(byline(p)), !p.hasPdf && 'no PDF', p.linked && 'code', ...p.trouble.map(x => `<a class="fix${x === 'details' ? '' : ' bad'}" href="${paperUrl(p.id)}${x === 'details' ? '?fix=1' : ''}">${{ damaged: 'PDF is damaged, fix it', locked: 'PDF needs a password', details: 'details missing, fill in' }[x]}</a>`)].filter(Boolean).join(' · ')}</small>${p.meta.tags.length || p.first.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.filter(t => !p.first.includes(t)).slice(0, 3).map(t => tagPill(t)).join('')}${p.first.slice(0, 2).map(t => `<a class="pill weak" href="${tagUrl(t)}">${esc(t)} · know first</a>`).join('')}${p.first.length > 2 ? `<span class="sub">+${p.first.length - 2} to know first</span>` : ''}</div>` : ''}</td>
       <td>${statusSelect(p)}</td><td>${p.open ? `<a class="pill open" href="${paperUrl(p.id, 0, 0, 'questions')}">${p.open} open</a>` : S.questions.some(q => q.paper === p.id) ? '<span class="pill answered">all answered</span>' : ''}</td>
       <td style="white-space:nowrap">${p.secs ? dur(p.secs) : ''}${p.place?.of ? `<div class="pbar" title="${done} of ${p.place.of} pages read"><i style="width:${Math.min(100, done / p.place.of * 100)}%"></i></div>` : ''}</td><td class="sub" style="white-space:nowrap">${esc(p.meta.added || '')}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty">${S.papers.length ? 'No matches.' : 'No papers yet. “Add papers” takes a whole folder of PDFs at once.'}</td></tr>`;
     wireStatus($('#tb'), rows); bar();
@@ -63,7 +63,7 @@ async function lookup(text) {  // arXiv asks programs to leave 3 seconds between
 }
 async function identify(file) {
   const buf = await file.arrayBuffer(), { upload } = await api('upload', buf.slice(0));
-  let meta = { title: file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ') }, note = 'Open it to check the details: no arXiv id or DOI was found in it.';
+  let meta = { title: file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ') }, bad = '', note = 'Open it to check the details: no arXiv id or DOI was found in it.';
   try {
     const doc = await (await pdfjs()).getDocument({ data: new Uint8Array(buf) }).promise, info = (await doc.getMetadata()).info || {};
     if (info.Title && info.Title.length > 12 && !/\.(docx?|tex|dvi|pdf)$|^microsoft word|untitled/i.test(info.Title)) meta.title = info.Title;
@@ -72,8 +72,8 @@ async function identify(file) {
     if (!meta.title || meta.title === file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ')) meta.title = guessTitle(items) || meta.title;
     const ax = /arXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)/i.exec(t), doi = /\b(10\.\d{4,9}\/[^\s"<>]+)/.exec(t), id = ax ? 'arXiv:' + ax[1] : doi && doi[1].replace(/[.,;)]+$/, '');
     if (id) { const r = await lookup(id); if (r.offline) { note = `${id} was found in it, but looking it up didn't work. Open it to fix the title.`; if (ax) meta.arxiv = ax[1].replace(/v\d+$/, ''); else meta.doi = id; const y = /\b(20[0-4]\d|19[89]\d)\b/.exec(t); if (y && !meta.year) meta.year = +y[1]; } else { meta = r.meta; note = ''; } }
-  } catch (e) { note = 'Its text could not be read. Open it to fix the title.'; }
-  delete meta._pdf_url; return { meta, upload, note };
+  } catch (e) { bad = e.name === 'PasswordException' ? 'locked' : e.name === 'InvalidPDFException' ? 'damaged' : ''; note = bad === 'locked' ? 'This PDF needs a password. Save a copy without one and add that instead.' : bad ? 'This PDF is damaged or only partly downloaded. Download it again, then open the paper here to replace it.' : 'Its text could not be read. Open it to fix the title.'; }
+  delete meta._pdf_url; return { meta, upload, note, bad };
 }
 
 export function addPapers(done, { tab, files } = {}) {
@@ -92,7 +92,7 @@ export function addPapers(done, { tab, files } = {}) {
     $('#dz', d).style.padding = '14px';
     files = files.filter(f => /pdf$/i.test(f.type || f.name)); if (!files.length) return toast('Those are not PDFs.');
     const say = table(files.map(f => f.name));
-    for (let i = 0; i < files.length; i++) { say(i, 'reading…'); try { const x = await identify(files[i]); const r = await api('paper', { meta: x.meta, upload: x.upload }); say(i, `${esc(x.meta.title)}<br>${added(r, x.note)}`); } catch (e) { say(i, `<span class="err">${esc(e.message)}</span>`); } }
+    for (let i = 0; i < files.length; i++) { say(i, 'reading…'); try { const x = await identify(files[i]); const r = await api('paper', { meta: x.meta, upload: x.upload }); if (x.bad && !r.duplicate) await api('pdf-trouble?key=' + r.key, { why: x.bad }, 'PUT'); say(i, `${esc(x.meta.title)}<br>${added(r, x.note)}`); } catch (e) { say(i, `<span class="err">${esc(e.message)}</span>`); } }
     toast('Done');
   };
   const z = $('#dz', d); z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); }); z.addEventListener('dragleave', () => z.classList.remove('over'));

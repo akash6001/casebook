@@ -3,7 +3,7 @@
 import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, tagPill, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, slug } from './ui.js';
 import { openReader, readerHtml } from './reader.js';
 import { ask } from './trail.js';
-import { questionTree } from './questions.js';
+import { questionBox, questionList } from './qbox.js';
 import { noteCard, pasteNote } from './notes.js';
 import { codePanel } from './code.js';
 import { paperTags } from './tags.js';
@@ -48,8 +48,12 @@ export async function viewPaper(key, params) {
     if (p.place?.of && done) $('#pgs').innerHTML = `<div class="pgs" role="img" aria-label="${done} of ${plural(p.place.of, 'page')} read">${Array.from({ length: p.place.of }, (_, i) => `<i${(p.pages[i + 1] || 0) >= 20 ? ' class="on"' : ''}></i>`).join('')}</div>${slow.length ? `<p class="sub" style="margin:6px 0 0">Longest on ${slow.map(([n, s]) => `<a href="${paperUrl(key, n)}">page ${n}</a> (${dur(s)})`).join(', ')}</p>` : ''}`;
   }
   function tags() { paperTags(panel, key, () => { drawTabs(); if (tab === 'tags') tags(); }); }
+  let qlist = null;
+  // keep the list right when a question changes on the page
+  const sync = () => { if (!panel.isConnected) return removeEventListener('desk-state', sync); if (!me()) return; drawTabs(); if (tab === 'questions' && qlist && !qlist.busy() && !panel.contains(document.activeElement)) qlist.draw(); };
+  addEventListener('desk-state', sync);
   function questions() {
-    panel.innerHTML = qs().length ? questionTree(qs()) : '<p class="sub">No questions yet. Select a passage in the paper and choose “Ask about this”.</p>';
+    qlist = questionList(panel, { key, ask: () => { const s = reader?.pos(); return { paper: key, page: s?.page || 0, y: s?.y || 0 }; }, show: q => q.page && reader ? reader.showQuestion(q) : questionBox(q.id, panel.getBoundingClientRect()), empty: d.hasPdf ? 'Or select a passage in the paper and choose “Ask about this”.' : '' });
   }
   async function claude() {
     panel.innerHTML = `${notes().length ? '' : '<p class="sub">Copy a message for Claude, then paste the note it writes here. It stays apart from your own words.</p>'}<div class="toolbar" style="margin:0 0 12px">${claudeMenu()}<button class="btn" id="paste">Paste a Claude note</button></div>`; wireClaude(panel, [key]); $('#paste').addEventListener('click', paste);
@@ -62,11 +66,12 @@ export async function viewPaper(key, params) {
   $('#ed').addEventListener('click', () => editDetails(key, m, () => viewPaper(key, params)));
   $('#del').addEventListener('click', guard(() => trash('paper', key, `“${m.title}”, with its PDF and highlights`, '#/papers')));
   const paste = () => pasteNote({ paper: key, done: r => { if (r.on === 'paper:' + key) { fresh = r.id; show('claude'); } else drawTabs(); } });
-  const askHere = () => { const s = reader?.pos(); ask({ paper: key, page: s?.page || 0, y: s?.y || 0 }); };
+  const askHere = () => { if (reader) return reader.askPage(); const s = reader?.pos(); ask({ paper: key, page: s?.page || 0, y: s?.y || 0 }); };
   $('#askb')?.addEventListener('click', askHere);
   drawTabs(); draw();
+  if (params.get('fix')) editDetails(key, m, () => { history.replaceState(null, '', paperUrl(key)); viewPaper(key, new URLSearchParams()); });
   if (d.hasPdf) reader = await openReader(d, params, {
-    code: () => code.files, tab: show,
+    code: () => code.files, tab: show, asked: () => { if (!(typeof S.dirty === 'function' && S.dirty())) show('questions'); },
     toNotes: async q => { const body = d.body.trimEnd() + (/^## My notes/m.test(d.body) ? '' : '\n\n## My notes') + '\n\n' + q + '\n'; const r = await api('paper', { key, body, base: d.body }, 'PUT'); d.body = r.body; if (tab === 'about') draw(); toast('Added to your notes'); }
   });
   else {
