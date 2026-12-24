@@ -9,7 +9,7 @@ export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.m
 export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
   <span class="grp2"><input id="pgn" aria-label="Page number"><span id="pgc" class="sub"></span></span>
   <span class="grp2"><button class="btn sm" id="zo" title="Zoom out" aria-label="Zoom out">−</button><button class="btn sm" id="zi" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" id="fw" title="Fit the page to the window">Fit</button></span><span style="flex:1"></span>
-  <button class="clock off" id="clock"></button><button class="btn sm" id="annb" aria-expanded="false">Highlights <span id="annc"></span></button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
+  <button class="clock off" id="clock">just looking</button><button class="btn sm" id="annb" aria-expanded="false">Highlights <span id="annc"></span></button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
   <div class="tip" id="tip" hidden><span style="flex:1"><b>Stuck on something?</b> Select the text to highlight it or ask about it.</span><button class="btn sm" id="tipx">Got it</button></div>
   <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div><div class="annlist" id="annlist"></div></div></div>`;
 
