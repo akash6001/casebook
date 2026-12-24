@@ -78,6 +78,14 @@ await step('broken paste', async () => {
   await p.keyboard.press('v'); await p.waitForSelector('#nt'); await p.fill('#nt', '—\nType: concept\nPrerequisites: probability\n\n## In one line\nWall following keeps a set distance to a wall.'); await p.waitForSelector('dialog .warnbox'); await shot('11-broken-paste');
   await p.selectOption('#nw', { index: await p.$$eval('#nw option', o => o.findIndex(x => x.value.startsWith('tag:'))) }); await p.click('#ns'); await p.waitForTimeout(600); ok((await state()).notes.filter(n => !n.id.startsWith('hub-')).length === 2, 'a damaged note can still be filed');
 });
+await step('claude skills', async () => {
+  await go('#/claude', '.skills'); ok(await p.locator('.skills .card').count() === 4, 'four skills'); await shot('23-skills');
+  await p.click('.skills [data-skill=compare]'); await p.waitForSelector('.pick'); ok(await p.isDisabled('#cc'), 'nothing to copy before papers are chosen'); await p.fill('#cf', 'bug'); await p.click('.pick >> nth=0'); await p.click('.pick >> nth=0');
+  const t = await p.inputValue('#ct'), names = await p.$$eval('#con .grow', e => e.map(x => x.textContent)); ok(names.length === 2 && names.every(n => t.includes(n)), 'both papers are in the message'); await shot('24-compare');
+  await p.fill('#ct', t + '\nMine.'); await p.click('.pick >> nth=0'); ok((await p.inputValue('#ct')).endsWith('Mine.'), 'words typed by hand stay'); await p.keyboard.press('Escape');
+  await go(`#/paper/${A}?tab=claude`, '#paste'); await p.click('#panel .menu summary'); await shot('25-ask-claude'); await p.click('#panel [data-skill=first]'); await p.waitForSelector('#ct'); const f = await p.inputValue('#ct'); ok(/OA-Bug/.test(f) && /already in my library/.test(f), 'filled in from the open paper'); ok(await p.locator('#cp a[download]').count() === 1, 'its PDF is one click away');
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.click('#cc'); await p.waitForTimeout(200); ok(await p.evaluate(() => navigator.clipboard.readText()) === f, 'copied whole'); await p.keyboard.press('Escape');
+});
 await step('tags', async () => {
   await go(`#/paper/${A}?tab=tags`, '.tagrow'); await p.fill('#tadd input', 'odometry, Lévy walk'); await p.press('#tadd input', 'Enter'); await p.waitForFunction(() => [...document.querySelectorAll('.tagrow')].some(r => r.textContent.includes('lévy walk')));
   await p.locator('.tagrow', { hasText: 'odometry' }).locator('[data-first]').check(); await p.waitForFunction(() => document.querySelectorAll('.tagrow [data-known]').length === 3); await shot('12-tags');

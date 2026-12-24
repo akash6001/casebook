@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
-UA = "paper-desk/1.0 (personal reading tool)"
+UA = "research-reading-assistant/1.0 (personal reading tool)"
 
 
 def _ctx():

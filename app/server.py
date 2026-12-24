@@ -25,7 +25,7 @@ TEXTY = re.compile(r"\.(py|m|jl|r|js|mjs|ts|c|cc|cpp|h|hpp|rs|sh|java|lua|xml|ur
 
 def make_handler(desk: Desk):
     class H(BaseHTTPRequestHandler):
-        server_version = "PaperDesk/1.0"
+        server_version = "ResearchReadingAssistant/1.0"
         protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt, *args):

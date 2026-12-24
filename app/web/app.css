@@ -1,4 +1,4 @@
-/* Paper Desk. One light and one dark theme. */
+/* Research Reading Assistant. One light and one dark theme. */
 @font-face{font-family:Geist;src:url(vendor/fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url(vendor/fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
 
@@ -16,7 +16,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 /* ---------- side rail ---------- */
 #nav{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:16px 12px 40px;display:flex;flex-direction:column;gap:2px}
 .brand{display:flex;align-items:center;gap:10px;margin:2px 4px 8px;text-decoration:none}
-.brand b{display:block;font-weight:700;font-size:19px;letter-spacing:-.01em;line-height:1.15}
+.brand b{display:block;font-weight:700;font-size:17px;letter-spacing:-.01em;line-height:1.15}
 .brand small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
 .brand svg{flex:none;color:var(--acc)}
 #q{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;margin:2px 0 10px;font-size:15px}
@@ -169,7 +169,7 @@ dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 .mbar{display:none}
 
 
-/* ---------- Paper Desk's own pieces ---------- */
+/* ---------- Research Reading Assistant's own pieces ---------- */
 main{padding-bottom:30px}body.trailing main{padding-bottom:90px}
 .reader{height:calc(100vh - 60px)}
 .paper .tabs button{padding:8px 9px;font-size:14.5px}
@@ -321,3 +321,5 @@ body.trailing .side1{max-height:calc(100vh - 100px)}
 .notebox textarea{min-height:84px;margin-bottom:9px;font-size:14.5px}.notebox .f2{display:flex;gap:6px;align-items:center}
 .notebox .c,.selpop .c{width:22px;height:22px;border-radius:50%;border:2px solid var(--panel);cursor:pointer;padding:0}.notebox .c[aria-pressed=true]{outline:2px solid var(--ink)}
 .pg .hl.hit{outline:2px solid #bd3f0b}
+.skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:0 0 20px;max-width:760px}.skills .card{display:flex;flex-direction:column;align-items:flex-start}.skills h2{display:flex;gap:9px;align-items:center;margin:0 0 4px;font-size:17px}.skills h2 svg{flex:none;color:var(--acc)}.skills p{margin:0 0 12px;flex:1}
+.pick{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:8px 4px;cursor:pointer;font-size:14.5px;line-height:1.35}.pick:hover{background:var(--soft)}.pick b{font-weight:600}.pick small{display:block;color:var(--mut);font-size:13px}

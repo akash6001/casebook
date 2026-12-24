@@ -1,4 +1,4 @@
-// Paper Desk: navigation, the desk page, and keyboard shortcuts.
+// Research Reading Assistant: navigation, the desk page, and keyboard shortcuts.
 import { $, $$, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, copy, dialog, menu, ICON } from './ui.js';
 import { activeId, ask, drawTrail } from './trail.js';
 import { startClock, watch } from './clock.js';
@@ -9,6 +9,7 @@ import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
 import { viewCode } from './code.js';
 import { viewStats } from './stats.js';
+import { viewClaude } from './claude.js';
 
 // One light and one dark theme. Until the person picks one, the computer's own setting decides.
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -21,10 +22,10 @@ localStorage.removeItem('pd.skin'); localStorage.removeItem('pd.narrow'); if (!p
 
 function nav() {
   const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'desk';
-  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.length || '', 'papers'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['code', 'Code', '', 'code'], ['stats', 'Statistics', '', 'stats']], on = { paper: 'papers', question: 'questions', tag: 'tags' }[cur] || cur;
+  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.length || '', 'papers'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['code', 'Code', '', 'code'], ['claude', 'Claude skills', '', 'claude'], ['stats', 'Statistics', '', 'stats']], on = { paper: 'papers', question: 'questions', tag: 'tags' }[cur] || cur;
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
-  $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Paper Desk, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="7" y="4" width="18" height="24" rx="3"/><path d="M11 11h10M11 16h10M11 21h6"/></svg><span><b>Paper Desk</b></span></a>
+  $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Research Reading Assistant, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="7" y="4" width="18" height="24" rx="3"/><path d="M11 11h10M11 16h10M11 21h6"/></svg><span><b>Research Reading Assistant</b></span></a>
     ${menu(ICON.plus + '<span>Add</span>', '<button data-m="papers">Papers</button><button data-m="note">A Claude note <kbd>v</kbd></button><button data-m="ask">A question <kbd>q</kbd></button>').replace('class="menu ', 'id="addm" class="menu ').replace('class="btn"', 'class="btn pri" style="width:100%"')}
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
@@ -36,7 +37,7 @@ function nav() {
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
 }
 function help() {
-  const d = dialog('How Paper Desk works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a prompt for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or type an answer. Purple is Claude's words, green is yours.</span></li></ol>
+  const d = dialog('How Research Reading Assistant works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Ask Claude</b><span class="sub">Claude skills has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or type an answer. Purple is Claude's words, green is yours.</span></li></ol>
     <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>v</kbd> paste a Claude note &nbsp; <kbd>?</kbd> this help</p>
     <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub">Copy this folder to back everything up. Anything you delete goes to .trash inside it.</p>`);
   $('[data-c]', d).addEventListener('click', () => copy(S.root));
@@ -47,7 +48,7 @@ let page = null;
 const askHere = () => page?.ask ? page.ask() : ask();
 
 function firstRun() {
-  const el = setMain(`<h1>Welcome to Paper Desk</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
+  const el = setMain(`<h1>Welcome to Research Reading Assistant</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
       <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" data-t="ref">Paste them</button></div>
       <div class="card"><h3 style="margin:0">Copy from your robotics hub</h3><p class="sub">Brings PDFs, highlights and notes. The hub isn't changed.</p><button class="btn" data-t="hub">Choose papers</button></div></div>
@@ -87,7 +88,7 @@ async function route() {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
     else if (k === 'papers') viewPapers(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
     else if (k === 'tags') viewTags(); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
-    else if (k === 'code') await viewCode(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'search') await viewSearch(params); else viewDesk();
+    else if (k === 'code') await viewCode(); else if (k === 'claude') viewClaude(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'search') await viewSearch(params); else viewDesk();
   } catch (e) { console.error(e); if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
   nav(); drawTrail();
 }
@@ -103,4 +104,4 @@ addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
 theme();
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
-catch (e) { setMain(`<h1>Paper Desk couldn't start</h1><p>${esc(e.message)}</p>`); }
+catch (e) { setMain(`<h1>Research Reading Assistant couldn't start</h1><p>${esc(e.message)}</p>`); }

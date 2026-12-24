@@ -1,4 +1,4 @@
-"""Paper Desk's files.
+"""Research Reading Assistant's files.
 
 Everything is a plain file in one folder (by default ~/PaperDesk), so it can be
 read, searched, backed up and edited without this app:
@@ -213,8 +213,8 @@ class Desk:
         rd = self.root / "code" / "README.md"
         if not rd.exists():
             rd.write_text("# Paper code\n\nOne folder per paper, named by its key. `mine/` is what you wrote, `authors/` is what "
-                          "came with the paper.\n`links.json` records which result each file reproduces; Paper Desk writes it.\n"
-                          "Paper Desk never runs anything in here.\n", encoding="utf-8")
+                          "came with the paper.\n`links.json` records which result each file reproduces; Research Reading Assistant writes it.\n"
+                          "Research Reading Assistant never runs anything in here.\n", encoding="utf-8")
 
     # ----- files -----
     def write(self, p: Path, text: str):

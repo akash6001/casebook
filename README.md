@@ -1,4 +1,4 @@
-# Paper Desk
+# Research Reading Assistant
 
 A personal tool for reading and reviewing papers without losing your place.
 
@@ -7,8 +7,8 @@ A personal tool for reading and reviewing papers without losing your place.
 You need Python 3.9 or newer and nothing else.
 
 ```bash
-git clone https://github.com/akash6001/paper-desk.git
-cd paper-desk
+git clone https://github.com/akash6001/research-reading-assistant.git
+cd research-reading-assistant
 python3 desk.py
 ```
 
@@ -27,6 +27,8 @@ git pull
 python3 desk.py
 ```
 
+**The app used to be called Paper Desk.** An older clone still updates with `git pull`, and your files stay in `~/PaperDesk`.
+
 **If you unzipped the first version:** stop it, clone the repo as above and start it from there. It finds your papers and notes in `~/PaperDesk` by itself. Then you can delete the unzipped folder. The first version's concepts turn into tags the first time you start the new one, and the old files are kept in `~/PaperDesk/.trash`.
 
 ## What you can do
@@ -35,6 +37,7 @@ python3 desk.py
 - **Annotate.** Select text in a paper to highlight it, write a note beside it, or ask about it. Click a highlight to change its note or colour.
 - **Follow a question and come back.** Each question remembers its spot. The bar at the bottom shows where you came from, and one click returns you to that line. Questions can come out of questions.
 - **Tag.** Tag one paper on its Tags tab, or tick several on the Papers page. Tick **know first** for what a paper expects you to know, and **I know this** once you do. Rename or merge a tag from the Tags page and it changes everywhere.
+- **Ask Claude.** Claude skills in the menu has ready messages to summarise a paper, compare several in one table, find what to know first, and check a paper's weak points. Pick the papers, copy the message, and paste it into any Claude chat with the PDFs attached. They work best where your research-note skill is saved.
 - **Paste Claude notes.** Ask any Claude chat for a research note, copy it, press `v` and paste. Purple is Claude's words, green is yours.
 - **Keep the code with the paper.** The Code tab makes `~/PaperDesk/code/<paper>/` with `mine` and `authors` inside. Link a file to the figure it reproduces, and it shows on that page of the PDF. Open `~/PaperDesk/code` in your editor to work on all of it at once.
 
@@ -44,7 +47,7 @@ Keys: `/` search, `q` ask a question, `v` paste a Claude note, `?` help.
 
 - **The theme** follows your computer's light or dark setting until you switch it in the menu.
 - **The reading clock** counts only while the tab is showing and you've scrolled, typed or moved the mouse in the last 2 minutes. Change the limit at the bottom of Statistics.
-- **Nothing in a code folder is ever run by Paper Desk.** It gives you the command to copy. A web page from the authors opens walled off, so it can't read your files here.
+- **Nothing in a code folder is ever run by Research Reading Assistant.** It gives you the command to copy. A web page from the authors opens walled off, so it can't read your files here.
 - **It works only on the computer it runs on**, not from your phone.
 - **It needs the internet only to look up citations** (arXiv and Crossref, both free) and to download arXiv PDFs. No account, key or subscription.
 - **Deleting** moves things to `~/PaperDesk/.trash`. Deleting a highlight or removing a tag can't be undone.

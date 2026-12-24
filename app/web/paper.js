@@ -7,6 +7,7 @@ import { questionTree } from './questions.js';
 import { noteCard, pasteNote } from './notes.js';
 import { codePanel } from './code.js';
 import { paperTags } from './tags.js';
+import { claudeMenu, wireClaude } from './claude.js';
 
 export const statusSelect = (p, cls = '') => `<select class="inp ${cls}" data-status="${p.id}" aria-label="Reading status">${['to-read', 'reading', 'read'].map(x => `<option value="${x}"${p.meta.status === x ? ' selected' : ''}>${STATUS[x]}</option>`).join('')}</select>`;
 export function wireStatus(el, then) { $$('[data-status]', el).forEach(s => s.addEventListener('change', guard(async () => { await api('paper', { key: s.dataset.status, meta: { status: s.value }, date: today() }, 'PUT'); await refresh(); toast('Marked as ' + STATUS[s.value].toLowerCase()); then?.(); }))); }
@@ -46,7 +47,7 @@ export async function viewPaper(key, params) {
     panel.innerHTML = qs().length ? questionTree(qs()) : '<p class="sub">No questions yet. Select a passage in the paper and choose “Ask about this”.</p>';
   }
   async function claude() {
-    panel.innerHTML = `${notes().length ? '' : '<p class="sub">When you talk a paper through with Claude, ask for a research note and paste it here. It stays apart from your own words.</p>'}<button class="btn${notes().length ? '' : ' pri'}" id="paste" style="margin-bottom:12px">Paste a Claude note</button>`; $('#paste').addEventListener('click', paste);
+    panel.innerHTML = `${notes().length ? '' : '<p class="sub">Copy a message for Claude, then paste the note it writes here. It stays apart from your own words.</p>'}<div class="toolbar" style="margin:0 0 12px">${claudeMenu()}<button class="btn" id="paste">Paste a Claude note</button></div>`; wireClaude(panel, [key]); $('#paste').addEventListener('click', paste);
     for (const n of notes()) { const box = document.createElement('div'); panel.append(box); await noteCard(box, n.id, { open: fresh ? n.id === fresh : notes().length === 1, changed: () => show('claude') }); }
   }
   function codeTab() { codePanel(panel, key, code, { page: () => reader?.pos().page || 0, goPage: n => reader?.go(n), changed: c => { code = c; drawTabs(); reader?.redraw(); } }); }
