@@ -41,8 +41,9 @@ export async function viewQuestion(id) {
     <div class="two"><div>
       ${p ? `<div class="card" style="margin-bottom:14px"><h3>What raised it</h3>${q.quote ? `<div class="origin">${esc(q.quote)}</div>` : ''}${p.hasPdf && q.page ? `<a class="crop" id="crop" href="${spotUrl(q)}" aria-label="Open the paper at this passage"></a>` : ''}<p style="margin:10px 0 0;font-size:14.5px"><a href="${spotUrl(q)}">${esc(p.meta.title)}${q.page ? ', page ' + q.page : ''}</a></p></div>` : ''}
       <div id="own"></div><div id="notes"></div><label class="f">Tags</label><div id="qt"></div></div>
-    <div><div class="card"><h3>Find the answer</h3><ol class="steps"><li><b>Look in your papers and notes</b><input class="inp" id="fq" style="width:100%;margin-top:7px" aria-label="Search your papers and notes"><div id="fr" style="margin-top:4px"></div></li>
-        <li><b>Or work it out with Claude</b><span class="sub">The message includes the question and the passage.</span><div class="toolbar" style="margin:8px 0 0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste Claude's note</button></div></li></ol></div>
+    <div><div class="card answer"><h3>Find the answer</h3>
+        <label class="f" for="fq">In your papers and notes</label><input class="inp" type="search" id="fq" style="width:100%"><div id="fr"></div>
+        <span class="f">With Claude</span><div class="toolbar" style="margin:0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste Claude's note</button></div></div>
       ${kids.length ? `<div class="card" style="margin-top:12px"><h3>What this led to</h3>${questionTree(kids)}</div>` : ''}
       ${q.visited.length ? `<div class="card" style="margin-top:12px"><h3>Papers you opened on the way</h3>${q.visited.map(k => S.paper.get(k)).filter(Boolean).map(x => `<div class="row"><a class="t" href="${paperUrl(x.id)}">${esc(x.meta.title)}</a></div>`).join('')}</div>` : ''}</div></div>`);
   ownWords($('#own'), { title: 'My answer', text: q.answer, hint: 'What you found', ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
@@ -59,16 +60,37 @@ export async function viewQuestion(id) {
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   $('#prompt').addEventListener('click', () => copy(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title).`, 'Copied. Paste it into any Claude chat.'));
   $('#del').addEventListener('click', guard(() => trash('question', id, `“${short(q.title)}”`, '#/questions')));
-  // look for the question's own words in everything already here
-  const stop = new Set('what why how does do did is are was were the a an of in on for to and or this that it with by from here there matter mean means work works use used when which who can could should would they their be'.split(' '));
-  const fq = $('#fq'); fq.value = q.title.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !stop.has(w)).slice(0, 3).join(' ');
-  const find = guard(async () => { const v = fq.value; const r = v.trim() ? (await api('search?q=' + encodeURIComponent(v))).filter(x => !(x.kind === 'question' && x.id === id)).slice(0, 5) : []; if (fq.value === v && $('#fr')) $('#fr').innerHTML = r.map(hit).join('') || '<p class="sub">Nothing found. Try fewer words.</p>'; });
-  let t; fq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(find, 300); });
-  // too narrow? leave out words from the end until something turns up
-  (async () => { const w = fq.value.split(' '); while (w.length > 1 && !(await api('search?q=' + encodeURIComponent(w.join(' ')))).some(x => x.id !== id)) w.pop(); if (fq.isConnected && document.activeElement !== fq) { fq.value = w.join(' '); find(); } })().catch(() => {});
+  // look for the question's own words, and a short quoted passage's, in everything already here
+  const stop = new Set('what why how does do did is are was were the a an of in on for to and or this that it with by from here there matter mean means work works use used when which who can could should would they their be about any between same different difference better best more most than then into like exactly actually called need needs happen happens one two using paper system'.split(' '));
+  const content = s => [...new Set(s.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/\s+/).filter(w => w.length > 2 && !stop.has(w)))];
+  const look = async s => (await api('search?q=' + encodeURIComponent(s))).filter(x => !(x.kind === 'question' && x.id === id));
+  const fq = $('#fq'); let all = false; $('#fr').innerHTML = '<p class="sub">Looking…</p>';
+  const find = guard(async () => {
+    const v = fq.value, r = v.trim() ? await look(v) : [], el = $('#fr'); if (fq.value !== v || !el) return;
+    el.innerHTML = r.slice(0, all ? 12 : 3).map(h => hitLine(h, v)).join('') + (r.length > 3 && !all ? `<button class="btn sm" id="fmore">Show ${Math.min(r.length, 12) - 3} more</button>` : '') || (v.trim() ? '<p class="sub">Nothing found. Try fewer words.</p>' : '<p class="sub">Type a word or two to look for.</p>');
+    $('#fmore')?.addEventListener('click', () => { all = true; find(); });
+  });
+  let t; fq.addEventListener('input', () => { clearTimeout(t); all = false; t = setTimeout(find, 300); });
+  (async () => {
+    const short = q.quote && q.quote.split(/\s+/).length <= 4 ? content(q.quote) : []; let w = [...new Set([...content(q.title), ...short])].slice(0, 5);
+    // nothing has them all? leave out words nobody uses, then the most common one, until something turns up
+    if (w.length > 1 && !(await look(w.join(' '))).length) {
+      const n = new Map(await Promise.all(w.map(async x => [x, (await look(x)).length]))); w = w.filter(x => n.get(x));
+      while (w.length > 1 && !(await look(w.join(' '))).length) { const top = w.reduce((a, b) => n.get(b) > n.get(a) ? b : a); w = w.filter(x => x !== top); }
+    }
+    if (fq.isConnected && document.activeElement !== fq && !fq.value) { fq.value = w.join(' '); find(); }
+  })().catch(() => {});
   for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); await noteCard(b, n.id, { open: true, changed: again }); }
 }
 export const hitUrl = h => h.kind === 'paper' ? paperUrl(h.id, h.page) : h.kind === 'question' ? '#/question/' + h.id : h.kind === 'tag' ? '#/tag/' + h.id : '#/note/' + h.id;
+/** A search result in two short lines, with the words found in bold. */
+const hitLine = (h, words) => {
+  const n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
+  const ws = words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2).map(w => w.replace(/i[sz](e[ds]?|ing|ations?)$/, 'i')), s = (h.snippet || '').replace(/^…\s*/, '');
+  const at = Math.min(...ws.map(w => s.toLowerCase().indexOf(w)).filter(i => i >= 0), s.length), from = at > 24 && at < s.length ? s.indexOf(' ', at - 24) + 1 : 0;
+  const line = s.slice(from).split(/(\s+)/).map(x => ws.some(w => x.toLowerCase().includes(w)) ? `<b>${esc(x)}</b>` : esc(x)).join('');
+  return `<a class="hitline" href="${hitUrl(h)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? h.page ? `p. ${h.page}` : 'Paper' : { note: 'Claude note', question: 'Question', tag: 'Tag' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
+};
 export const hit = h => {
   const kind = { paper: h.page ? `Paper, page ${h.page}` : 'Paper', note: 'Claude note', question: 'Question', tag: 'Tag' }[h.kind], n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
   return `<div class="row"><div class="grow"><a class="t" href="${hitUrl(h)}">${esc(title)}</a><small>${kind}${h.snippet ? ' · ' + esc(h.snippet) : ''}</small></div></div>`;

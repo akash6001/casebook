@@ -148,6 +148,12 @@ def fold(s: str) -> str:
     return s if s.isascii() else "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
 
 
+def spellings(w: str) -> tuple:
+    """A word as typed and as spelled across the Atlantic: centralised, centralized."""
+    end = r"(?=(e|ed|es|er|ers|ing|ation|ations)$)"
+    return tuple(dict.fromkeys([w, re.sub(r"(?<=[a-z]{3})is" + end, "iz", w), re.sub(r"(?<=[a-z]{3})iz" + end, "is", w)]))
+
+
 def slugify(s) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")[:70].strip("-") or "untitled"
 
@@ -832,28 +838,35 @@ class Desk:
         self.write(self.root / ".cache" / "words" / f"{key}.txt", text)
 
     def search(self, q: str, limit=40) -> list:
-        words = [w for w in re.findall(r"\w+", fold(q)) if len(w) > 1]
+        words = [spellings(w) for w in re.findall(r"\w+", fold(q)) if len(w) > 1]
         if not words:
             return []
+        flat = [f for w in words for f in w]
         hits = []
+
+        def has(w, t):
+            return any(f in t for f in w)
+
+        def times(w, t):
+            return sum(t.count(f) for f in w)
 
         def consider(kind, i, title, body, pdf="", extra=""):
             tl, bl, xl = fold(title), fold(body), fold(extra)
-            known = all(w in tl or w in bl or w in xl for w in words)
-            score = 10 * sum(w in tl for w in words) + min(5, sum(bl.count(w) for w in words)) + 3 if known else 0
+            known = all(has(w, tl) or has(w, bl) or has(w, xl) for w in words)
+            score = 10 * sum(has(w, tl) for w in words) + min(5, sum(times(w, bl) for w in words)) + 3 if known else 0
             snip, page = "", 0
-            if any(w in bl for w in words) and all(w in tl or w in bl for w in words):
-                snip = self._snip(body if len(bl) == len(body) else bl, bl, words)
+            if any(has(w, bl) for w in words) and all(has(w, tl) or has(w, bl) for w in words):
+                snip = self._snip(body if len(bl) == len(body) else bl, bl, flat)
             elif pdf:
                 # words must meet on one page, or long books would match everything
                 best, text = 0, ""
                 for n, pg in enumerate(pdf.split("\f"), 1):
-                    c = all(w in tl or w in pg for w in words) and sum(pg.count(w) for w in words)
+                    c = all(has(w, tl) or has(w, pg) for w in words) and sum(times(w, pg) for w in words)
                     if c and c > best:
                         best, page, text = c, n, pg
                 if best:
-                    snip = self._snip(text, text, words)
-                    score = score or min(4, best / 2) + 5 * sum(w in tl for w in words)
+                    snip = self._snip(text, text, flat)
+                    score = score or min(4, best / 2) + 5 * sum(has(w, tl) for w in words)
             if score:
                 hits.append((score, kind, i, title, snip, page))
         for k in self.ids("paper"):
@@ -880,7 +893,7 @@ class Desk:
         s = max(0, at - 70)
         if s:  # start on a whole word
             s = max(s, t.find(" ", s, at) + 1)
-        t = re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*])[ \t]+|\*\*|\[@[^\]]*\]", "", t[s:at + 150])
+        t = re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*])[ \t]+|\*\*|\[@[^\]]*\]", "", t[s:t.find(" ", at + 150)] if t.find(" ", at + 150) > 0 else t[s:])
         return ("… " if s else "") + re.sub(r"\s+", " ", t).strip()
 
     # ----- copying papers in from the robotics hub -----

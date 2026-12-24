@@ -45,7 +45,7 @@ await step('ask from a passage', async () => {
   const box = await p.evaluate(() => { const v = document.querySelector('#pages').getBoundingClientRect(); const s = [...document.querySelectorAll('.pg[data-n="2"] .textLayer span')].filter(e => e.textContent.trim().length > 35).map(e => e.getBoundingClientRect()).find(r => r.top > v.top + 220 && r.bottom < v.bottom - 100); return { x: s.left, y: s.top + s.height / 2, w: s.width }; });
   await p.mouse.move(box.x + 3, box.y); await p.mouse.down(); await p.mouse.move(box.x + box.w - 3, box.y, { steps: 8 }); await p.mouse.up();
   await p.waitForSelector('.selpop'); await shot('04-selection'); await p.click('.selpop [data-ask]'); await p.waitForSelector('#aq');
-  await p.fill('#aq', 'What is a bug algorithm?'); await p.click('[data-f]'); await p.waitForSelector('#trail:not([hidden])'); await p.waitForSelector('#fr .row');
+  await p.fill('#aq', 'What is a bug algorithm?'); await p.click('[data-f]'); await p.waitForSelector('#trail:not([hidden])'); await p.waitForSelector('#fr .hitline'); ok(await p.locator('#fr .hitline').count() <= 3 && (await p.locator('#prompt').boundingBox()).y < 620, 'three short results, with Claude in view');
   const q = (await state()).questions[0]; spot = q; ok(q.page === 2 && q.y > 0 && q.quote.length > 10, 'spot saved: p.' + q.page + ' y ' + q.y); await shot('05-question');
 });
 await step('nested detour and the way back', async () => {

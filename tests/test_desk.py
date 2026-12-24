@@ -374,6 +374,9 @@ class Papers(DeskCase):
         r = self.call("search?q=levy+walk")
         self.assertEqual((r[0]["id"], r[0]["page"]), (k, 2))
         self.assertEqual(self.call("search?q=first+last"), [])
+        self.d.set_text(k, "a centralized planner\fprecise noise")
+        for w in ("centralised", "centralized", "centrali", "precis", "noise"):
+            self.assertEqual(len(self.call("search?q=" + w)), 1, w)  # either spelling, and half-typed words
 
     def test_hub_import_copies_and_leaves_the_hub_alone(self):
         lib = self.tmp / "hub/hubs/robotics/library/doe2020x"
