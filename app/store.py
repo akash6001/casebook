@@ -1,6 +1,6 @@
-"""Research Reading Assistant's files.
+"""Casebook's files.
 
-Everything is a plain file in one folder (by default ~/ResearchReadingAssistant), so it can be
+Everything is a plain file in one folder (by default ~/CasebookFiles), so it can be
 read, searched, backed up and edited without this app:
 
   papers/<key>/paper.md        citation, status, tags, prerequisites, your notes
@@ -23,7 +23,6 @@ import shutil
 import subprocess
 import threading
 import time
-import zipfile
 import unicodedata
 from pathlib import Path
 
@@ -207,10 +206,12 @@ def split_hub_body(body: str):
 
 
 def data_folder(home=None) -> Path:
-    """The usual folder. It was called PaperDesk before the app got its name, so an old one is renamed."""
+    """The usual folder. The app had two names before this one, so a folder from then is renamed.
+    It isn't called Casebook, because a copy of this program often is, and a Mac sees casebook as the same name."""
     home = Path(home) if home else Path.home()
-    new, old = home / "ResearchReadingAssistant", home / "PaperDesk"
-    if (new / "papers").is_dir() or not (old / "papers").is_dir():
+    new = home / "CasebookFiles"
+    old = next((p for p in (home / "ResearchReadingAssistant", home / "PaperDesk") if (p / "papers").is_dir()), None)
+    if (new / "papers").is_dir() or not old:
         return new
     if new.exists():
         return old  # something else has that name: leave both alone
@@ -237,8 +238,8 @@ class Desk:
         rd = self.root / "code" / "README.md"
         if not rd.exists():
             rd.write_text("# Paper code\n\nOne folder per paper, named by its key. `mine/` is what you wrote, `authors/` is what "
-                          "came with the paper.\n`links.json` records which result each file reproduces; Research Reading Assistant writes it.\n"
-                          "Research Reading Assistant never runs anything in here.\n", encoding="utf-8")
+                          "came with the paper.\n`links.json` records which result each file reproduces; Casebook writes it.\n"
+                          "Casebook never runs anything in here.\n", encoding="utf-8")
 
     # ----- files -----
     def write(self, p: Path, text: str):
@@ -895,16 +896,6 @@ class Desk:
                         body = (f"\n{ab.group(0).strip()}\n" if ab else "") + "\n## My notes\n\n"
                     self.edit("paper", k, m, body, None)
         return str(keep)
-
-    def backup(self) -> Path:
-        """Everything except the trash and what can be made again, as one zip."""
-        out = self.root / ".cache" / f"backup-{time.time_ns()}.zip"
-        with zipfile.ZipFile(out, "w", strict_timestamps=False) as z:
-            for f in self.FOLDERS:
-                for p in sorted((self.root / f).rglob("*")):
-                    if p.is_file() and not p.is_symlink():
-                        z.write(p, p.relative_to(self.root), zipfile.ZIP_STORED if p.suffix.lower() == ".pdf" else zipfile.ZIP_DEFLATED)
-        return out
 
     def sessions(self) -> list:
         out = []

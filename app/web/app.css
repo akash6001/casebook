@@ -1,4 +1,4 @@
-/* Research Reading Assistant. One light and one dark theme. */
+/* Casebook. One light and one dark theme. */
 @font-face{font-family:Geist;src:url(vendor/fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url(vendor/fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
 
@@ -168,7 +168,7 @@ dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 .mbar{display:none}
 
 
-/* ---------- Research Reading Assistant's own pieces ---------- */
+/* ---------- Casebook's own pieces ---------- */
 main{padding-bottom:30px}body.trailing main{padding-bottom:90px}
 .reader{height:calc(100vh - 60px)}
 .paper .tabs button{padding:8px 9px;font-size:14.5px}
@@ -352,3 +352,4 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .pickrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;cursor:pointer}.pickrow+.pickrow{border-top:1px solid var(--line)}.pickrow input{width:17px;height:17px;margin:3px 0 0;accent-color:var(--acc);flex:none}.pickrow b,.pickrow .sub{display:block}.pickrow:has(:disabled){opacity:.6;cursor:default}
 .qn{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut)}
 .fmt{margin-top:8px;font-size:13.5px}.fmt summary{cursor:pointer;color:var(--mut)}.fmt pre{max-height:220px;overflow:auto;white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:10px 12px;font-size:12.5px;margin:8px 0 0}
+.btns{display:flex;gap:8px;flex-wrap:wrap}

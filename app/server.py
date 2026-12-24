@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import biblio
 from .notes import parse_note
+from .backup import Backups
 from .store import Desk, as_list, paper_key
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -30,8 +31,10 @@ START = f"cd {shlex.quote(str(Path(__file__).resolve().parent.parent))} && pytho
 
 
 def make_handler(desk: Desk):
+    backups = desk.backups
+
     class H(BaseHTTPRequestHandler):
-        server_version = "ResearchReadingAssistant/1.0"
+        server_version = "Casebook/1.0"
         protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt, *args):
@@ -348,11 +351,28 @@ def make_handler(desk: Desk):
             self.ok({"trash": desk.reset(keys, as_list(b.get("what")))})
 
         def get_backup(self, q):
-            p = desk.backup()
+            p = desk.root / ".cache" / f"backup-{time.time_ns()}.zip"
             try:
-                self.file(p, {"Content-Disposition": f'attachment; filename="research-reading-assistant-{time.strftime("%Y-%m-%d")}.zip"'}, "application/zip")
+                backups.zip_to(p)
+                self.file(p, {"Content-Disposition": f'attachment; filename="casebook-{time.strftime("%Y-%m-%d")}.zip"'}, "application/zip")
             finally:
                 p.unlink(missing_ok=True)
+
+        def get_backups(self, q):
+            self.ok(backups.info())
+
+        def put_backups(self, b, q):
+            if "folder" in b:
+                backups.set_folder(str(b["folder"] or ""))
+            if "auto" in b:
+                backups.save(auto=bool(b["auto"]))
+            self.ok(backups.info())
+
+        def post_backups(self, b, q):
+            self.ok({"name": backups.run()})
+
+        def post_restore(self, b, q):
+            self.ok({"trash": backups.restore(str(b.get("name") or ""))})
 
         def get_stats(self, q):
             self.ok({"sessions": desk.sessions()})
@@ -376,7 +396,11 @@ def serve(root, port=8770):
     # take the port first: if the app is already running, its folder must not be touched
     httpd = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
     try:
-        desk = Desk(root() if callable(root) else root)
+        folder = Path(root() if callable(root) else root).expanduser()
+        if (folder / "desk.py").exists():
+            raise ValueError(f"{folder} holds the app itself. Pick another folder for your files, so they can't end up on GitHub.")
+        desk = Desk(folder)
+        desk.backups = Backups(desk)
     except BaseException:
         httpd.server_close()
         raise

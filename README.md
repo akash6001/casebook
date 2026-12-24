@@ -1,4 +1,4 @@
-# Research Reading Assistant
+# Casebook
 
 A small app for reading research papers without losing your place. It runs on your own computer, keeps everything as plain files, and needs no account or subscription.
 
@@ -19,7 +19,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 |---|---|
 | To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, questions can lead to more questions, and a bar at the bottom takes you back to the line you left. |
 | A standard way to keep what AI explains | One research-note format. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
-| Claude's help ready to use inside the app | **Claude skills** has ready messages to summarise a paper, compare several, find what to know first check weak points and write a research note. They are filled in with the papers you pick and carry the note format, so they work in any Claude chat. |
+| Claude's help ready to use inside the app | **Claude skills** has ready messages to summarise a paper, compare several, find what to know first, check weak points and write a research note. They are filled in with the papers you pick and carry the note format, so they work in any Claude chat. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag **know first** on a paper, and **I know this** once you do. The Papers page can then show what you're ready to read. |
 | All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions and notes together. |
 | Scripts, animations and simulations of a paper's results, kept with the paper | Every paper gets a code folder, split into mine and the authors'. A file can be linked to the figure it reproduces, and all of them sit in one working directory. |
@@ -41,7 +41,8 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later
 
 ## Good to know
 
-- Your papers and notes stay on your computer, as plain files in `~/ResearchReadingAssistant`. Download a backup from **Settings**, or pick another folder with `python3 desk.py --data <folder>`.
+- Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
+- It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
 - It goes online only to look up citations on arXiv and Crossref, and to download arXiv PDFs.
 - It never runs the files in a paper's code folder.
 - Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.

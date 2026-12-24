@@ -1,4 +1,4 @@
-// Research Reading Assistant: navigation, the desk page, and keyboard shortcuts.
+// Casebook: navigation, the desk page, and keyboard shortcuts.
 import { $, $$, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, copy, dialog, menu, ICON } from './ui.js';
 import { activeId, ask, drawTrail } from './trail.js';
 import { startClock, watch } from './clock.js';
@@ -20,7 +20,7 @@ function nav() {
   const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.length || '', 'papers'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['code', 'Code', '', 'code'], ['claude', 'Claude skills', '', 'claude'], ['stats', 'Statistics', '', 'stats']], on = { paper: 'papers', question: 'questions', tag: 'tags' }[cur] || cur;
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
-  $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Research Reading Assistant, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="7" y="4" width="18" height="24" rx="3"/><path d="M11 11h10M11 16h10M11 21h6"/></svg><span><b>Research Reading Assistant</b></span></a>
+  $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
     ${menu(ICON.plus + '<span>Add</span>', '<button data-m="papers">Papers</button><button data-m="note">A Claude note <kbd>v</kbd></button><button data-m="ask">A question <kbd>q</kbd></button>').replace('class="menu ', 'id="addm" class="menu ').replace('class="btn"', 'class="btn pri" style="width:100%"')}
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
@@ -32,7 +32,7 @@ function nav() {
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
 }
 function help() {
-  const d = dialog('How Research Reading Assistant works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Ask Claude</b><span class="sub">Claude skills has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or write what you learned. Purple is Claude's words, green is yours.</span></li></ol>
+  const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Ask Claude</b><span class="sub">Claude skills has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or write what you learned. Purple is Claude's words, green is yours.</span></li></ol>
     <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>v</kbd> paste a Claude note &nbsp; <kbd>?</kbd> this help</p>
     <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub"><a href="#/settings">Settings</a> has a backup button. Anything you delete goes to .trash inside it.</p>`);
   $('[data-c]', d).addEventListener('click', () => copy(S.root));
@@ -43,7 +43,7 @@ let page = null;
 const askHere = () => page?.ask ? page.ask() : ask();
 
 function firstRun() {
-  const el = setMain(`<h1>Welcome to Research Reading Assistant</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
+  const el = setMain(`<h1>Welcome to Casebook</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
       <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" data-t="ref">Paste them</button></div>
       <div class="card"><h3 style="margin:0">Copy from your robotics hub</h3><p class="sub">Brings PDFs, highlights and notes. The hub isn't changed.</p><button class="btn" data-t="hub">Choose papers</button></div></div>
@@ -99,4 +99,4 @@ addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); const f = [...e.dataTransfer.files].filter(f => /pdf$/i.test(f.type || f.name)); if (f.length && !$('dialog[open]')) addPapers(route, { files: f }); });
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
-catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Research Reading Assistant couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }
+catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Casebook couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }

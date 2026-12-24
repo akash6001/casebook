@@ -147,7 +147,7 @@ class Files(unittest.TestCase):
 class Folder(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp())
-        self.new, self.old = self.home / "ResearchReadingAssistant", self.home / "PaperDesk"
+        self.new, self.old = self.home / "CasebookFiles", self.home / "PaperDesk"
 
     def tearDown(self):
         shutil.rmtree(self.home)
@@ -158,6 +158,21 @@ class Folder(unittest.TestCase):
         self.assertEqual(data_folder(self.home), self.new)
         self.assertEqual(((self.new / "code" / "mine.py").read_text(), self.old.exists()), ("x = 1", False))
         self.assertEqual(data_folder(self.home), self.new)
+
+    def test_either_earlier_name_is_found(self):
+        Desk(self.home / "ResearchReadingAssistant")
+        (self.home / "ResearchReadingAssistant" / "code" / "mine.py").write_text("x = 2")
+        Desk(self.old)  # left behind by an older copy: not touched
+        self.assertEqual(data_folder(self.home), self.new)
+        self.assertEqual(((self.new / "code" / "mine.py").read_text(), self.old.exists()), ("x = 2", True))
+
+    def test_papers_never_go_into_a_copy_of_the_app(self):
+        self.assertNotEqual(self.new.name.lower(), "casebook")  # a clone could be called that, and a Mac ignores case
+        self.new.mkdir()
+        (self.new / "desk.py").write_text("")
+        with self.assertRaises(ValueError):
+            serve(self.new, 0)
+        self.assertEqual([p.name for p in self.new.iterdir()], ["desk.py"])
 
     def test_nothing_is_merged_or_replaced(self):
         self.assertEqual(data_folder(self.home), self.new)  # nothing there yet
@@ -397,6 +412,52 @@ class Clock(DeskCase):
         self.assertFalse([n for n in names if n.startswith(".")])
         time.sleep(.2)
         self.assertEqual(list((self.d.root / ".cache").glob("backup-*")), [])
+
+    def test_daily_backup_and_restore(self):
+        import os
+        import zipfile
+        b, k = self.d.backups, self.paper()
+        self.call("paper", {"key": k, "body": "## My notes\n\nbefore"}, "PUT")
+        self.assertTrue(b.due())
+        name = self.call("backups", {})["name"]
+        self.assertFalse(b.due())  # one a day
+        b.save(at="2020-01-01T00:00:00")
+        self.assertFalse(b.due())  # nothing changed
+        self.call("paper", {"key": k, "body": "## My notes\n\nafter"}, "PUT")
+        self.call("question", {"title": "Later?", "paper": k})
+        self.assertTrue(b.due())
+        self.call("backups", {"auto": False}, "PUT")
+        self.assertFalse(b.due())
+        d = self.tmp / "CasebookBackups"
+        (d / "mine.zip").write_bytes(b"hello")
+        with zipfile.ZipFile(d / "evil.zip", "w") as z:
+            z.writestr("papers/../../oops.txt", "x")
+        for bad in ("mine.zip", "evil.zip", "../x.zip", "gone.zip", ""):
+            self.fails(400, "restore", {"name": bad})
+        self.assertIn("after", self.call("paper?key=" + k)["body"])
+        kept = Path(self.call("restore", {"name": name})["trash"])
+        self.assertIn("before", self.call("paper?key=" + k)["body"])
+        self.assertEqual(self.call("state")["questions"], [])
+        self.assertIn("after", (kept / "papers" / k / "paper.md").read_text())
+        self.assertEqual(len(list((kept / "questions").glob("*.md"))), 1)
+        self.assertFalse((self.tmp / "oops.txt").exists())
+        for _ in range(9):
+            b.run()
+        left = {f["name"] for f in self.call("backups")["files"]}
+        self.assertEqual((len(left), "mine.zip" in left, "evil.zip" in left), (9, True, True))  # ours: 7, theirs: untouched
+        self.assertEqual([p for p in os.listdir(d) if p.startswith(".")], [])
+
+    def test_backup_folder_must_be_safe(self):
+        self.paper()
+        for bad in ("", "here", str(self.d.root / "code"), str(ROOT / "backups")):
+            self.fails(400, "backups", {"folder": bad}, "PUT")
+        there = self.tmp / "else where"
+        self.assertEqual(self.call("backups", {"folder": str(there)}, "PUT")["folder"], str(there.resolve()))
+        self.assertTrue((there / self.call("backups", {})["name"]).is_file())
+        shutil.rmtree(there)
+        there.write_text("in the way")
+        self.assertIn("didn't work", self.fails(400, "backups", {}))
+        self.assertIn("didn't work", self.call("backups")["error"])
 
     def test_last_opened_and_annotated(self):
         k = self.call("paper", {"meta": {"title": "Dates", "year": 2020}})["key"]

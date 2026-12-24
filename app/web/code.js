@@ -64,7 +64,7 @@ export function codePanel(el, key, code, hooks) {
 
 export async function viewCode() {
   const ps = S.papers.filter(p => p.hasCode), root = S.root + '/code';
-  const el = setMain(`<h1>Code</h1><p class="lede">Every paper's scripts, animations and simulations in one folder. Research Reading Assistant never runs any of them.</p>
+  const el = setMain(`<h1>Code</h1><p class="lede">Every paper's scripts, animations and simulations in one folder. Casebook never runs any of them.</p>
     <div class="toolbar"><a class="btn pri" href="${esc(editor(root))}">Open the folder in VS Code</a><button class="btn" id="cp">Copy folder path</button></div><p class="sub"><code>${esc(root)}</code></p><div id="cl"></div>`);
   $('#cp', el).addEventListener('click', () => copy(root, 'Folder path copied'));
   const box = $('#cl', el); if (!ps.length) box.innerHTML = '<p class="sub">Nothing here yet. Open a paper and choose its Code tab to add a script or animation.</p>';

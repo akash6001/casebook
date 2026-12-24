@@ -2,7 +2,8 @@ __pycache__/
 *.pyc
 .DS_Store
 node_modules/
-# papers and notes live in ~/ResearchReadingAssistant, never here
+# papers and notes live in ~/CasebookFiles, never here
 *.pdf
+CasebookFiles/
 ResearchReadingAssistant/
 PaperDesk/
