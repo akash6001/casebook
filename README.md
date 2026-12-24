@@ -94,6 +94,8 @@ node tests/browser.mjs         # a full walk-through in a real browser (see the 
 node tests/looks.mjs           # every page in both themes: contrast, overflow, keyboard
 ```
 
-## Credits
+## Licence and credits
+
+MIT, see [LICENSE](LICENSE).
 
 Built with [Claude Code](https://claude.com/claude-code). PDF.js, KaTeX, marked, highlight.js and the Geist fonts are included under their own licences, in `app/web/vendor`.
