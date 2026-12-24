@@ -1,6 +1,6 @@
 ---
 name: "research-note"
-description: "Turn what we worked through about a paper, concept or side question into one standard research note that I can paste into my Research Reading Assistant app. Use when I ask for a research note, ask you to note down or save what I learned from this chat, or paste a message that asks for a research note."
+description: "Turn what we worked through about a paper, concept or side question into one standard research note that I can paste into my paper reading app. Use when I ask for a research note, ask you to note down or save what I learned from this chat, or paste a message that asks for a research note."
 ---
 
 # Research note
