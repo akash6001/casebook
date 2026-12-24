@@ -1,0 +1,385 @@
+"""Run:  python3 tests/test_desk.py      (standard library only, uses throwaway folders)"""
+import json
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from app import biblio  # noqa: E402
+from app.notes import parse_note  # noqa: E402
+from app.server import serve  # noqa: E402
+from app.store import Desk, dump_md, parse_md, set_meta  # noqa: E402
+
+GOOD = """~~~~markdown
+---
+note: paper
+title: NanoSLAM
+paper: Niculescu et al. (2024), NanoSLAM: Enabling Fully Onboard SLAM for Tiny Robots
+id: 2309.09000
+place:
+parent:
+tags: [slam, nano drone]
+prereqs: [pose graph, scan matching]
+read: excerpt
+date: 2026-12-24
+---
+
+## In one line
+SLAM on a very small drone: it runs onboard.
+
+## How it works
+$$x_{t+1} = f(x_t)$$
+
+```python
+# In my own words
+print("~~~")
+```
+
+## Evidence
+1. Mapping error (§5).
+
+## In my own words
+~~~~
+Here is one more thing.
+"""
+
+
+class Notes(unittest.TestCase):
+    def test_good(self):
+        n = parse_note(GOOD)
+        self.assertEqual(n["meta"]["note"], "paper")
+        self.assertEqual(n["meta"]["id"], "2309.09000")
+        self.assertEqual(n["meta"]["prereqs"], ["pose graph", "scan matching"])
+        self.assertTrue(n["body"].startswith("## In one line"))
+        self.assertIn('print("~~~")', n["body"])
+        self.assertIn("Mapping error", n["body"])
+        self.assertEqual(n["own"], "")
+        self.assertEqual(n["warnings"], ["Text outside the note was left out."])
+
+    def test_without_fence_is_the_same(self):
+        inner = GOOD.split("markdown\n", 1)[1].split("\n~~~~", 1)[0]
+        a, b = parse_note(GOOD), parse_note(inner)
+        self.assertEqual((a["meta"], a["body"]), (b["meta"], b["body"]))
+        self.assertEqual(b["warnings"], [])
+
+    def test_backtick_fence_with_code_inside(self):
+        t = GOOD.replace("~~~~markdown", "```markdown").replace("\n~~~~\nHere is one more thing.\n", "\n```\n")
+        self.assertIn("Mapping error", parse_note(t)["body"])
+
+    def test_phone_dashes_and_missing_fence_end(self):
+        t = GOOD.replace("---", "—").replace("\n~~~~\nHere is one more thing.\n", "\n")
+        n = parse_note(t)
+        self.assertEqual(n["meta"]["title"], "NanoSLAM")
+        self.assertTrue(any("closing fence" in w for w in n["warnings"]))
+
+    def test_header_keys_missing_extra_and_renamed(self):
+        n = parse_note("---\nType: Detour\nPrerequisites:\n  - Bayes rule\n  - \"Particle filter\"\nmood: tired\n---\n## In one line\nResampling picks likely particles.\n")
+        self.assertEqual(n["meta"]["note"], "detour")
+        self.assertEqual(n["meta"]["prereqs"], ["bayes rule", "particle filter"])
+        self.assertEqual(n["extra"], {"mood": "tired"})
+        self.assertEqual(n["meta"]["title"], "Resampling picks likely particles.")
+
+    def test_header_never_closed(self):
+        n = parse_note("---\nnote: concept\ntitle: Particle filter\n\n## Key points\n- a\n")
+        self.assertEqual(n["meta"]["title"], "Particle filter")
+        self.assertEqual(n["body"], "## Key points\n- a")
+
+    def test_no_header_at_all(self):
+        n = parse_note("The particle filter keeps many guesses.\n\nNote: this is text.")
+        self.assertEqual(n["meta"]["note"], "concept")
+        self.assertIn("Note: this is text.", n["body"])
+        self.assertTrue(n["warnings"])
+
+    def test_empty(self):
+        with self.assertRaises(ValueError):
+            parse_note("  \n ")
+
+    def test_template_kind_line_left_in(self):
+        n = parse_note("---\nnote: paper | concept | detour\ntitle: X\nparent: Why?\n---\nhi")
+        self.assertEqual(n["meta"]["note"], "detour")
+
+    def test_windows_line_ends(self):
+        self.assertEqual(parse_note(GOOD.replace("\n", "\r\n"))["body"], parse_note(GOOD)["body"])
+
+
+class Files(unittest.TestCase):
+    def test_header_roundtrip_and_small_edits(self):
+        meta = {"title": 'A "b": c, [d]', "authors": ["Lu, X.", "O'Neil, Y"], "year": 2024, "arxiv": "2401.10", "tags": []}
+        self.assertEqual(parse_md(dump_md(meta, "\nbody\n"))[0], meta)
+        raw = "---\ntitle: X   # keep me\ntags:\n  - a\n  - b\nodd: [1, 2]\n---\n\n# Body  \ntags: no\n"
+        out = set_meta(raw, {"tags": ["c"], "status": "read"})
+        self.assertEqual(out, '---\ntitle: X   # keep me\ntags: ["c"]\nodd: [1, 2]\nstatus: "read"\n---\n\n# Body  \ntags: no\n')
+
+    def test_unquoted_arxiv_id_keeps_its_zero(self):
+        self.assertEqual(parse_md("---\narxiv: 2309.09000\n---\n")[0]["arxiv"], "2309.09000")
+
+    def test_reference_list(self):
+        refs = biblio.split_references("REFERENCES\n[1] A. B. Cee, “One\ntwo,” 2020.\n[2] F. Amigoni, J. Banfi, “Multirobot Exploration of Communication-\nRestricted Environments: A Survey,” IEEE Intell. Syst., vol. 32, no. 6, pp. 48–\n57, 2017.\n")
+        self.assertEqual(refs, ["A. B. Cee, “One two,” 2020.", "F. Amigoni, J. Banfi, “Multirobot Exploration of Communication-Restricted Environments: A Survey,” IEEE Intell. Syst., vol. 32, no. 6, pp. 48–57, 2017."])
+        g = biblio.guess_reference(refs[1])
+        self.assertEqual((g["title"], g["year"], g["authors"]), ("Multirobot Exploration of Communication-Restricted Environments: A Survey", 2017, ["Amigoni, F.", "Banfi, J."]))
+
+
+class DeskCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.d, self.httpd = serve(self.tmp / "desk", 0)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        shutil.rmtree(self.tmp)
+
+    def call(self, path, body=None, method=None, headers=None, raw=None, full=False):
+        data = raw if raw is not None else None if body is None else json.dumps(body).encode()
+        r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path if path[0] == '/' else '/api/' + path}", data=data,
+                                   method=method or ("POST" if data is not None else "GET"), headers=headers or {})
+        with urllib.request.urlopen(r) as f:
+            b = f.read()
+            if full:
+                return f, b
+            return json.loads(b) if "json" in f.headers["Content-Type"] else b
+
+    def fails(self, code, *a, **k):
+        with self.assertRaises(urllib.error.HTTPError) as c:
+            self.call(*a, **k)
+        self.assertEqual(c.exception.code, code)
+        return json.loads(c.exception.read())["error"]
+
+    def paper(self, title="NanoSLAM: Enabling Fully Onboard SLAM for Tiny Robots", **m):
+        return self.call("paper", {"meta": {"title": title, "authors": "Niculescu, V.; Benini, L.", "year": "2024", **m}})["key"]
+
+
+class Detours(DeskCase):
+    def test_nested_question_remembers_both_spots(self):
+        a, b = self.paper(), self.paper("Particle filters")
+        q1 = self.call("question", {"title": "Why a pose graph?", "paper": a, "page": 4, "y": .37, "quote": "pose\ngraph"})["id"]
+        self.call("question", {"id": q1, "visit": b}, "PUT")
+        self.call("question", {"id": q1, "visit": a}, "PUT")  # its own paper isn't a detour
+        q2 = self.call("question", {"title": "What is resampling?", "paper": b, "page": 9, "parent": q1})["id"]
+        s = {q["id"]: q for q in self.call("state")["questions"]}
+        self.assertEqual((s[q1]["page"], s[q1]["y"], s[q1]["quote"], s[q1]["visited"]), (4, .37, "pose graph", [b]))
+        self.assertEqual((s[q2]["parent"], s[q2]["paper"], s[q2]["page"]), (q1, b, 9))
+        self.call("question", {"id": q2, "status": "answered", "date": "2026-12-24"}, "PUT")
+        st = self.call("state")
+        self.assertEqual({p["id"]: p["open"] for p in st["papers"]}, {a: 1, b: 0})
+        self.call("question", {"id": q2, "status": "open"}, "PUT")
+        self.assertEqual(self.d.question(q2)["closed"], "")
+
+    def test_bad_input(self):
+        self.fails(400, "question", {"title": "  "})
+        self.fails(404, "question", {"title": "x", "paper": "nope"})
+        self.fails(400, "question", {"title": "x", "paper": "../../etc"})
+
+    def test_two_editors_do_not_overwrite_each_other(self):
+        q = self.call("question", {"title": "Q"})["id"]
+        self.call("question", {"id": q, "answer": "first", "base": ""}, "PUT")
+        self.fails(400, "question", {"id": q, "answer": "second", "base": ""}, "PUT")
+        self.assertEqual(self.d.question(q)["answer"], "first")
+
+
+class Tags(DeskCase):
+    def tags(self):
+        return {t["id"]: t for t in self.call("state")["tags"]}
+
+    def test_know_first(self):
+        k = self.paper()
+        self.call("paper", {"key": k, "meta": {"tags": ["slam"], "prereqs": ["Pose graph", "Kalman filter"]}}, "PUT")
+        p = self.call("state")["papers"][0]
+        self.assertEqual((p["meta"]["tags"], p["first"]), (["slam", "pose graph", "kalman filter"], ["pose graph", "kalman filter"]))
+        self.call("tag", {"name": "pose graph", "known": True}, "PUT")
+        self.assertEqual(self.call("state")["papers"][0]["first"], ["kalman filter"])
+        self.call("tag", {"name": "pose graph", "known": False}, "PUT")
+        self.assertEqual(len(self.call("state")["papers"][0]["first"]), 2)
+
+    def test_many_papers_at_once(self):
+        a, b = self.paper(), self.paper("Particle filters")
+        self.call("tag/papers", {"name": "#Swarm", "keys": [a, b]})
+        self.call("tag/papers", {"name": "swarm", "keys": [a]})
+        self.assertEqual(sorted(self.tags()["swarm"]["papers"]), sorted([a, b]))
+        self.assertEqual(self.d.paper(a)["meta"]["tags"], ["swarm"])
+        self.fails(400, "tag/papers", {"name": " # ", "keys": [a]})
+
+    def test_rename_merge_remove(self):
+        a, b = self.paper(tags=["bug-algorithms", "x"]), self.paper("Two", tags=["bug algorithm"])
+        q = self.call("question", {"title": "Q"})["id"]
+        self.call("question", {"id": q, "tags": ["bug-algorithms"]}, "PUT")
+        n = self.call("note", {"text": "---\nnote: concept\ntitle: bug-algorithms\ntags: [bug-algorithms]\n---\nhi", "target": "tag", "id": ""})
+        self.call("tag", {"name": "bug-algorithms", "text": "one"}, "PUT")
+        self.call("tag", {"name": "bug algorithm", "text": "two"}, "PUT")
+        self.call("tag/rename", {"from": "bug-algorithms", "to": "Bug algorithm"})
+        t = self.tags()
+        self.assertNotIn("bug-algorithms", t)
+        t = t["bug-algorithm"]
+        self.assertEqual((sorted(t["papers"]), t["questions"], t["notes"], t["text"]), (sorted([a, b]), [q], [n["id"]], "two\n\none"))
+        self.assertEqual(self.d.paper(a)["meta"]["tags"], ["bug algorithm", "x"])
+        self.call("tag/rename", {"from": "bug algorithm", "to": ""})
+        self.assertEqual(list(k for k, t in self.tags().items() if t["papers"] or t["questions"]), ["x"])
+
+    def test_concepts_from_the_first_version(self):
+        c = self.d.root / "concepts"
+        c.mkdir()
+        raw = '---\ntitle: "Pose graph"\nlevel: "weak"\nprereqs: ["least squares"]\nsources: ["doe2020x"]\n---\n\nNodes and edges.\n'
+        (c / "pose-graph.md").write_text(raw)
+        (c / "odometry.md").write_text('---\ntitle: "odometry"\nlevel: "solid"\n---\n')
+        (self.d.root / "claude-notes/n1.md").write_text('---\nnote: "concept"\ntitle: "Pose graph"\non: "concept:pose-graph"\n---\n\nhello\n')
+        k = self.paper(prereqs=["Pose graph", "odometry"])
+        self.d.__init__(self.d.root)
+        t = self.tags()
+        self.assertEqual(t["pose-graph"]["text"], "Nodes and edges.\n\nBuilds on: least squares\n\nRead: [@doe2020x]")
+        self.assertEqual((t["pose-graph"]["known"], t["odometry"]["known"], t["pose-graph"]["notes"]), (False, True, ["n1"]))
+        self.assertEqual(self.call("state")["papers"][0]["first"], ["Pose graph"])
+        self.assertFalse(c.exists())
+        self.assertEqual(next((self.d.root / ".trash").glob("*first-version/pose-graph.md")).read_text(), raw)
+        self.assertTrue(k)
+
+
+class ClaudeNotes(DeskCase):
+    def test_file_on_paper(self):
+        k = self.paper()
+        c = self.call("note-check", {"text": GOOD})
+        self.assertEqual(c["match"]["paper"], k)
+        r = self.call("note", {"text": GOOD, "target": "paper", "id": k})
+        self.assertTrue(self.call("note", {"text": GOOD, "target": "paper", "id": k})["duplicate"])
+        p = self.d.paper(k)["meta"]
+        self.assertEqual((p["tags"], p["prereqs"]), (["slam", "nano drone", "pose graph", "scan matching"], ["pose graph", "scan matching"]))
+        self.call("note", {"id": r["id"], "own": "I think **so**.", "base": ""}, "PUT")
+        n = self.call("note?id=" + r["id"])
+        self.assertEqual(n["own"], "I think **so**.")
+        self.assertNotIn("I think", n["claude"])
+        self.assertIn("# In my own words", n["claude"])  # the line inside Claude's code block stays Claude's
+
+    def test_detour_note_goes_to_its_question(self):
+        k = self.paper()
+        q = self.call("question", {"title": "Why resample?", "paper": k, "page": 3})["id"]
+        t = "---\nnote: detour\ntitle: Why resample?\nplace: p. 7\n---\nBecause."
+        self.assertEqual(self.call("note-check", {"text": t})["match"], {"paper": k, "question": q})
+        r = self.call("note", {"text": t.replace("Why resample?", "What is a weight?"), "target": "question", "id": "", "paper": k, "parent": q})
+        new = self.d.question(r["on"].split(":")[1])
+        self.assertEqual((new["title"], new["page"], new["parent"], new["paper"]), ("What is a weight?", 7, q, k))
+
+    def test_concept_note_goes_under_its_tag(self):
+        r = self.call("note", {"text": "---\nnote: concept\ntitle: Particle Filter\nprereqs: [bayes rule]\non: paper:evil\n---\nMany guesses.\n\n## Check yourself\n- Why?", "target": "tag", "id": ""})
+        self.assertEqual(r["on"], "tag:particle-filter")
+        self.assertEqual(self.d.note(r["id"])["on"], "tag:particle-filter")
+        t = {t["id"]: t for t in self.call("state")["tags"]}["particle-filter"]
+        self.assertEqual((t["title"], t["notes"]), ("particle filter", [r["id"]]))
+
+
+class Clock(DeskCase):
+    def beat(self, secs, sid="abcdef12", ago=1000, **k):
+        return self.call("beat", {"sid": sid, "day": "2026-12-24", "t0": (time.time() - ago) * 1000, "secs": secs, "page": 2, "of": 9, **k})
+
+    def test_totals_not_double_counted(self):
+        k = self.paper()
+        for s in (20, 40, 40, 30):
+            self.beat(s, paper=k, pages={"2": s})
+        self.beat(15, sid="other123", paper=k, question="q1", pages={"3": 15})
+        p = self.call("state")["papers"][0]
+        self.assertEqual((p["secs"], p["pages"], p["place"]["page"]), (55, {"2": 40, "3": 15}, 2))
+
+    def test_cannot_exceed_wall_clock(self):
+        k = self.paper()
+        self.beat(99999, ago=60, paper=k)
+        self.assertLessEqual(self.call("state")["papers"][0]["secs"], 66)
+
+    def test_unreadable_log_is_kept(self):
+        k = self.paper()
+        p = self.d.root / "reading/log-2026-12.json"
+        p.write_text("<<<<<<< broken")
+        self.beat(20, paper=k)
+        self.assertEqual(len(list(p.parent.glob("*.unreadable-*"))), 1)
+
+
+class Code(DeskCase):
+    def test_files_and_links(self):
+        k = self.paper()
+        self.call(f"code/file?key={k}&by=mine&name=plot.py", raw=b"print(1)")
+        r = self.call(f"code/file?key={k}&by=mine&name=plot.py", raw=b"print(2)")
+        self.assertEqual(r["path"], "mine/plot-2.py")
+        self.call(f"code/file?key={k}&by=authors&name=..%2F..%2Fdemo.html", raw=b"<script>1</script>")
+        self.call("code/link", {"key": k, "path": "mine/plot.py", "result": "Fig. 5", "page": 6, "state": "matches"}, "PUT")
+        f = {x["path"]: x for x in self.call("code?key=" + k)["files"]}
+        self.assertEqual(set(f), {"mine/plot.py", "mine/plot-2.py", "authors/demo.html"})
+        self.assertEqual((f["mine/plot.py"]["result"], f["mine/plot.py"]["by"]), ("Fig. 5", "mine"))
+        (self.d.code_dir(k) / "mine/plot.py").unlink()
+        self.assertTrue(next(x for x in self.call("code?key=" + k)["files"] if x["path"] == "mine/plot.py")["missing"])
+        resp, _ = self.call(f"/code/{k}/authors/demo.html", full=True)
+        self.assertTrue(resp.headers["Content-Security-Policy"].startswith("sandbox"))
+        self.assertNotIn("allow-same-origin", resp.headers["Content-Security-Policy"])
+
+    def test_nothing_outside_the_folder(self):
+        k = self.paper()
+        self.d.setup_code(k)
+        self.fails(400, f"/code/{k}/..%2F..%2Fpapers%2F{k}%2Fpaper.md")
+        (self.d.code_dir(k) / "authors/link").symlink_to("/etc")
+        self.fails(400, f"/code/{k}/authors/link/hostname")
+        self.assertEqual(self.call("code?key=" + k)["files"], [])
+
+    def test_script_template_is_valid_python(self):
+        k = self.paper('Tricky """ title \\')
+        r = self.call("code/script", {"key": k, "name": "fig 5.py", "result": "Fig. 5", "page": 3})
+        compile((self.d.code_dir(k) / r["path"]).read_text(), "x", "exec")
+
+
+class Papers(DeskCase):
+    def test_duplicates_and_pdf_attach(self):
+        k = self.paper(arxiv="2309.09000")
+        u = self.call("upload", raw=b"%PDF-1.4 x")["upload"]
+        r = self.call("paper", {"meta": {"title": "other", "arxiv": "2309.09000v2"}, "upload": u})
+        self.assertEqual((r["key"], r["duplicate"], r["attached"]), (k, True, True))
+        self.assertEqual(self.call("/pdf/" + k), b"%PDF-1.4 x")
+        self.fails(400, "upload", raw=b"<html>")
+        f, b = self.call("/pdf/" + k, headers={"Range": "bytes=1-3"}, full=True)
+        self.assertEqual((f.status, b), (206, b"PDF"))
+
+    def test_delete_goes_to_trash(self):
+        k = self.paper()
+        self.call(f"item?kind=paper&id={k}", method="DELETE")
+        self.assertEqual(self.call("state")["papers"], [])
+        self.assertEqual(len(list((self.d.root / ".trash").glob("*/paper.md"))), 1)
+
+    def test_other_sites_are_refused(self):
+        self.fails(403, "question", {"title": "x"}, headers={"Origin": "http://evil.example"})
+        self.fails(403, "state", headers={"Host": "evil.example"})
+        self.fails(403, "state", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors"})
+
+    def test_search_finds_page(self):
+        k = self.paper()
+        self.d.set_text(k, "first page\fthe Lévy walk\flast")
+        # no PDF: text is ignored; with one it is searched by page
+        (self.d.path("paper", k).parent / "x.pdf").write_bytes(b"%PDF")
+        self.d.set_text(k, "first page\fthe Lévy walk\flast")
+        r = self.call("search?q=levy+walk")
+        self.assertEqual((r[0]["id"], r[0]["page"]), (k, 2))
+        self.assertEqual(self.call("search?q=first+last"), [])
+
+    def test_hub_import_copies_and_leaves_the_hub_alone(self):
+        lib = self.tmp / "hub/hubs/robotics/library/doe2020x"
+        lib.mkdir(parents=True)
+        raw = '---\nkey: doe2020x\ntitle: "X marks"\nauthors: ["Doe, J."]\nyear: 2020\ntopics: ["slam"]\nstatus: "read"\n---\n\n## In one line\nA cat sat.\n\n## Key ideas\n\n## My notes\nmine\n'
+        (lib / "paper.md").write_text(raw)
+        (lib / "annotations.json").write_text('{"items": [{"id": "a", "page": 1, "rects": [], "text": "hello"}]}')
+        h = self.call("hub?folder=" + str(self.tmp / "hub"))
+        self.assertEqual([p["key"] for p in h["papers"]], ["doe2020x"])
+        self.assertEqual(self.call("hub", {"folder": h["folder"], "keys": ["doe2020x"]})["copied"], ["doe2020x"])
+        self.assertEqual(self.call("hub", {"folder": h["folder"], "keys": ["doe2020x"]})["copied"], [])
+        self.assertEqual(self.call("paper?key=doe2020x")["annotations"]["items"][0]["text"], "hello")
+        self.assertEqual(self.d.paper("doe2020x")["meta"]["status"], "read")
+        self.assertEqual((lib / "paper.md").read_text(), raw)
+        self.assertEqual(self.d.paper("doe2020x")["body"].strip(), "## My notes\nmine")  # yours stay yours
+        n = self.d.note("hub-doe2020x")  # and the hub's summary is marked as Claude's
+        self.assertEqual((n["claude"], n["own"], n["on"]), ("## In one line\nA cat sat.", "", "paper:doe2020x"))
+
+
+if __name__ == "__main__":
+    unittest.main()

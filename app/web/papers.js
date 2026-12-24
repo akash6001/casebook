@@ -1,0 +1,115 @@
+// All papers in one table, and every way of adding them.
+import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, toast } from './ui.js';
+import { statusSelect, wireStatus } from './paper.js';
+import { tagNames } from './tags.js';
+import { pdfjs } from './reader.js';
+
+const tagOptions = () => '<option value="">Any tag</option>' + tagNames().map(t => `<option>${esc(t)}</option>`).join('');
+export function viewPapers(params) {
+  const st = JSON.parse(sessionStorage.getItem('pd.filter') || '{}'); if (params.get('tag')) st.tag = params.get('tag');
+  const el = setMain(`<div class="pagehead"><h1>Papers</h1><a class="btn link" id="bib">Export BibTeX</a><button class="btn pri" id="add">Add papers</button></div>
+    <div class="libbar"><input id="fq" type="search" placeholder="Find by title, author or tag" aria-label="Find papers" value="${esc(st.q || '')}">
+      <select id="fs" aria-label="Status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+      <select id="ft" aria-label="Tag">${tagOptions()}</select>
+      <select id="fr" aria-label="Show"><option value="">Everything</option><option value="ready">Ready to read</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option></select><span class="sub" id="fc"></span></div>
+    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> know first</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bx">Untick all</button></div>
+    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="first"><button>Know first</button></th><th data-s="secs"><button>Time</button></th><th data-s="added"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
+  $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || '';
+  let sort = st.sort || 'added', dir = st.dir || -1;
+  const val = p => ({ title: p.meta.title.toLowerCase(), status: { reading: 0, 'to-read': 1, read: 2 }[p.meta.status], open: p.open, first: p.first.length, secs: p.secs, added: String(p.meta.added || '') + p.id })[sort];
+  const ticked = new Set();
+  const bar = () => { $('#bb').hidden = !ticked.size; $('#bn').textContent = plural(ticked.size, 'paper'); $('#all').checked = !!ticked.size && $$('[data-k]', el).every(c => c.checked); };
+  const rows = () => {
+    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
+    const l = S.papers.filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'ready' ? m.status !== 'read' && !p.first.length : f.show === 'open' ? p.open : !p.hasPdf)) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
+      .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
+    $('#fc').textContent = `${l.length} of ${S.papers.length}`;
+    $('#bib').href = '/api/bibtex?download=1&keys=' + l.map(p => p.id).join(',');
+    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}${p.hasPdf ? '' : ' · no PDF'}${p.linked ? ' · code' : ''}</small>${p.meta.tags.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.slice(0, 3).map(t => tagPill(t)).join('')}</div>` : ''}</td>
+      <td>${statusSelect(p)}</td><td>${p.open ? `<a class="pill open" href="${paperUrl(p.id, 0, 0, 'questions')}">${p.open} open</a>` : S.questions.some(q => q.paper === p.id) ? '<span class="pill answered">all answered</span>' : ''}</td>
+      <td>${p.first.length ? `<div class="tps">${p.first.slice(0, 2).map(tagPill).join('')}${p.first.length > 2 ? `<span class="sub">+${p.first.length - 2}</span>` : ''}</div>` : p.meta.prereqs.length ? '<span class="pill solid">Ready</span>' : ''}</td>
+      <td style="white-space:nowrap">${p.secs ? dur(p.secs) : ''}${p.place?.of ? `<div class="pbar" title="${done} of ${p.place.of} pages read"><i style="width:${Math.min(100, done / p.place.of * 100)}%"></i></div>` : ''}</td><td class="sub" style="white-space:nowrap">${esc(p.meta.added || '')}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty">${S.papers.length ? 'No matches.' : 'No papers yet. “Add papers” takes a whole folder of PDFs at once.'}</td></tr>`;
+    wireStatus($('#tb'), rows); bar();
+    $$('[data-k]', el).forEach(c => c.addEventListener('change', () => { c.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k); bar(); }));
+  };
+  ['#fq', '#fs', '#ft', '#fr'].forEach(s => $(s).addEventListener('input', rows));
+  $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => { dir = sort === h.dataset.s ? -dir : h.dataset.s === 'title' ? 1 : -1; sort = h.dataset.s; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x !== h ? 'none' : dir > 0 ? 'ascending' : 'descending')); rows(); }));
+  $('#all').addEventListener('change', e => { $$('[data-k]', el).forEach(c => e.target.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k)); rows(); });
+  $('#bx').addEventListener('click', () => { ticked.clear(); rows(); });
+  const tagAll = guard(async () => { const n = $('#bt').value.trim(); if (!n) return $('#bt').focus(); for (const t of n.split(',').map(s => s.trim()).filter(Boolean)) await api('tag/papers', { name: t, keys: [...ticked], first: $('#bf').checked }); await refresh(); const f = $('#ft').value; $('#ft').innerHTML = tagOptions(); $('#ft').value = f; toast(`Tagged ${plural(ticked.size, 'paper')}`); $('#bt').value = ''; rows(); });
+  $('#ba').addEventListener('click', tagAll); $('#bt').addEventListener('keydown', e => e.key === 'Enter' && tagAll());
+  $('#add').addEventListener('click', () => addPapers(rows)); rows();
+  if (params.get('add')) addPapers(rows);
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let lastArxiv = 0;
+async function lookup(text) {  // arXiv asks programs to leave 3 seconds between requests
+  if (/arxiv|\b\d{4}\.\d{4,5}\b/i.test(text)) { await wait(Math.max(0, lastArxiv + 3100 - Date.now())); lastArxiv = Date.now(); }
+  return api('lookup', { text });
+}
+async function identify(file) {
+  const buf = await file.arrayBuffer(), { upload } = await api('upload', buf.slice(0));
+  let meta = { title: file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ') }, note = 'Open it to check the details: no arXiv id or DOI was found in it.';
+  try {
+    const doc = await (await pdfjs()).getDocument({ data: new Uint8Array(buf) }).promise, info = (await doc.getMetadata()).info || {};
+    if (info.Title && info.Title.length > 12 && !/\.(docx?|tex|dvi|pdf)$|^microsoft word|untitled/i.test(info.Title)) meta.title = info.Title;
+    if (info.Author) meta.authors = info.Author.split(/;| and /).map(s => s.trim()).filter(Boolean);
+    const items = (await (await doc.getPage(1)).getTextContent()).items, t = items.map(x => x.str).join(' '); doc.destroy();
+    // the biggest text on page one is nearly always the title
+    if (!meta.title || meta.title === file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ')) { const h = x => Math.hypot(x.transform[2], x.transform[3]), big = Math.max(...items.filter(x => x.str.trim().length > 3).map(h)), s = items.filter(x => Math.abs(h(x) - big) < .6).map(x => x.str).join(' ').replace(/\s+/g, ' ').trim(); if (s.length > 12 && s.length < 260) meta.title = s; }
+    const ax = /arXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)/i.exec(t), doi = /\b(10\.\d{4,9}\/[^\s"<>]+)/.exec(t), id = ax ? 'arXiv:' + ax[1] : doi && doi[1].replace(/[.,;)]+$/, '');
+    if (id) { const r = await lookup(id); if (r.offline) { note = `${id} was found in it, but looking it up didn't work. Open it to fix the title.`; if (ax) meta.arxiv = ax[1].replace(/v\d+$/, ''); else meta.doi = id; const y = /\b(20[0-4]\d|19[89]\d)\b/.exec(t); if (y && !meta.year) meta.year = +y[1]; } else { meta = r.meta; note = ''; } }
+  } catch (e) { note = 'Its text could not be read. Open it to fix the title.'; }
+  delete meta._pdf_url; return { meta, upload, note };
+}
+
+export function addPapers(done, { tab, files } = {}) {
+  const d = dialog('Add papers', `<div class="tabs" role="tablist">${[['pdf', 'PDF files'], ['ref', 'Links or references'], ['hub', 'Robotics hub']].map((t, i) => `<button role="tab" data-t="${t[0]}" aria-selected="${!i}">${t[1]}</button>`).join('')}</div>
+    <div data-p="pdf"><div class="drop" id="dz" style="padding:34px">Drop as many PDFs as you like, or <label style="color:var(--acc);cursor:pointer;font-weight:600">choose files<input type="file" multiple accept="application/pdf" hidden id="df"></label></div></div>
+    <div data-p="ref" hidden><textarea class="big" id="rt" placeholder="arXiv links or ids, DOIs, BibTeX, or a whole reference list copied from a paper"></textarea><div class="toolbar"><button class="btn pri" id="rg">Find and add</button></div></div>
+    <div data-p="hub" hidden><div class="toolbar"><input class="inp" id="hf" style="flex:1" placeholder="Folder of your robotics hub"><button class="btn" id="hg">Look</button></div><div id="hl"></div></div>
+    <div id="res"></div>`);
+  d.addEventListener('close', () => { refresh().then(done); });
+  const res = $('#res', d);
+  $$('.tabs button', d).forEach(b => b.addEventListener('click', () => { $$('.tabs button', d).forEach(x => x.setAttribute('aria-selected', String(x === b))); $$('[data-p]', d).forEach(p => p.hidden = p.dataset.p !== b.dataset.t); res.innerHTML = ''; if (b.dataset.t === 'hub' && !$('#hl', d).innerHTML) hub(); }));
+  const table = names => { res.innerHTML = `<table class="bulk"><tbody>${names.map((n, i) => `<tr data-i="${i}"><td>${esc(n)}</td><td class="sub" style="width:46%">waiting</td></tr>`).join('')}</tbody></table>`; return (i, html) => { const c = $(`tr[data-i="${i}"] td:last-child`, res); if (c) c.innerHTML = html; return c; }; };
+  const added = (r, extra) => r.duplicate ? (r.attached ? `<span class="ok">Already here, so its PDF was added.</span>` : 'Already here') : `<span class="ok">Added</span> <a href="${paperUrl(r.key)}">open</a>${extra || r.note ? `<br>${esc(extra || r.note)}` : ''}`;
+
+  const pdfs = async files => {
+    $('#dz', d).style.padding = '14px';
+    files = files.filter(f => /pdf$/i.test(f.type || f.name)); if (!files.length) return toast('Those are not PDFs.');
+    const say = table(files.map(f => f.name));
+    for (let i = 0; i < files.length; i++) { say(i, 'reading…'); try { const x = await identify(files[i]); const r = await api('paper', { meta: x.meta, upload: x.upload }); say(i, `${esc(x.meta.title)}<br>${added(r, x.note)}`); } catch (e) { say(i, `<span class="err">${esc(e.message)}</span>`); } }
+    toast('Done');
+  };
+  const z = $('#dz', d); z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); }); z.addEventListener('dragleave', () => z.classList.remove('over'));
+  z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('over'); pdfs([...e.dataTransfer.files]); }); $('#df', d).addEventListener('change', e => pdfs([...e.target.files]));
+
+  $('#rg', d).addEventListener('click', guard(async () => {
+    if (/^\s*@\w+\s*\{/m.test($('#rt', d).value)) { const { added: a } = await api('bibtex', { text: $('#rt', d).value }), n = a.filter(x => !x.duplicate).length; res.innerHTML = `<p class="ok">Added ${plural(n, 'paper')}${a.length > n ? `. ${a.length - n} were already here` : ''}.</p>`; return; }
+    const { items } = await api('split', { text: $('#rt', d).value }); if (!items.length) return toast('Paste at least one link or reference.');
+    const say = table(items);
+    for (let i = 0; i < items.length; i++) {
+      say(i, 'looking…');
+      try {
+        const r = await lookup(items[i]);
+        if (r.sure && r.meta.have) { say(i, 'Already here'); continue; }
+        if (r.sure) { say(i, `${esc(r.meta.title)}<br>${added(await api('paper', { meta: r.meta }))}`); continue; }
+        // not certain: the person decides
+        const c = say(i, `${esc(r.error || 'Not sure this is the one:')}<br><b>${esc(r.meta.title)}</b> ${esc(authors(r.meta.authors))} ${esc(r.meta.year || '')}<br><button class="btn sm">Add it</button>`);
+        $('button', c)?.addEventListener('click', guard(async () => { c.innerHTML = added(await api('paper', { meta: r.meta })); }));
+      } catch (e) { say(i, `<span class="err">${esc(e.message)}</span>`); }
+    }
+    toast('Done');
+  }));
+  const hub = guard(async folder => {
+    const h = await api('hub' + (folder ? '?folder=' + encodeURIComponent(folder) : '')), hl = $('#hl', d); $('#hf', d).value = h.folder;
+    if (!h.papers.length) { hl.innerHTML = `<p class="sub">${h.folder ? 'No papers were found in that folder.' : 'Type the folder where you keep robotics-hub, then Look.'}</p>`; return; }
+    hl.innerHTML = `<p class="sub">This copies entries with their PDFs, highlights and notes. Your hub isn't changed.</p><div class="toolbar"><button class="btn sm" data-all="1">Tick all</button><button class="btn sm" data-all="">Untick all</button></div><div style="max-height:300px;overflow:auto">${h.papers.map(p => `<label class="row" style="font-size:14px"><input type="checkbox" value="${esc(p.key)}"${p.have ? ' disabled' : !/^(book|solutions|notes)$/.test(p.kind) ? ' checked' : ''}><span class="grow">${esc(p.title)} <span class="sub">${esc(p.year)} · ${esc(p.kind)} · ${(p.size / 1e6).toFixed(1)} MB${p.have ? ' · already here' : ''}</span></span></label>`).join('')}</div><div class="toolbar"><button class="btn pri" id="hc">Copy the ticked ones</button></div>`;
+    $$('[data-all]', hl).forEach(b => b.addEventListener('click', () => $$('input:not([disabled])', hl).forEach(c => c.checked = !!b.dataset.all)));
+    $('#hc', hl).addEventListener('click', guard(async e => { const keys = $$('input:checked', hl).map(c => c.value); e.target.disabled = true; e.target.textContent = 'Copying…'; const r = await api('hub', { folder: h.folder, keys }); toast(`Copied ${plural(r.copied.length, 'entry').replace('entrys', 'entries')}`); hub(h.folder); }));
+  });
+  $('#hg', d).addEventListener('click', () => hub($('#hf', d).value.trim()));
+  if (tab) $(`.tabs [data-t=${tab}]`, d).click(); if (files) pdfs(files);
+}

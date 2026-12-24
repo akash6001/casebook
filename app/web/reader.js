@@ -1,0 +1,183 @@
+// The PDF reader: highlights, margin notes, question pins, code pins.
+import { $, $$, S, api, sure, esc, guard, paperUrl, short, toast, today } from './ui.js';
+import { ask, setActive } from './trail.js';
+import { at, onTick } from './clock.js';
+const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
+export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
+
+export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
+  <span class="grp2"><input id="pgn" aria-label="Page number"><span id="pgc" class="sub"></span></span>
+  <span class="grp2"><button class="btn sm" id="zo" title="Zoom out" aria-label="Zoom out">−</button><button class="btn sm" id="zi" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" id="fw" title="Fit the page to the window">Fit</button></span><span style="flex:1"></span>
+  <span class="clock off" id="clock" title="Active reading time on this visit. It pauses when you stop moving, scrolling or typing."></span><button class="btn sm" id="annb" aria-expanded="false">Highlights <span id="annc"></span></button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
+  <div class="tip" id="tip" hidden><span style="flex:1"><b>Stuck on something?</b> Select the text to highlight it or ask about it.</span><button class="btn sm" id="tipx">Got it</button></div>
+  <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div><div class="annlist" id="annlist"></div></div></div>`;
+
+/** A picture of the passage around a spot, for the question's page. */
+export async function passage(el, key, page, y) {
+  const lib = await pdfjs(), doc = await lib.getDocument({ url: '/pdf/' + key, cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: './vendor/pdfjs/standard_fonts/' }).promise;
+  try {
+    const p = await doc.getPage(page), w = el.clientWidth || 600, r = devicePixelRatio || 1, vp = p.getViewport({ scale: w * r / p.getViewport({ scale: 1 }).width }), cv = document.createElement('canvas');
+    cv.width = vp.width | 0; cv.height = vp.height | 0; await p.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    const top = Math.max(0, Math.min(vp.height / r - 230, y * vp.height / r - 80)); cv.style.top = -top + 'px'; el.append(cv);
+    const m = document.createElement('i'); m.style.top = y * vp.height / r - top - 4 + 'px'; el.append(m);
+  } finally { doc.destroy(); }
+}
+
+export async function openReader(d, params, hooks) {
+  const lib = await pdfjs(), pagesEl = $('#pages'), listEl = $('#annlist');
+  let doc;
+  try { doc = await lib.getDocument({ url: '/pdf/' + d.id, cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: './vendor/pdfjs/standard_fonts/' }).promise; }
+  catch (e) { pagesEl.innerHTML = `<p class="err" style="padding:16px">This PDF could not be opened: ${esc(e.message)}</p>`; return null; }
+  if (!pagesEl.isConnected) return null;
+  const ann = d.annotations; ann.items ||= [];
+  const zk = 'pd.zoom2.' + d.id, sizes = [], divs = [], done = new Set();
+  for (let i = 1; i <= doc.numPages; i++) { if (i > 40) { sizes.push(sizes[1] || sizes[0]); continue; } const v = (await doc.getPage(i)).getViewport({ scale: 1 }); sizes.push([v.width, v.height]); }
+  const fit = () => Math.max(.3, (pagesEl.clientWidth - 30) / sizes[0][0]);
+  let scale = +localStorage.getItem(zk) || fit(), gen = 0;
+  $('#pgc').textContent = `/ ${doc.numPages}`;
+  const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && draw(+e.target.dataset.n)), { root: pagesEl, rootMargin: '700px 0px' });
+
+  let pop = null; const kill = () => { pop?.remove(); pop = null; };
+
+  function layout() {
+    gen++; pagesEl.innerHTML = ''; done.clear(); divs.length = 0; io.disconnect();
+    sizes.forEach(([w, h], i) => { const v = document.createElement('div'); v.className = 'pg'; v.dataset.n = i + 1; v.style.width = w * scale + 'px'; v.style.height = h * scale + 'px'; pagesEl.append(v); divs.push(v); io.observe(v); });
+  }
+  async function draw(n) {
+    if (done.has(n)) return; done.add(n);
+    const g = gen, div = divs[n - 1], page = await doc.getPage(n).catch(() => null); if (!page) return; const vp = page.getViewport({ scale });
+    if (g !== gen) return;
+    div.style.width = vp.width + 'px'; div.style.height = vp.height + 'px';
+    const r = devicePixelRatio || 1, cv = document.createElement('canvas');
+    cv.width = vp.width * r | 0; cv.height = vp.height * r | 0; cv.style.width = vp.width + 'px'; cv.style.height = vp.height + 'px'; div.append(cv);
+    try { await page.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: r !== 1 ? [r, 0, 0, r, 0, 0] : null }).promise; }
+    catch (e) { if (e.name === 'RenderingCancelledException' || g !== gen || !div.isConnected) return; throw e; }
+    if (g !== gen) return;
+    const tl = document.createElement('div'); tl.className = 'textLayer'; tl.style.setProperty('--scale-factor', scale); div.append(tl);
+    try { await new lib.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp }).render(); } catch (e) { console.warn(e); }
+    marks(n);
+  }
+  function marks(n) {
+    const div = divs[n - 1]; if (!div || !done.has(n)) return;
+    $$('.hl,.hlpin,.qpin,.cpin', div).forEach(x => x.remove());
+    const put = (tag, cls, css, text = '') => { const e = document.createElement(tag); e.className = cls; Object.assign(e.style, css); e.textContent = text; div.append(e); return e; };
+    for (const a of ann.items.filter(a => a.page === n)) {
+      const bg = COLORS[a.color] || COLORS.yellow;
+      for (const r of a.rects) put('div', 'hl', { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', background: bg, opacity: .55 });
+      if (a.note && a.rects[0]) { const r = a.rects[0], p = put('div', 'hlpin', { left: Math.min(98, (r[0] + r[2]) * 100) + '%', top: r[1] * 100 + '%', background: bg }); p.title = a.note; p.addEventListener('click', e => { e.stopPropagation(); noteBox(a, p.getBoundingClientRect()); }); }
+    }
+    let lastY = -1;
+    for (const q of S.questions.filter(q => q.paper === d.id && q.page === n).sort((a, b) => a.y - b.y)) {
+      const y = Math.max(q.y, lastY < 0 ? 0 : lastY + 26 / div.clientHeight); lastY = y;
+      const p = put('a', 'qpin ' + q.status, { top: y * 100 + '%' }, q.status === 'answered' ? '✓' : '?');
+      p.href = '#/question/' + q.id; p.title = `${q.title} (${q.status})`; p.addEventListener('click', () => { if (q.status === 'open') setActive(q.id); });
+    }
+    const cs = hooks.code().filter(f => +f.page === n);
+    if (cs.length) { const p = put('a', 'cpin', {}, '▶ ' + cs.length); p.href = paperUrl(d.id, 0, 0, 'code'); p.title = 'Code for this page: ' + cs.map(f => f.result || f.path).join(', '); p.addEventListener('click', e => { e.preventDefault(); hooks.side(); hooks.tab('code'); }); }
+  }
+  function list() {
+    $('#annc').textContent = ann.items.length ? `(${ann.items.length})` : '';
+    const it = [...ann.items].sort((a, b) => a.page - b.page || (a.rects[0]?.[1] || 0) - (b.rects[0]?.[1] || 0));
+    listEl.innerHTML = it.map(a => `<div class="ann" data-id="${esc(a.id)}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><q>${esc(short(a.text, 220))}</q>${a.note ? `<div class="an">${esc(a.note)}</div>` : ''}<div class="ap">p. ${a.page}<span style="flex:1"></span><a href="javascript:void 0" data-act="note">note</a><a href="javascript:void 0" data-act="copy">to my notes</a><a href="javascript:void 0" data-act="del">delete</a></div></div>`).join('')
+      || '<p class="sub" style="margin:4px">No highlights yet. Select text in the paper to make one.</p>';
+    $$('.ann', listEl).forEach(el => el.addEventListener('click', guard(async e => {
+      const a = ann.items.find(x => x.id === el.dataset.id), act = e.target.dataset.act;
+      if (act === 'del') { if (!await sure('Delete this highlight?', a.text.slice(0, 160), 'Delete')) return; ann.items = ann.items.filter(x => x !== a); await save(); }
+      else if (act === 'note') return noteBox(a, el.getBoundingClientRect());
+      else if (act === 'copy') return hooks.toNotes(`> ${a.text.replace(/\s+/g, ' ').trim()} [@${d.id}, p. ${a.page}]${a.note ? '\n\n' + a.note : ''}`);
+      else return go(a.page, a.rects[0]?.[1] || 0);
+      marks(a.page); list();
+    })));
+  }
+  // write or change the note right beside the passage
+  let nb = null; const closeNote = () => { nb?.remove(); nb = null; };
+  function noteBox(a, at) {
+    closeNote(); kill(); const isNew = !ann.items.includes(a), back = document.activeElement;
+    nb = document.createElement('div'); nb.className = 'notebox'; nb.setAttribute('role', 'dialog'); nb.setAttribute('aria-label', 'Note on this passage');
+    nb.innerHTML = `<textarea class="big" placeholder="Your note on this passage" aria-label="Your note on this passage"></textarea><div class="f2">${Object.entries(COLORS).map(([k, v]) => `<button class="c" data-c="${k}" aria-label="${k}" aria-pressed="${k === a.color}" style="background:${v}"></button>`).join('')}<span style="flex:1"></span>${isNew ? '' : '<button class="btn sm danger" data-d>Delete</button>'}<button class="btn sm pri" data-ok>Save</button></div>`;
+    document.body.append(nb); const t = $('textarea', nb); t.value = a.note || '';
+    nb.style.left = Math.max(8, Math.min(innerWidth - 322, at.left)) + 'px'; const h = nb.offsetHeight; nb.style.top = Math.max(8, at.bottom + 8 + h > innerHeight ? at.top - h - 8 : at.bottom + 8) + 'px'; t.focus();
+    let color = a.color; const done = () => { closeNote(); marks(a.page); list(); if (back?.isConnected) back.focus(); };
+    $$('[data-c]', nb).forEach(b => b.addEventListener('click', () => { color = b.dataset.c; $$('[data-c]', nb).forEach(x => x.setAttribute('aria-pressed', x === b)); }));
+    const ok = guard(async () => { a.note = t.value.trim(); a.color = color; if (isNew) ann.items.push(a); await save(); done(); toast('Saved'); });
+    $('[data-ok]', nb).addEventListener('click', ok); $('[data-d]', nb)?.addEventListener('click', guard(async () => { ann.items = ann.items.filter(x => x !== a); await save(); done(); toast('Highlight deleted'); }));
+    const start = t.value; nb.dirty = () => t.value !== start;
+    nb.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ok(); });
+  }
+  // a plain click on a highlight opens it
+  pagesEl.addEventListener('click', e => {
+    const pg = e.target.closest('.pg'); if (!pg || !getSelection().isCollapsed || e.target.closest('a,.hlpin')) return;
+    const b = pg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+    const a = ann.items.find(a => a.page === +pg.dataset.n && a.rects.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])); if (a) noteBox(a, { left: e.clientX, top: e.clientY - 8, bottom: e.clientY + 8 });
+  });
+  const save = () => api('annotations?key=' + d.id, ann, 'PUT');
+  function go(n, y = 0, flash = true) {
+    n = Math.max(1, Math.min(doc.numPages, n | 0)); const div = divs[n - 1];
+    pagesEl.scrollTop = div.offsetTop + y * div.clientHeight - (y ? 90 : 8); here();
+    if (flash && y) { const s = document.createElement('div'); s.className = 'spot'; s.style.top = `calc(${y * 100}% - 8px)`; div.append(s); setTimeout(() => s.remove(), 7000); }
+  }
+  // where the reader is: the page under a line a third of the way down
+  let pos = { page: 1, y: 0 };
+  function here() {
+    const line = pagesEl.scrollTop + pagesEl.clientHeight / 3; let c = 1;
+    for (const v of divs) { if (v.offsetTop <= line) c = +v.dataset.n; else break; }
+    const v = divs[c - 1]; pos = { page: c, y: Math.max(0, Math.min(1, (pagesEl.scrollTop + 90 - v.offsetTop) / v.clientHeight)) };
+    if (document.activeElement !== $('#pgn')) $('#pgn').value = c;
+    at(c, pos.y, doc.numPages);
+  }
+  pagesEl.style.position = 'relative';
+  pagesEl.addEventListener('scroll', here, { passive: true });
+  $('#pgn').addEventListener('change', e => { go(+e.target.value); e.target.blur(); });
+  const zoom = s => { const p = { ...pos }; scale = Math.min(5, Math.max(.3, s)); Math.abs(scale - fit()) < .01 ? localStorage.removeItem(zk) : localStorage.setItem(zk, scale); layout(); go(p.page, p.y, false); };
+  $('#zi').addEventListener('click', () => zoom(scale * 1.15)); $('#zo').addEventListener('click', () => zoom(scale / 1.15)); $('#fw').addEventListener('click', () => zoom(fit()));
+  $('#annb').addEventListener('click', () => { $('#annb').setAttribute('aria-expanded', $('#rbody').classList.toggle('anns')); setTimeout(() => zoom(fit()), 40); });
+  const side = hide => { $('#pp').classList.toggle('noside', hide); $('#wide').textContent = hide ? 'Show notes' : 'Hide notes'; $('#wide').setAttribute('aria-pressed', hide); };
+  $('#wide').addEventListener('click', () => { const hide = !$('#pp').classList.contains('noside'); hide ? localStorage.setItem('pd.noside', 1) : localStorage.removeItem('pd.noside'); side(hide); setTimeout(() => zoom(fit()), 40); });
+  hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
+  if (!localStorage.getItem('pd.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('pd.tip', 1); $('#tip').hidden = true; }); }
+  $('#askp').addEventListener('click', () => ask({ paper: d.id, page: pos.page, y: pos.y }));
+  const off = onTick((on, s) => { const c = $('#clock'); if (!c) return off(); c.className = 'clock ' + (on ? 'on' : 'off'); c.textContent = `${on ? '' : 'paused '}${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; });
+
+  // select text -> highlight, note, or question
+  pagesEl.addEventListener('mouseup', () => setTimeout(() => {
+    const sel = getSelection(); kill(); if (!sel || sel.isCollapsed) return;
+    const range = sel.getRangeAt(0), pg = range.startContainer.parentElement?.closest('.pg'), text = sel.toString().trim();
+    if (!pg || !text) return;
+    const pr = pg.getBoundingClientRect(), rects = [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1 && r.top >= pr.top - 2 && r.bottom <= pr.bottom + 2).map(r => [(r.left - pr.left) / pr.width, (r.top - pr.top) / pr.height, r.width / pr.width, r.height / pr.height]);
+    if (!rects.length) return;
+    const last = range.getBoundingClientRect();
+    pop = document.createElement('div'); pop.className = 'selpop';
+    pop.innerHTML = '<button class="btn sm acc" data-ask="1">Ask about this</button><button class="btn sm" data-c="yellow" data-note="1">Add a note</button>' + Object.entries(COLORS).map(([k, v]) => `<button class="c" data-c="${k}" title="Highlight in ${k}" aria-label="Highlight in ${k}" style="background:${v}"></button>`).join('') ;
+    pop.style.left = Math.max(8, Math.min(innerWidth - 390, last.left)) + 'px'; pop.style.top = Math.max(8, last.top - 48) + 'px'; document.body.append(pop);
+    $$('button', pop).forEach(b => b.addEventListener('mousedown', guard(async e => {
+      e.preventDefault(); e.stopPropagation(); const page = +pg.dataset.n, merged = merge(rects); kill();
+      if (b.dataset.ask) { sel.removeAllRanges(); return ask({ paper: d.id, page, y: merged[0][1], quote: text }); }
+      const a = { id: Math.random().toString(36).slice(2, 10), page, rects: merged, text, note: '', color: b.dataset.c, created: today() };
+      if (b.dataset.note) { sel.removeAllRanges(); return noteBox(a, last); }
+      ann.items.push(a); sel.removeAllRanges(); await save(); marks(page); list(); toast('Highlight saved');
+    })));
+  }, 10));
+  const away = e => { if (pop && !pop.contains(e.target)) kill(); if (nb && !nb.contains(e.target) && !nb.dirty()) closeNote(); };
+  document.addEventListener('mousedown', away);
+  const redraw = () => divs.forEach((_, i) => marks(i + 1));
+  addEventListener('desk-state', redraw);
+  addEventListener('hashchange', () => { kill(); closeNote(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy(); }, { once: true });
+
+  layout(); list();
+  const pl = S.paper.get(d.id)?.place;
+  if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0); else if (pl) go(pl.page, pl.y, false); else here();
+  if (d.needText) indexText(doc, d.id);
+  return { go, pos: () => pos, redraw };
+}
+function merge(rs) {
+  rs = rs.map(r => [...r]).sort((a, b) => a[1] - b[1] || a[0] - b[0]); const out = [];
+  for (const r of rs) { const l = out[out.length - 1]; if (l && Math.abs(l[1] - r[1]) < .004 && r[0] <= l[0] + l[2] + .01) { const x = Math.max(l[0] + l[2], r[0] + r[2]); l[2] = x - l[0]; l[3] = Math.max(l[3], r[3]); } else out.push(r); }
+  return out.map(r => r.map(v => +v.toFixed(5)));
+}
+async function indexText(doc, key) {  // so search covers the PDF even without pdftotext
+  try {
+    const t = [];
+    for (let i = 1; i <= doc.numPages; i++) { t.push((await (await doc.getPage(i)).getTextContent()).items.map(x => x.str).join(' ')); if (i % 20 === 0) await new Promise(r => setTimeout(r, 0)); }
+    await api('text', { key, text: t.join('\f') });
+  } catch (e) { console.warn('text not indexed', e); }
+}

@@ -1,0 +1,114 @@
+// Shared helpers and the app's state.
+import { makeRenderer, esc } from './md.js';
+export { esc };
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const S = { papers: [], questions: [], tags: [], notes: [], root: '' };
+
+export async function api(path, body, method) {
+  const raw = body instanceof Blob || body instanceof ArrayBuffer;
+  const r = await fetch('/api/' + path, body === undefined && !method ? {} : { method: method || 'POST', body: raw ? body : JSON.stringify(body ?? {}) });
+  const d = (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+export async function refresh() {
+  Object.assign(S, await api('state'));
+  S.paper = new Map(S.papers.map(p => [p.id, p]));
+  S.question = new Map(S.questions.map(q => [q.id, q]));
+  S.tag = new Map(S.tags.map(t => [t.id, t]));
+  dispatchEvent(new Event('desk-state'));
+}
+export const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '') || 'untitled';
+export const paperUrl = (key, page, y, tab) => { const q = new URLSearchParams(); if (page) q.set('page', page); if (y) q.set('y', y); if (tab) q.set('tab', tab); const s = q.toString(); return `#/paper/${key}${s ? '?' + s : ''}`; };
+export const md = makeRenderer({ paper: k => S.paper?.get(k) || S.paper?.get(String(k).toLowerCase()) || null, href: (k, loc) => paperUrl(k, (/p(?:p|age)?\.?\s*(\d+)/i.exec(loc || '') || [])[1]) });
+export function wireMd(el) { $$('pre .copy', el).forEach(b => b.addEventListener('click', () => copy(b.previousElementSibling.textContent))); }
+export async function copy(t, msg = 'Copied') { try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt('Copy this:', t); } }
+export function toast(msg) {
+  let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200);
+}
+export const guard = f => async (...a) => { try { return await f(...a); } catch (e) { console.warn(e); toast(e.message); } };
+export function setMain(html, wide) { const m = $('main'); m.className = wide ? 'wide' : ''; m.innerHTML = html; scrollTo(0, 0); return m; }
+export function dialog(title, body, foot = '') {
+  const d = document.createElement('dialog');
+  d.innerHTML = `<div class="dh">${esc(title)}<button class="btn sm" data-x>Close</button></div><div class="db">${body}</div>${foot ? `<div class="df">${foot}</div>` : ''}`;
+  document.body.append(d); d.showModal();
+  d.addEventListener('close', () => d.remove());
+  $('[data-x]', d).addEventListener('click', () => d.close());
+  addEventListener('hashchange', () => d.open && d.close(), { once: true });
+  return d;
+}
+export const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+export function dur(s) { s = Math.round(s); if (s < 60) return s ? `${s} s` : '0 min'; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + ' min' : ''}`.trim(); }
+export const authors = a => { a = a || []; const s = x => String(x).split(',')[0]; return a.length > 2 ? s(a[0]) + ' et al.' : a.map(s).join(' & '); };
+export const byline = p => [authors(p.meta.authors), p.meta.year].filter(Boolean).join(' ');
+export const short = (t, n = 60) => { t = String(t); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
+export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+export const STATUS = { 'to-read': 'To read', reading: 'Reading', read: 'Finished' };
+export const tagUrl = name => '#/tag/' + slug(name);
+export const tagPill = name => `<a class="pill" href="${tagUrl(name)}">${esc(name)}</a>`;
+const I = d => `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICON = {
+  home: I('<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'), papers: I('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>'),
+  questions: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.6c-.8.4-1.1.9-1.1 1.7M12 17h.01"/>'), tags: I('<path d="M3 12V4h8l10 10-8 7z"/><path d="M7.5 8.5h.01"/>'),
+  code: I('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), stats: I('<path d="M5 21V11M12 21V4M19 21v-7"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'),
+  help: I('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
+};
+export const menu = (label, items, cls = '') => `<details class="menu ${cls}"><summary class="btn" aria-label="${label === ICON.more ? 'More' : ''}">${label}</summary><div class="pop">${items}</div></details>`;
+addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.pop')) m.open = false; }));
+addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.menu[open]').forEach(m => { m.open = false; $('summary', m).focus(); }); });
+
+/** A short text from the person, or null if they close the box. */
+export const askText = (title, value = '', ok = 'Save') => new Promise(done => {
+  const d = dialog(title, `<textarea class="big" aria-label="${esc(title)}"></textarea>`, `<button class="btn pri" data-ok>${ok}</button>`), t = $('textarea', d); t.value = value; t.focus();
+  let r = null; const go = () => { r = t.value.trim(); d.close(); };
+  $('[data-ok]', d).addEventListener('click', go); t.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') go(); }); d.addEventListener('close', () => done(r));
+});
+export const sure = (title, text, ok) => new Promise(done => {
+  const d = dialog(title, `<p style="margin:0">${esc(text)}</p>`, `<button class="btn" data-no>Cancel</button><button class="btn danger" data-ok>${esc(ok)}</button>`); let r = false;
+  $('[data-no]', d).addEventListener('click', () => d.close()); $('[data-ok]', d).addEventListener('click', () => { r = true; d.close(); }); $('[data-no]', d).focus(); d.addEventListener('close', () => done(r));
+});
+
+/** An editable row of tags. save(list) is called after each change. */
+export function chipEditor(el, list, { draw, options = [], placeholder, save }) {
+  list = [...list];
+  const id = 'dl' + Math.random().toString(36).slice(2, 8);
+  const paint = () => {
+    el.className = 'chips';
+    el.innerHTML = list.map((t, i) => draw(t, `<button data-i="${i}" aria-label="Remove ${esc(t)}">×</button>`)).join('') + `<input list="${id}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"><datalist id="${id}">${options.filter(o => !list.includes(o)).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+    $$('button[data-i]', el).forEach(b => b.addEventListener('click', () => commit(list.filter((_, i) => i !== +b.dataset.i))));
+    $('input', el).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(e.target.value); } });
+    $('input', el).addEventListener('change', e => add(e.target.value));
+  };
+  const add = v => { const n = v.split(',').map(s => s.replace(/^#/, '').trim().toLowerCase()).filter(s => s && !list.includes(s)); if (n.length) commit([...list, ...n], true); };
+  const commit = guard(async (l, again) => { list = l; paint(); if (again) $('input', el).focus(); await save(list); await refresh(); paint(); if (again) $('input', el).focus(); });
+  paint();
+}
+
+/** A box for the person's own words: shows text, edits in place, warns before losing it. */
+/** ready: show an open box when empty. small: show only a button when empty. */
+export function ownWords(el, { title, text, hint, save, ready, small }) {
+  const show = () => {
+    if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); S.dirty = false; return; }
+    if (ready && !text) return edit(true);
+    el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span>${text ? '<button class="btn sm" data-e>Edit</button>' : ''}</div><div class="in">${text ? `<div class="md">${md(text)}</div>` : `<button class="btn" data-e>Write it</button> <span class="sub">${esc(hint)}</span>`}</div></div>`;
+    wireMd(el); $('[data-e]', el).addEventListener('click', edit); S.dirty = false;
+  };
+  const edit = blank => {
+    blank = blank === true;
+    el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span><small>Markdown and $maths$ work</small></div><div class="in"><textarea class="big" aria-label="${esc(title)}" placeholder="${esc(hint)}"></textarea><div class="toolbar" style="margin-bottom:0"${blank ? ' hidden' : ''}><button class="btn pri" data-s>Save</button><button class="btn" data-c>Cancel</button></div></div></div>`;
+    const ta = $('textarea', el); ta.value = text; if (!blank) ta.focus();
+    ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; });
+    S.dirty = () => ta.isConnected && ta.value !== text;
+    const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; show(); toast('Saved'); await refresh(); });
+    $('[data-s]', el).addEventListener('click', go);
+    ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); go(); } });
+    $('[data-c]', el).addEventListener('click', () => { if (ta.value === text || confirm('Discard what you wrote?')) show(); });
+  };
+  show();
+}
+export async function trash(kind, id, what, then) {
+  if (!await sure(`Delete ${what}?`, `It moves to the .trash folder in ${S.root}, so you can still get it back.`, 'Delete')) return;
+  await api(`item?kind=${kind}&id=${encodeURIComponent(id)}`, undefined, 'DELETE'); await refresh(); toast('Moved to .trash'); location.hash = then;
+}

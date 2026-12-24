@@ -1,0 +1,115 @@
+// Walks through the whole app in a real browser, on real papers.
+//   python3 desk.py --data /tmp/empty-folder --no-browser &
+//   HUB=/path/to/robotics-hub CHROME=/path/to/chrome PW=/path/to/playwright-core/index.mjs node tests/browser.mjs
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+const { chromium } = await import(process.env.PW || 'playwright-core');
+const BASE = process.env.BASE || 'http://127.0.0.1:8770', HUB = process.env.HUB, SHOTS = process.env.SHOTS || '/tmp/shots';
+mkdirSync(SHOTS, { recursive: true });
+const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--disable-gpu'], headless: true });
+const cx = await b.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] }), p = await cx.newPage();
+p.setDefaultTimeout(9000); const errors = []; p.on('pageerror', e => errors.push('page: ' + e.message)); p.on('console', m => m.type() === 'error' && errors.push('console: ' + m.text()));
+p.on('dialog', d => d.accept('margin note'));
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log('FAIL', m)); };
+const state = () => p.evaluate(() => fetch('/api/state').then(r => r.json())), shot = n => p.screenshot({ path: `${SHOTS}/${n}.png` });
+const go = async (h, sel, state = 'visible') => { await p.goto(BASE + '/' + h); await p.waitForSelector(sel, { state }); await p.waitForTimeout(250); };
+const step = async (n, f) => { try { await f(); } catch (e) { fail++; console.log('FAIL', n, e.message.split('\n').slice(0, 4).join(' | ')); await shot('fail-' + n.replace(/\W/g, '_')); } };
+const A = 'tan2026oabug', B = 'mcguire2018comparative', lib = k => `${HUB}/hubs/robotics/library/${k}/${k}.pdf`;
+
+await step('empty desk', async () => { await go('', 'h1'); ok(await p.getByText('Drop PDFs here').isVisible(), 'empty desk says how to start'); });
+await step('copy from hub', async () => {
+  await go('#/papers?add=1', 'dialog'); await p.click('[data-t=hub]'); await p.fill('#hf', HUB); await p.click('#hg'); await p.waitForSelector('#hc');
+  await shot('01-hub-import'); await p.click('#hc'); await p.waitForFunction(() => /Copied \d+/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 60000 });
+  const s = await state(); ok(s.papers.length > 20, 'papers copied: ' + s.papers.length); ok(!s.papers.some(x => x.meta.kind === 'book'), 'books are not ticked at first');
+});
+await step('bulk PDFs', async () => {
+  await p.click('dialog [data-x]'); await p.waitForTimeout(300); const before = (await state()).papers.length;
+  await p.click('#add'); await p.setInputFiles('#df', ['lynch2017solutions', 'mcguire2019indoor'].map(lib)); await p.waitForFunction(() => document.querySelector('.toast')?.textContent === 'Done', null, { timeout: 90000 });
+  await shot('02-bulk'); const t = await p.innerText('#res'); console.log('  bulk:', t.replace(/\s+/g, ' ').slice(0, 420));
+  const n = (await state()).papers.length; ok(n >= before + 2, `bulk add: ${before} -> ${n}`); await p.click('dialog [data-x]');
+});
+await step('reference list offline', async () => {
+  await p.click('#add'); await p.click('[data-t=ref]');
+  await p.fill('#rt', '[1] W. Burgard, M. Moors, C. Stachniss, and F. Schneider, “Coordinated Multi-Robot\nExploration,” IEEE Trans. Robot., vol. 21, no. 3, pp. 376–386, 2005.\n[2] B. Zhou, H. Xu, and S. Shen, “RACER: Rapid Collaborative Exploration With a\nDecentralized Multi-UAV System,” IEEE Trans. Robot., vol. 39, no. 3, pp. 1816–1835,\n2023.');
+  await p.click('#rg'); await p.waitForFunction(() => document.querySelectorAll('#res .btn').length === 2, null, { timeout: 60000 }); await shot('03-references');
+  await p.click('#res tr[data-i="0"] .btn'); await p.waitForSelector('#res tr[data-i="0"] .ok'); await p.click('dialog [data-x]'); await p.waitForTimeout(400);
+  const x = (await state()).papers.find(x => x.id === 'burgard2005coordinated'); ok(x && x.meta.authors.length === 4, 'reference became a paper with 4 authors');
+});
+let spot;
+await step('fix the details', async () => {
+  await go('#/paper/anon2019mcguire2019indoor', '#ed', 'attached'); await p.click('.side1 .menu summary'); await p.click('#ed'); await p.fill('#e_title', 'Indoor swarm exploration with Pocket Drones'); await p.fill('#e_authors', 'McGuire, K.'); await p.click('#es'); await p.waitForFunction(() => document.querySelector('h1').textContent.startsWith('Indoor swarm'));
+  ok((await state()).papers.find(x => x.id === 'anon2019mcguire2019indoor').meta.authors[0] === 'McGuire, K.', 'details saved');
+});
+await step('ask from a passage', async () => {
+  await go(`#/paper/${A}?page=2`, '.pg[data-n="2"] .textLayer span'); await p.waitForTimeout(800);
+  // drag over a real line of text
+  const box = await p.evaluate(() => { const v = document.querySelector('#pages').getBoundingClientRect(); const s = [...document.querySelectorAll('.pg[data-n="2"] .textLayer span')].filter(e => e.textContent.trim().length > 35).map(e => e.getBoundingClientRect()).find(r => r.top > v.top + 220 && r.bottom < v.bottom - 100); return { x: s.left, y: s.top + s.height / 2, w: s.width }; });
+  await p.mouse.move(box.x + 3, box.y); await p.mouse.down(); await p.mouse.move(box.x + box.w - 3, box.y, { steps: 8 }); await p.mouse.up();
+  await p.waitForSelector('.selpop'); await shot('04-selection'); await p.click('.selpop [data-ask]'); await p.waitForSelector('#aq');
+  await p.fill('#aq', 'What is a bug algorithm?'); await p.click('[data-f]'); await p.waitForSelector('#trail:not([hidden])'); await p.waitForSelector('#fr .row');
+  const q = (await state()).questions[0]; spot = q; ok(q.page === 2 && q.y > 0 && q.quote.length > 10, 'spot saved: p.' + q.page + ' y ' + q.y); await shot('05-question');
+});
+await step('nested detour and the way back', async () => {
+  const link = p.locator(`#fr a[href^="#/paper/${B}"]`).first(); ok(await link.count(), 'the comparative study of bug algorithms is suggested'); await link.click();
+  await p.waitForSelector('.pg .textLayer span'); await p.waitForTimeout(700);
+  await p.keyboard.press('q'); await p.waitForSelector('#aq'); await p.fill('#aq', 'How does odometry drift break them?'); await p.click('[data-f]'); await p.waitForFunction(() => document.querySelector('h1')?.textContent.includes('odometry'));
+  let s = await state(); const q2 = s.questions.find(q => q.title.includes('odometry')), q1 = s.questions.find(q => q.title.includes('bug algorithm'));
+  ok(q2.parent === q1.id && q2.paper === B, 'nested under the first'); ok(q1.visited.includes(B), 'opened paper recorded'); ok(/2 deep/i.test(await p.innerText('#trail')), 'trail says 2 deep'); await shot('06-nested');
+  await p.fill('#own textarea', 'Drift makes the robot **miss** its hit point.'); await p.click('#own [data-s]'); await p.waitForSelector('#own .md strong');
+  await p.click('#trail [data-b=answered]'); await p.waitForSelector('.qpin.answered'); ok(p.url().includes(B), 'back in the second paper'); ok((await p.innerText('#trail')).includes('bug algorithm'), 'still following the first');
+  await p.click('#trail [data-b=answered]'); await p.waitForSelector(`.pg[data-n="${spot.page}"] .qpin`); await p.waitForTimeout(500);
+  ok(p.url().includes(A) && await p.locator('#trail').isHidden(), 'back in the first paper, trail gone');
+  const off = await p.evaluate(({ y, n }) => { const v = document.querySelector('#pages').getBoundingClientRect(), g = document.querySelector(`.pg[data-n="${n}"]`).getBoundingClientRect(); return g.top + y * g.height - v.top; }, { y: spot.y, n: spot.page });
+  ok(off > 40 && off < 200, 'the exact line is near the top: ' + Math.round(off) + ' px'); await shot('07-back'); s = await state(); ok(s.questions.every(q => q.status === 'answered'), 'both answered');
+});
+await step('highlight and note', async () => {
+  const s = await p.evaluate(() => { const v = document.querySelector('#pages').getBoundingClientRect(); const r = [...document.querySelectorAll('.textLayer span')].filter(e => e.textContent.trim().length > 30).map(e => e.getBoundingClientRect()).find(r => r.top > v.top + 330 && r.bottom < v.bottom - 90); return [r.left, r.top + r.height / 2, r.width]; });
+  await p.mouse.move(s[0] + 2, s[1]); await p.mouse.down(); await p.mouse.move(s[0] + s[2] - 2, s[1], { steps: 6 }); await p.mouse.up(); await p.waitForSelector('.selpop'); await p.click('.selpop [data-note]'); await p.fill('.notebox textarea', 'margin note'); await shot('08a-notebox'); await p.click('.notebox [data-ok]'); await p.waitForSelector('.hlpin'); ok(await p.locator('.hl').count() >= 1, 'highlight drawn');
+  await p.click('#annb'); await p.click('.ann [data-act=copy]'); await p.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Added')); const d = await p.evaluate(k => fetch('/api/paper?key=' + k).then(r => r.json()), A); ok(d.annotations.items[0].note === 'margin note' && d.body.includes(`[@${A}, p. `) && d.body.includes('margin note'), 'copied to my notes'); await shot('08-highlight'); await p.click('.hlpin'); await p.waitForSelector('.notebox [data-d]'); await p.fill('.notebox textarea', 'better note'); await p.click('.notebox [data-c=blue]'); await p.click('.notebox [data-ok]'); await p.waitForTimeout(300); const d2 = await p.evaluate(k => fetch('/api/paper?key=' + k).then(r => r.json()), A); ok(d2.annotations.items[0].note === 'better note' && d2.annotations.items[0].color === 'blue', 'note edited in place');
+});
+const NOTE = `~~~~markdown\n---\nnote: paper\ntitle: Swarm gradient bug algorithm\npaper: Tan et al. (2026), OA-Bug: An Olfactory-Auditory Augmented Bug Algorithm for Swarm Robots in a Denied Environment\nid:\nplace:\nparent:\ntags: [swarm, bug algorithm]\nprereqs: [wall following, received signal strength]\nread: excerpt\ndate: 2026-12-24\n---\n\n## In one line\nTiny drones explore and come home by following walls.\n\n## How it works\nSignal falls with distance: $P = P_0 - 10\\gamma\\log_{10} d$ (general knowledge).\n\n<img src=x onerror="window.PWNED=1"><script>window.PWNED=1</script> [bad](javascript:window.PWNED=1)\n\n## Open questions\nNone\n\n## In my own words\n~~~~`;
+await step('paste a note', async () => {
+  await go(`#/paper/${A}?tab=claude`, '#paste'); await p.click('#paste'); await p.fill('#nt', NOTE); await p.waitForSelector('#nw'); await shot('09-paste');
+  await p.click('#ns'); await p.waitForSelector('.claude[open] .katex'); ok(await p.evaluate(() => !window.PWNED && !document.querySelector('.claude .md img, .claude script, .claude a[href^="javascript"]')), 'pasted HTML never runs');
+  const box = p.locator('#panel > div', { hasText: 'Swarm gradient' }); await box.locator('[data-own] [data-e]').click(); await p.fill('.mine textarea', 'They hug walls and head for the strongest beacon.'); await p.click('.mine [data-s]'); await box.locator('.mine .md').waitFor(); await shot('10-note');
+  const s = await state(); ok(s.papers.find(x => x.id === A).meta.prereqs.length === 2, 'its prerequisites were added'); ok(s.notes.find(n => n.title.startsWith('Swarm gradient')).own.startsWith('They hug'), 'own words saved apart');
+});
+await step('broken paste', async () => {
+  await p.keyboard.press('v'); await p.waitForSelector('#nt'); await p.fill('#nt', '—\nType: concept\nPrerequisites: probability\n\n## In one line\nWall following keeps a set distance to a wall.'); await p.waitForSelector('dialog .warnbox'); await shot('11-broken-paste');
+  await p.selectOption('#nw', { index: await p.$$eval('#nw option', o => o.findIndex(x => x.value.startsWith('tag:'))) }); await p.click('#ns'); await p.waitForTimeout(600); ok((await state()).notes.filter(n => !n.id.startsWith('hub-')).length === 2, 'a damaged note can still be filed');
+});
+await step('tags', async () => {
+  await go(`#/paper/${A}?tab=tags`, '.tagrow'); await p.fill('#tadd input', 'odometry, Lévy walk'); await p.press('#tadd input', 'Enter'); await p.waitForFunction(() => [...document.querySelectorAll('.tagrow')].some(r => r.textContent.includes('lévy walk')));
+  await p.locator('.tagrow', { hasText: 'odometry' }).locator('[data-first]').check(); await p.waitForFunction(() => document.querySelectorAll('.tagrow [data-known]').length === 3); await shot('12-tags');
+  for (const n of ['wall following', 'received signal strength', 'odometry']) { await p.click(`.tagrow [data-known="${n}"]`); await p.waitForTimeout(350); }
+  ok(await p.getByText('You know everything marked').isVisible(), 'ready once all are known'); ok((await state()).papers.find(x => x.id === A).first.length === 0, 'nothing left to know first');
+  await go('#/papers', '#tb tr'); await p.check(`[data-k="${A}"]`); await p.check(`[data-k="${B}"]`); await p.fill('#bt', 'my review'); await shot('13-bulk-tag'); await p.click('#ba'); await p.waitForTimeout(500); ok((await state()).tags.find(t => t.title === 'my review').papers.length === 2, 'two papers tagged at once');
+  await p.selectOption('#ft', 'my review'); await p.waitForTimeout(200); ok(await p.locator('#tb tr').count() === 2, 'filter by tag'); await p.selectOption('#ft', '');
+  await go('#/tag/my-review', '#rn', 'attached'); await shot('14-tag'); await p.click('.pagehead .menu summary'); await p.click('#rn'); await p.fill('dialog textarea', 'bug algorithm'); await p.click('dialog [data-ok]'); await p.click('dialog [data-ok].danger'); await p.waitForFunction(() => location.hash === '#/tag/bug-algorithm'); await p.waitForTimeout(300);
+  const t = (await state()).tags; ok(!t.some(x => x.title === 'my review') && t.find(x => x.id === 'bug-algorithm').papers.length === 2, 'merged everywhere'); await go('#/tags', '#tl .row'); await shot('14-tags');
+});
+await step('code', async () => {
+  await go(`#/paper/${A}?tab=code`, '#ns'); await p.click('#ns'); await p.fill('#sn', 'coverage'); await p.fill('#sr', 'Fig. 2, state machine'); await p.fill('#sp', '3'); await p.click('#sg'); await p.waitForSelector('.file.mine');
+  writeFileSync('/tmp/anim.html', '<body><p id=o>start</p><script>try{o.textContent="parent:"+(window.opener?1:0)+" store:"+localStorage.length}catch(e){o.textContent="walled off"}fetch("/api/state").then(r=>r.json()).then(()=>document.title="LEAK").catch(()=>document.title="refused")</script>');
+  await p.setInputFiles('[data-by=authors] input', ['/tmp/anim.html', `${SHOTS}/07-back.png`]); await p.waitForFunction(() => document.querySelectorAll('.file.authors').length === 2);
+  await p.locator('.file.authors', { hasText: '07-back' }).locator('[data-v]').click(); await p.waitForSelector('.prev img'); await p.waitForSelector('.cpin', { state: 'attached' }).catch(() => ok(false, 'code pin on the page'));
+  await p.locator('.file.mine [data-r]').click(); const c = await p.evaluate(() => navigator.clipboard.readText()); ok(/^cd .*mine && python3 coverage\.py$/.test(c), 'run command: ' + c); await shot('15-code');
+  const [pop] = await Promise.all([cx.waitForEvent('page'), p.locator('.file.authors', { hasText: 'anim.html' }).locator('[data-v]').click()]); await pop.waitForTimeout(700); ok(await pop.innerText('#o') === 'walled off' && await pop.title() === 'refused', "authors' page is walled off: " + await pop.innerText('#o') + ' / ' + await pop.title()); await pop.close();
+  await go('#/code', '.card'); await shot('16-code-all');
+});
+await step('clock stops when idle', async () => {
+  await go('#/desk', 'h1'); await p.evaluate(() => localStorage.setItem('pd.idle', 4)); const t0 = (await state()).papers.find(x => x.id === B).secs;
+  await go(`#/paper/${B}`, '#clock'); await p.waitForSelector('.pg canvas'); for (let i = 0; i < 6; i++) { await p.mouse.move(900 + i * 5, 400); await p.waitForTimeout(1000); }
+  ok((await p.getAttribute('#clock', 'class')).includes('on'), 'running while active'); await p.waitForTimeout(6500); const c1 = await p.innerText('#clock'); await p.waitForTimeout(4000); const c2 = await p.innerText('#clock'); ok(c1.startsWith('paused') && c1 === c2, `stopped when idle: ${c1} -> ${c2}`);
+  await p.mouse.move(950, 420); await p.waitForTimeout(1500); ok(!(await p.innerText('#clock')).startsWith('paused'), 'starts again'); await go('#/desk', 'h1'); await p.waitForTimeout(400);
+  const got = (await state()).papers.find(x => x.id === B).secs - t0; ok(got >= 8 && got <= 15, `saved ${got} s of about 24 s on the page`); await p.evaluate(() => localStorage.removeItem('pd.idle'));
+});
+await step('stats and overview', async () => {
+  await go('#/stats', '.bars'); ok((await p.innerText('main')).includes('2 of 2'), 'questions counted'); await shot('17-stats'); await go('#/questions?show=all', '.tree .tree'); await shot('18-questions'); await go('#/desk', '.two'); await shot('19-desk'); await go('#/papers', '#tb tr'); await shot('20-papers');
+  await go('#/search?q=bug+algorithm+odometry', '.card .row'); ok(await p.locator('.row').count() > 1, 'search reads the PDFs'); await go(`#/paper/${A}`, '#heat a'); ok(+(await p.inputValue('#pgn')) >= 1, 'reopens'); await shot('21-about');
+});
+await step('unsaved words are protected', async () => {
+  await go(`#/paper/burgard2005coordinated`, '#own textarea'); ok(await p.locator('#drop').isVisible(), 'a paper without PDF asks for one'); await p.fill('#own textarea', 'half a thought'); p.removeAllListeners('dialog'); p.once('dialog', d => d.dismiss()); await p.click('a[href="#/stats"]'); await p.waitForTimeout(500);
+  ok(await p.inputValue('#own textarea') === 'half a thought' && p.url().includes('burgard'), 'staying keeps the text'); p.on('dialog', d => d.accept());
+});
+for (const e of [...new Set(errors)]) { fail++; console.log('ERROR', e.slice(0, 300)); }
+console.log(`${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

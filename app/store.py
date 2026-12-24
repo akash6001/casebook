@@ -1,0 +1,896 @@
+"""Paper Desk's files.
+
+Everything is a plain file in one folder (by default ~/PaperDesk), so it can be
+read, searched, backed up and edited without this app:
+
+  papers/<key>/paper.md        citation, status, tags, prerequisites, your notes
+  papers/<key>/<key>.pdf       the paper
+  papers/<key>/annotations.json  highlights
+  questions/<id>.md            a question (detour), where it came from, your answer
+  tags/<id>.md                 your note on a tag, and whether you know it already
+  claude-notes/<id>.md         a pasted note: Claude's words, then your own words
+  code/<key>/mine|authors/     scripts, animations, simulations
+  code/<key>/links.json        which result each file reproduces
+  reading/log-YYYY-MM.json     active reading time
+  .trash/                      whatever you deleted
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import unicodedata
+from pathlib import Path
+
+from . import biblio
+from .notes import join_own, outside_code, parse_note, split_own
+
+FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
+STATUS = ("to-read", "reading", "read")
+QSTATUS = ("open", "answered", "dropped")
+
+
+# ---------------------------------------------------------------- header format
+
+def _scalar(v: str):
+    v = v.strip()
+    if v == "":
+        return ""
+    if v[0] == '"' and v[-1] == '"' and len(v) >= 2:
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v[1:-1]
+    if v[0] == "'" and v[-1] == "'" and len(v) >= 2:
+        return v[1:-1].replace("''", "'")
+    if v.startswith("["):
+        return _inline_list(v)
+    if re.fullmatch(r"-?\d{1,9}", v) and not (len(v) > 1 and v[0] == "0"):
+        return int(v)
+    return {"true": True, "false": False}.get(v, v)
+
+
+def _inline_list(v: str):
+    inner = v[1:-1] if v.endswith("]") else v[1:]
+    items, cur, q, i = [], "", None, 0
+    while i < len(inner):
+        c = inner[i]
+        if q:
+            if c == "\\" and q == '"' and i + 1 < len(inner):
+                cur += c + inner[i + 1]
+                i += 2
+                continue
+            cur += c
+            q = None if c == q else q
+        elif c in "\"'" and not cur.strip():
+            q = c
+            cur += c
+        elif c == ",":
+            items.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    items.append(cur)
+    return [_scalar(x) for x in items if x.strip()]
+
+
+def parse_md(text: str):
+    text = text.replace("\r\n", "\n")
+    m = FM_RE.match(text)
+    if not m:
+        return {}, text
+    meta, last = {}, None
+    for line in m.group(1).split("\n"):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        item = re.match(r"^\s*-\s+(.*)$", line)
+        if item and last:
+            if not isinstance(meta[last], list):
+                meta[last] = []
+            meta[last].append(_scalar(item.group(1)))
+            continue
+        kv = re.match(r"^([A-Za-z0-9_\-]+)\s*:\s*(.*)$", line)
+        if kv:
+            last, raw = kv.group(1), kv.group(2)
+            if raw.strip()[:1] in ('"', "'", "["):
+                raw = re.sub(r'(["\'\]])\s+#\s.*$', r"\1", raw)
+            else:
+                raw = re.sub(r"\s+#\s.*$", "", raw)
+            meta[last] = _scalar(raw)
+    return meta, text[m.end():]
+
+
+def _dump(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_dump(x) for x in v) + "]"
+    return json.dumps("" if v is None else str(v), ensure_ascii=False)
+
+
+def dump_md(meta: dict, body: str) -> str:
+    return "---\n" + "".join(f"{k}: {_dump(v)}\n" for k, v in meta.items()) + "---\n" + body.lstrip("\n")
+
+
+def set_meta(text: str, changes: dict) -> str:
+    """Change some header fields and leave every other character of the file alone."""
+    text = text.replace("\r\n", "\n")
+    m = FM_RE.match(text)
+    if not m:
+        return dump_md(changes, "\n" + text)
+    lines, out, i, todo = m.group(1).split("\n"), [], 0, dict(changes)
+    while i < len(lines):
+        kv = re.match(r"^([A-Za-z0-9_\-]+)\s*:", lines[i])
+        if kv and kv.group(1) in changes:
+            k = kv.group(1)
+            if k in todo:
+                out.append(f"{k}: {_dump(todo.pop(k))}")
+            i += 1
+            while i < len(lines) and re.match(r"^\s*-\s+", lines[i]):
+                i += 1
+            continue
+        out.append(lines[i])
+        i += 1
+    out += [f"{k}: {_dump(v)}" for k, v in todo.items()]
+    return "---\n" + "\n".join(out) + "\n---\n" + text[m.end():]
+
+
+def fold(s: str) -> str:
+    """Lower case without accents, so "levy" finds "Lévy"."""
+    s = s.lower()
+    return s if s.isascii() else "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+def slugify(s) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")[:70].strip("-") or "untitled"
+
+
+def as_list(v) -> list:
+    if isinstance(v, str):
+        v = v.split(",")
+    return [str(x).strip() for x in (v or []) if str(x).strip()]
+
+
+def paper_key(meta) -> str:
+    authors = as_list(meta.get("authors")) if isinstance(meta.get("authors"), list) else [str(meta.get("authors") or "")]
+    first = authors[0] if authors else ""
+    sur = first.split(",")[0] if "," in first else (first.split() or [""])[-1]
+    sur = re.sub(r"[^a-z]", "", sur.lower()) or "anon"
+    stop = {"a", "an", "the", "on", "of", "for", "and", "in", "to", "with", "towards", "toward", "using"}
+    words = [w for w in re.findall(r"[a-z0-9]+", str(meta.get("title", "")).lower()) if w not in stop]
+    return sur + str(meta.get("year") or "") + (words[0] if words else "")
+
+
+PAPER_FIELDS = ["key", "bibtype", "kind", "title", "authors", "year", "edition", "venue", "volume", "number", "pages",
+                "publisher", "doi", "arxiv", "isbn", "url", "pdf", "status", "tags", "prereqs", "added"]
+
+CODE_SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", ".ipynb_checkpoints", ".DS_Store", ".idea", ".vscode"}
+CODE_KINDS = {"animation": "gif mp4 webm mov apng".split(), "picture": "png jpg jpeg svg webp".split(),
+              "script": "py m jl r js mjs ts c cc cpp h hpp rs sh java lua".split(), "notebook": ["ipynb"],
+              "page": ["html", "htm"], "simulation": "xml urdf sdf mjcf slx world usd usda launch".split(),
+              "data": "csv npz npy mat json yaml yml txt bag mcap pkl h5".split()}
+
+
+def code_kind(name: str) -> str:
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    return next((k for k, v in CODE_KINDS.items() if ext in v), "file")
+
+
+# ---------------------------------------------------------------- the desk
+
+def split_hub_body(body: str):
+    """(summary, own notes and abstract) of a robotics-hub entry."""
+    parts = re.split(r"(?m)^(?=## )", outside_code(body))
+    summary, own, at = [], [], 0
+    for x in parts:
+        text = body[at:at + len(x)].strip()
+        at += len(x)
+        if re.match(r"## (my notes|abstract)\b", text, re.I):
+            own.append(text)
+        elif re.sub(r"(?m)^## .*$", "", text).strip():
+            summary.append(text)
+    return "\n\n".join(summary), "\n\n".join(own) or "## My notes"
+
+
+class Desk:
+    FOLDERS = ("papers", "questions", "tags", "claude-notes", "code", "reading")
+
+    def __init__(self, root: Path):
+        self.root = Path(root).expanduser().resolve()
+        self.lock = threading.RLock()
+        self._cache: dict[str, tuple] = {}
+        for f in self.FOLDERS:
+            (self.root / f).mkdir(parents=True, exist_ok=True)
+        (self.root / ".cache" / "text").mkdir(parents=True, exist_ok=True)
+        self.convert_concepts()
+        rd = self.root / "code" / "README.md"
+        if not rd.exists():
+            rd.write_text("# Paper code\n\nOne folder per paper, named by its key. `mine/` is what you wrote, `authors/` is what "
+                          "came with the paper.\n`links.json` records which result each file reproduces; Paper Desk writes it.\n"
+                          "Paper Desk never runs anything in here.\n", encoding="utf-8")
+
+    # ----- files -----
+    def write(self, p: Path, text: str):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(f".{p.name}.{threading.get_ident()}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, p)
+
+    def read(self, p: Path):
+        """(meta, body, raw), cached until the file changes."""
+        st = p.stat()
+        sig = (st.st_mtime_ns, st.st_size)
+        hit = self._cache.get(str(p))
+        if hit and hit[0] == sig:
+            return hit[1]
+        raw = p.read_text(encoding="utf-8", errors="replace")
+        meta, body = parse_md(raw)
+        self._cache[str(p)] = (sig, (meta, body, raw))
+        return meta, body, raw
+
+    @staticmethod
+    def check_id(i) -> str:
+        i = str(i or "")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_\-]*", i):
+            raise ValueError(f"not a valid id: {i!r}")
+        return i
+
+    def path(self, kind: str, i: str) -> Path:
+        i = self.check_id(i)
+        return {"paper": self.root / "papers" / i / "paper.md", "question": self.root / "questions" / f"{i}.md",
+                "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md"}[kind]
+
+    def need(self, kind, i) -> Path:
+        p = self.path(kind, i)
+        if not p.exists():
+            raise KeyError(f"No {kind} called {i}")
+        return p
+
+    def ids(self, kind):
+        if kind == "paper":
+            return sorted(p.parent.name for p in (self.root / "papers").glob("*/paper.md"))
+        return sorted(p.stem for p in self.path(kind, "x").parent.glob("*.md") if not p.name.startswith("."))
+
+    def free_id(self, kind, base):
+        i, n = base, 2
+        while self.path(kind, i).exists() or (kind == "paper" and self.path(kind, i).parent.exists()):
+            i, n = f"{base}-{n}", n + 1
+        return i
+
+    def json(self, p: Path, default):
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return default
+        except ValueError:
+            # never overwrite a file we could not read
+            bad = p.with_name(p.name + f".unreadable-{int(time.time())}")
+            shutil.copy2(p, bad)
+            return default
+
+    def dump(self, p: Path, obj):
+        self.write(p, json.dumps(obj, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
+
+    def trash(self, kind, i):
+        p = self.need(kind, i)
+        src = p.parent if kind == "paper" else p
+        dst = self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}-{src.name}"
+        dst.parent.mkdir(exist_ok=True)
+        with self.lock:
+            shutil.move(str(src), str(dst))
+        return dst
+
+    # ----- papers -----
+    def pdf(self, key) -> Path | None:
+        d = self.path("paper", key).parent
+        meta = self.read(d / "paper.md")[0] if (d / "paper.md").exists() else {}
+        name = str(meta.get("pdf") or "")
+        if name and "/" not in name and (d / name).is_file():
+            return d / name
+        return next(iter(sorted(d.glob("*.pdf"))), None)
+
+    def paper(self, key) -> dict:
+        meta, body, raw = self.read(self.need("paper", key))
+        m = dict(meta)
+        m["prereqs"] = as_list(m.get("prereqs"))
+        m["tags"] = list({slugify(t): t for t in reversed(as_list(m.get("tags")) + m["prereqs"])}.values())[::-1]
+        a = m.get("authors")
+        m["authors"] = [str(x) for x in a] if isinstance(a, list) else [x.strip() for x in str(a or "").split(";") if x.strip()]
+        m["status"] = m.get("status") if m.get("status") in STATUS else "to-read"
+        m["title"] = str(m.get("title") or key)
+        return {"id": key, "meta": m, "body": body, "hasPdf": bool(self.pdf(key))}
+
+    def find_paper(self, doi="", arxiv="", title=""):
+        doi, arxiv, title = str(doi).lower().strip(), re.sub(r"v\d+$", "", str(arxiv).strip()), biblio.norm_title(title)
+        for k in self.ids("paper"):
+            m = self.read(self.path("paper", k))[0]
+            if doi and str(m.get("doi", "")).lower() == doi:
+                return k
+            if arxiv and re.sub(r"v\d+$", "", str(m.get("arxiv", ""))) == arxiv:
+                return k
+            if len(title) > 8 and biblio.norm_title(m.get("title")) == title:
+                return k
+        return None
+
+    def add_paper(self, meta: dict, pdf: Path | None = None, pdf_url: str | None = None) -> dict:
+        meta = {k: v for k, v in meta.items() if not k.startswith("_") and k != "bibkey"}
+        note, pdf_bytes = "", None
+        with self.lock:
+            dup = self.find_paper(meta.get("doi", ""), meta.get("arxiv", ""), meta.get("title", ""))
+            if dup:
+                got = False
+                if pdf and not self.pdf(dup):
+                    self.attach_pdf(dup, pdf)
+                    got = True
+                return {"key": dup, "duplicate": True, "attached": got}
+            key = self.free_id("paper", re.sub(r"[^a-z0-9]+", "", str(meta.get("key") or paper_key(meta)).lower()) or "paper")
+            d = self.path("paper", key).parent
+            m = {k: meta.get(k, [] if k in ("authors", "tags", "prereqs") else "") for k in PAPER_FIELDS}
+            m.update({k: v for k, v in meta.items() if k not in m and k != "abstract"})
+            m.update(key=key, status=meta.get("status") or "to-read", added=meta.get("added") or time.strftime("%Y-%m-%d"),
+                     tags=as_list(m["tags"]), prereqs=as_list(m["prereqs"]))
+            body = (f"\n## Abstract\n\n{meta['abstract']}\n" if meta.get("abstract") else "") + "\n## My notes\n\n"
+            d.mkdir(parents=True)
+            self.write(d / "paper.md", dump_md(m, body))
+        if pdf:
+            self.attach_pdf(key, pdf)
+        elif pdf_url:
+            tmp = self.root / ".cache" / f"{key}.pdf.part"
+            try:
+                biblio.download(pdf_url, tmp)
+                self.attach_pdf(key, tmp)
+            except Exception as e:
+                tmp.unlink(missing_ok=True)
+                note = f"The PDF could not be downloaded ({e}). You can drop it on the paper's page."
+        return {"key": key, "duplicate": False, "note": note}
+
+    def attach_pdf(self, key, pdf: Path):
+        d = self.need("paper", key).parent
+        if self.pdf(key):
+            raise ValueError("This paper already has a PDF.")
+        shutil.move(str(pdf), str(d / f"{key}.pdf"))
+        self.edit("paper", key, {"pdf": f"{key}.pdf"})
+
+    # ----- generic edit -----
+    def edit(self, kind, i, meta: dict | None = None, body: str | None = None, base: str | None = None):
+        """Change header fields and/or the text.  `base` is the text the editor
+        started from: if the file has changed since, refuse instead of overwriting."""
+        with self.lock:
+            p = self.need(kind, i)
+            _, cur, raw = self.read(p)
+            if meta:
+                raw = set_meta(raw, meta)
+            if body is not None:
+                if base is not None and base.strip() != cur.strip():
+                    raise ValueError("This text was changed somewhere else since you opened it. Copy your version, reload the page and try again.")
+                m = FM_RE.match(raw)
+                raw = (raw[:m.end()] if m else "") + "\n" + body.strip("\n") + "\n"
+            self.write(p, raw)
+
+    # ----- questions (detours) -----
+    def question(self, i) -> dict:
+        m, body, _ = self.read(self.need("question", i))
+        st = m.get("status") if m.get("status") in QSTATUS else "open"
+        try:
+            y = max(0.0, min(1.0, float(m.get("y") or 0)))
+        except (TypeError, ValueError):
+            y = 0.0
+        return {"id": i, "title": str(m.get("title") or i), "status": st, "paper": str(m.get("paper") or ""),
+                "page": m.get("page") if isinstance(m.get("page"), int) else 0, "y": y, "quote": str(m.get("quote") or ""),
+                "place": str(m.get("place") or ""), "parent": str(m.get("parent") or ""), "visited": as_list(m.get("visited")), "tags": as_list(m.get("tags")),
+                "created": str(m.get("created") or ""), "closed": str(m.get("closed") or ""), "answer": body.strip()}
+
+    def add_question(self, b: dict) -> str:
+        title = re.sub(r"\s+", " ", str(b.get("title") or "")).strip()
+        if not title:
+            raise ValueError("Write the question first.")
+        if b.get("paper"):
+            self.need("paper", b["paper"])
+        if b.get("parent"):
+            self.need("question", b["parent"])
+        with self.lock:
+            i = self.free_id("question", slugify(title)[:50].strip("-"))
+            self.write(self.path("question", i), dump_md({
+                "title": title, "status": "open", "paper": b.get("paper") or "", "page": int(b.get("page") or 0),
+                "y": str(round(float(b.get("y") or 0), 4)), "quote": re.sub(r"\s+", " ", str(b.get("quote") or "")).strip()[:600],
+                "place": b.get("place") or "", "parent": b.get("parent") or "", "visited": [], "tags": [],
+                "created": b.get("date") or time.strftime("%Y-%m-%d"), "closed": ""}, "\n" + str(b.get("answer") or "")))
+        return i
+
+    def edit_question(self, i, b):
+        ch = {k: b[k] for k in ("title", "place") if k in b}
+        if "status" in b:
+            if b["status"] not in QSTATUS:
+                raise ValueError("unknown status")
+            ch["status"] = b["status"]
+            ch["closed"] = "" if b["status"] == "open" else (b.get("date") or time.strftime("%Y-%m-%d"))
+        if "visit" in b:
+            self.need("paper", b["visit"])
+            q = self.question(i)
+            if b["visit"] in q["visited"] or b["visit"] == q["paper"]:
+                return
+            ch["visited"] = q["visited"] + [b["visit"]]
+        if "tags" in b:
+            ch["tags"] = list(dict.fromkeys(self.tag_name(t) for t in as_list(b["tags"])))
+        self.edit("question", i, ch, b.get("answer"), b.get("base"))
+
+    # ----- tags -----
+    # Papers, questions and notes carry their own tags.  A tag gets a file only once
+    # there is something to say about it: a note, or that you know it already.
+    def convert_concepts(self):
+        """The first version kept "concepts".  They become tags; the old files are kept."""
+        old = self.root / "concepts"
+        if not old.is_dir():
+            return
+        for p in sorted(old.glob("*.md")):
+            m, body, _ = self.read(p)
+            title, text = str(m.get("title") or p.stem.replace("-", " ")), body.strip()
+            for label, items in (("Builds on", as_list(m.get("prereqs"))), ("Read", [f"[@{k}]" for k in as_list(m.get("sources"))])):
+                if items:
+                    text += f"\n\n{label}: {', '.join(items)}"
+            i = slugify(title)
+            if self.path("tag", i).exists():
+                have = self.tag(i)
+                text = "\n\n".join(x for x in dict.fromkeys([have["text"], text.strip()]) if x)
+            self.write(self.path("tag", i), dump_md({"title": title, "known": m.get("level") == "solid"}, "\n" + text.strip() + "\n"))
+        keep = self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-concepts-from-first-version"
+        keep.parent.mkdir(exist_ok=True)
+        shutil.move(str(old), str(keep))
+
+    def tag(self, i) -> dict:
+        p = self.path("tag", i)
+        if not p.exists():
+            return {"id": i, "title": "", "known": False, "text": ""}
+        m, body, _ = self.read(p)
+        return {"id": i, "title": str(m.get("title") or i.replace("-", " ")), "known": m.get("known") is True, "text": body.strip()}
+
+    @staticmethod
+    def tag_name(name) -> str:
+        name = re.sub(r"\s+", " ", str(name)).strip(" #,").lower()
+        if not name or not re.search(r"[a-z0-9]", name):
+            raise ValueError("The tag needs a name.")
+        return name
+
+    def edit_tag(self, b) -> str:
+        name = self.tag_name(b.get("name", ""))
+        i = slugify(name)
+        with self.lock:
+            if not self.path("tag", i).exists():
+                self.write(self.path("tag", i), dump_md({"title": name, "known": False}, ""))
+            self.edit("tag", i, {"known": bool(b["known"])} if "known" in b else {}, b.get("text"), b.get("base"))
+        return i
+
+    def tag_papers(self, name, keys, first=False):
+        """Put one tag on many papers."""
+        name = self.tag_name(name)
+        with self.lock:
+            for k in keys:
+                m = self.paper(k)["meta"]
+                ch = {f: m[f] + [name] for f in (("tags", "prereqs") if first else ("tags",)) if slugify(name) not in map(slugify, m[f])}
+                if ch:
+                    self.edit("paper", k, ch)
+
+    def rename_tag(self, old, new):
+        """Rename a tag everywhere.  If the new name is in use, the two become one.
+        An empty new name takes the tag off everything."""
+        a = slugify(old)
+        name = self.tag_name(new) if new else ""
+
+        def swap(items):
+            out = {}
+            for x in items:
+                x = name if slugify(x) == a else x
+                if x:
+                    out.setdefault(slugify(x), x)
+            return list(out.values())
+        with self.lock:
+            for kind, get in (("paper", lambda i: self.paper(i)["meta"]), ("question", self.question), ("note", self.note)):
+                for i in self.ids(kind):
+                    x = get(i)
+                    ch = {f: swap(x[f]) for f in ("tags", "prereqs") if f in x and any(slugify(t) == a for t in x[f])}
+                    if name and kind == "note" and x["on"] == f"tag:{a}":
+                        ch["on"] = f"tag:{slugify(name)}"
+                    if ch:
+                        self.edit(kind, i, ch)
+            src = self.path("tag", a)
+            if not src.exists():
+                return
+            if not name:
+                self.trash("tag", a)
+            elif slugify(name) == a:
+                self.edit("tag", a, {"title": name})
+            else:
+                x, y = self.tag(a), self.tag(slugify(name))
+                text = "\n\n".join(t for t in (y["text"], x["text"]) if t)
+                self.write(self.path("tag", slugify(name)), dump_md({"title": name, "known": x["known"] if not y["title"] else x["known"] and y["known"]}, "\n" + text + "\n"))
+                self.trash("tag", a)
+
+    def all_tags(self, papers, questions, notes) -> list:
+        """Every tag in use, with where it is used."""
+        out = {}
+
+        def get(name):
+            i = slugify(name)
+            if i not in out:
+                t = self.tag(i)
+                out[i] = {**t, "title": t["title"] or name, "papers": [], "first": [], "questions": [], "notes": []}
+            return out[i]
+        for i in self.ids("tag"):
+            get(self.tag(i)["title"])
+        for field, items in (("papers", papers), ("questions", questions), ("notes", notes)):
+            for x in items:
+                m = x.get("meta", x)
+                for t in m["tags"] + m.get("prereqs", []):
+                    if x["id"] not in get(t)[field]:
+                        get(t)[field].append(x["id"])
+                for t in m.get("prereqs", []) if field == "papers" else []:
+                    get(t)["first"].append(x["id"])
+                if field == "notes" and x["on"].startswith("tag:"):
+                    t = get(x["on"][4:]) if x["on"][4:] in out else get(x["title"] if slugify(x["title"]) == x["on"][4:] else x["on"][4:].replace("-", " "))
+                    if x["id"] not in t["notes"]:
+                        t["notes"].append(x["id"])
+        return sorted(out.values(), key=lambda t: t["title"])
+
+    # ----- Claude notes -----
+    def note(self, i) -> dict:
+        m, body, _ = self.read(self.need("note", i))
+        claude, own = split_own(body)
+        return {"id": i, "title": str(m.get("title") or i), "note": str(m.get("note") or "concept"), "on": re.sub(r"^concept:", "tag:", str(m.get("on") or "")),
+                "paper": str(m.get("paper") or ""), "ref": str(m.get("id") or ""), "place": str(m.get("place") or ""),
+                "parent": str(m.get("parent") or ""), "tags": as_list(m.get("tags")), "prereqs": as_list(m.get("prereqs")),
+                "read": str(m.get("read") or ""), "date": str(m.get("date") or ""), "claude": claude, "own": own}
+
+    def match_note(self, parsed: dict, hint_question="", hint_paper="") -> dict:
+        """Where a parsed note most likely belongs: {"paper": key, "question": id}."""
+        m = parsed["meta"]
+        kind, ident = biblio.detect_identifier(m["id"]) if m["id"] else (None, None)
+        if not kind and m["paper"]:
+            kind, ident = biblio.detect_identifier(m["paper"])
+        paper = self.find_paper(**{kind: ident}) if kind else None
+        if not paper:
+            hay = " " + biblio.norm_title(m["paper"] + " " + (m["title"] if m["note"] == "paper" else "")) + " "
+            best = 0
+            for k in self.ids("paper"):
+                pm = self.paper(k)["meta"]
+                t = biblio.norm_title(pm["title"])
+                short = biblio.norm_title(re.split(r"[:–—]", pm["title"])[0])
+                sur = biblio.norm_title(pm["authors"][0].split(",")[0]) if pm["authors"] else ""
+                score = (3 if len(t) > 8 and f" {t} " in hay else 2 if len(short) > 5 and f" {short} " in hay else
+                         1 if sur and f" {sur} " in hay and pm.get("year") and f" {pm['year']} " in hay else 0)
+                if score > best:
+                    best, paper = score, k
+        q = ""
+        if m["note"] == "detour":
+            want = [biblio.norm_title(m["title"]), biblio.norm_title(m["parent"])]
+            for w in want:
+                for i in self.ids("question"):
+                    if w and biblio.norm_title(self.question(i)["title"]) == w:
+                        q = q or i
+            if not q and hint_question and self.path("question", hint_question).exists():
+                q = hint_question
+        if not paper and hint_paper and self.path("paper", hint_paper).exists():
+            paper = hint_paper
+        if not paper and q:
+            paper = self.question(q)["paper"]
+        return {"paper": paper or "", "question": q}
+
+    def save_note(self, b: dict) -> dict:
+        """File a pasted note on a paper, question or tag."""
+        parsed = parse_note(b.get("text", ""))
+        m = parsed["meta"]
+        kind, target = b.get("target", ""), str(b.get("id") or "")
+        with self.lock:
+            if kind == "paper":
+                self.need("paper", target)
+                if b.get("addTags", True):
+                    for t in m["tags"] + m["prereqs"]:
+                        self.tag_papers(t, [target], first=t in m["prereqs"])
+            elif kind == "question":
+                if target:
+                    self.need("question", target)
+                else:
+                    pg = re.search(r"\bp(?:p|age)?\.?\s*(\d+)", m["place"], re.I)
+                    target = self.add_question({"title": m["title"], "paper": b.get("paper") or "", "place": m["place"],
+                                                "page": pg.group(1) if pg else 0, "parent": b.get("parent") or "", "date": m["date"]})
+                if b.get("addTags", True) and m["tags"]:
+                    self.edit_question(target, {"tags": self.question(target)["tags"] + m["tags"]})
+            elif kind == "tag":
+                target = slugify(self.tag_name(target or m["title"]))
+                if not self.tag(target)["title"]:
+                    self.edit_tag({"name": b.get("id") or m["title"]})
+            else:
+                raise ValueError("Pick where the note belongs.")
+            on = f"{kind}:{target}"
+            for i in self.ids("note"):
+                n = self.note(i)
+                if n["on"] == on and n["claude"] == parsed["body"]:
+                    return {"id": i, "on": on, "duplicate": True}
+            i = self.free_id("note", f"{m['date']}-{slugify(m['title'])[:50].strip('-')}")
+            self.write(self.path("note", i), dump_md({**parsed["extra"], **m, "on": on, "written_by": "claude"},
+                                                     join_own(parsed["body"], parsed["own"])))
+        return {"id": i, "on": on, "duplicate": False}
+
+    def edit_note(self, i, own, base=None):
+        with self.lock:
+            p = self.need("note", i)
+            _, body, raw = self.read(p)
+            claude, cur = split_own(body)
+            if base is not None and base.strip() != cur:
+                raise ValueError("This text was changed somewhere else since you opened it. Copy your version, reload the page and try again.")
+            m = FM_RE.match(raw)
+            self.write(p, raw[:m.end()] + join_own(claude, own))
+
+    # ----- code -----
+    def code_dir(self, key) -> Path:
+        return self.root / "code" / self.check_id(key)
+
+    def code_path(self, key, rel) -> Path:
+        base = self.code_dir(key).resolve()
+        p = (base / rel).resolve()
+        if base not in p.parents:
+            raise ValueError("that path is outside the paper's code folder")
+        return p
+
+    def setup_code(self, key) -> Path:
+        self.need("paper", key)
+        d = self.code_dir(key)
+        for s in ("mine", "authors"):
+            (d / s).mkdir(parents=True, exist_ok=True)
+        return d
+
+    def code(self, key, limit=400) -> dict:
+        d = self.code_dir(key)
+        links = self.json(d / "links.json", {}) if d.exists() else {}
+        files, more = [], False
+        for side in ("mine", "authors"):
+            for dp, dn, fn in os.walk(d / side):  # does not follow links out of the folder
+                dn[:] = sorted(x for x in dn if x not in CODE_SKIP and not x.startswith("."))
+                for f in sorted(fn):
+                    if f in CODE_SKIP or f.startswith("."):
+                        continue
+                    p = Path(dp) / f
+                    rel = p.relative_to(d).as_posix()
+                    if len(files) >= limit and rel not in links:
+                        more = True
+                        continue
+                    try:
+                        st = p.stat()
+                    except OSError:
+                        continue
+                    files.append({"path": rel, "by": side, "kind": code_kind(f), "size": st.st_size, "mtime": st.st_mtime,
+                                  **links.get(rel, {})})
+        have = {f["path"] for f in files}
+        missing = [{"path": r, "by": r.split("/")[0], "kind": code_kind(r), "missing": True, **l} for r, l in links.items() if r not in have]
+        return {"dir": str(d), "exists": d.exists(), "files": files + missing, "more": more}
+
+    def link_code(self, key, b):
+        rel = str(b.get("path") or "")
+        if rel.split("/")[0] not in ("mine", "authors"):
+            raise ValueError("Files live in mine/ or authors/.")
+        self.code_path(key, rel)
+        with self.lock:
+            p = self.code_dir(key) / "links.json"
+            links = self.json(p, {})
+            it = {k: b[k] for k in ("result", "page", "state", "run", "note", "source") if b.get(k)}
+            if it:
+                links[rel] = it
+            else:
+                links.pop(rel, None)
+            self.dump(p, links)
+
+    def add_code(self, key, by, name, data: bytes) -> str:
+        if by not in ("mine", "authors"):
+            raise ValueError("Say whether the file is yours or the authors'.")
+        self.setup_code(key)
+        name = re.sub(r"[^\w.\- ]", "_", Path(name.replace("\\", "/")).name).strip(". ") or "file"
+        stem, dot, ext = name.rpartition(".") if "." in name else (name, "", "")
+        n, rel = 2, f"{by}/{name}"
+        with self.lock:
+            while self.code_path(key, rel).exists():
+                rel, n = f"{by}/{stem}-{n}{dot}{ext}", n + 1
+            self.code_path(key, rel).write_bytes(data)
+        return rel
+
+    def new_script(self, key, name, result, page) -> str:
+        m = self.paper(key)["meta"]
+        name = re.sub(r"[^\w\-]", "_", re.sub(r"\.py$", "", str(name or "").strip())) or "script"
+        clean = lambda s: str(s).replace("\\", "/").replace('"""', "'''")
+        head = f'"""{clean(result) or "Result"} of {clean(m["title"])} ({clean(m.get("year") or "")}).\n\n' \
+               f'Paper key: {key}{f", p. {page}" if page else ""}\nWhat should come out:\nWhat came out:\n"""\n'
+        return self.add_code(key, "mine", name + ".py", head.encode())
+
+    # ----- reading time -----
+    def beat(self, b: dict):
+        """Record a reading session.  The browser sends running totals for its
+        session, so a repeated or late message can't count time twice."""
+        sid, day = str(b.get("sid", "")), str(b.get("day", ""))
+        if not re.fullmatch(r"[a-z0-9]{6,24}", sid) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+            raise ValueError("bad session")
+        for k in ("paper", "question", "tag"):
+            if b.get(k):
+                self.check_id(b[k])
+        secs = max(0, int(b.get("secs") or 0))
+        t0 = float(b.get("t0") or 0) / 1000
+        if t0:
+            secs = min(secs, max(0, int(time.time() - t0) + 5))  # never more than the clock on the wall
+        pages = {str(int(k)): max(0, int(v)) for k, v in (b.get("pages") or {}).items() if int(v) > 0}
+        with self.lock:
+            p = self.root / "reading" / f"log-{day[:7]}.json"
+            log = self.json(p, {})
+            old = log.get(sid, {})
+            if secs > 0:
+                log[sid] = {"day": day, "secs": max(secs, old.get("secs", 0)),
+                            **{k: str(b[k]) for k in ("paper", "question", "tag") if b.get(k)},
+                            **({"pages": {k: max(v, old.get("pages", {}).get(k, 0)) for k, v in {**old.get("pages", {}), **pages}.items()}} if pages or old.get("pages") else {})}
+                self.dump(p, log)
+            if b.get("paper") and b.get("page"):
+                pp = self.root / "reading" / "places.json"
+                places = self.json(pp, {})
+                places[str(b["paper"])] = {"page": int(b["page"]), "y": round(float(b.get("y") or 0), 3), "of": int(b.get("of") or 0),
+                                           "at": time.strftime("%Y-%m-%dT%H:%M")}
+                self.dump(pp, places)
+
+    def sessions(self) -> list:
+        out = []
+        for p in sorted((self.root / "reading").glob("log-*.json")):
+            if re.fullmatch(r"log-\d{4}-\d{2}\.json", p.name):
+                out += list(self.json(p, {}).values())
+        return out
+
+    # ----- everything at once, for the screens -----
+    def state(self) -> dict:
+        known = {i for i in self.ids("tag") if self.tag(i)["known"]}
+        questions = [self.question(i) for i in self.ids("question")]
+        notes = [self.note(i) for i in self.ids("note")]
+        places = self.json(self.root / "reading" / "places.json", {})
+        secs, pages = {}, {}
+        for s in self.sessions():
+            k = s.get("paper")
+            if k:
+                secs[k] = secs.get(k, 0) + s["secs"]
+                for n, v in s.get("pages", {}).items():
+                    pages.setdefault(k, {})[n] = pages.get(k, {}).get(n, 0) + v
+        papers = []
+        for k in self.ids("paper"):
+            p = self.paper(k)
+            d = self.code_dir(k)
+            links = self.json(d / "links.json", {}) if d.exists() else {}
+            p.pop("body")
+            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), first=[t for t in p["meta"]["prereqs"] if slugify(t) not in known],
+                     open=sum(q["paper"] == k and q["status"] == "open" for q in questions), hasCode=d.exists(), linked=len(links))
+            papers.append(p)
+        slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
+        return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim}
+
+    @staticmethod
+    def one_line(t):
+        m = re.search(r"(?mi)^#{1,4}\s*in one line\s*\n+\s*(.+)$", t)
+        return (m.group(1) if m else re.sub(r"[#>*]+", "", t))[:240].strip()
+
+    # ----- search -----
+    def text_of(self, key) -> str:
+        """The PDF's words, taken out once and kept in .cache."""
+        out = self.root / ".cache" / "text" / f"{key}.txt"
+        pdf = self.pdf(key)
+        if not pdf:
+            return ""
+        if out.exists() and out.stat().st_mtime >= pdf.stat().st_mtime:
+            return out.read_text(encoding="utf-8", errors="replace")
+        if shutil.which("pdftotext"):
+            try:
+                r = subprocess.run(["pdftotext", "-q", str(pdf), "-"], capture_output=True, timeout=120)
+                t = r.stdout.decode("utf-8", "replace")
+                self.write(out, t)
+                return t
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return ""
+
+    def folded_text(self, key) -> str:
+        t = self.text_of(key)
+        hit = self._cache.get("text:" + key)
+        if not hit or hit[0] != t:
+            hit = self._cache["text:" + key] = (t, fold(t))
+        return hit[1]
+
+    def set_text(self, key, text):
+        self.need("paper", key)
+        self.write(self.root / ".cache" / "text" / f"{key}.txt", text)
+
+    def search(self, q: str, limit=40) -> list:
+        words = [w for w in re.findall(r"\w+", fold(q)) if len(w) > 1]
+        if not words:
+            return []
+        hits = []
+
+        def consider(kind, i, title, body, pdf="", extra=""):
+            tl, bl, xl = fold(title), fold(body), fold(extra)
+            known = all(w in tl or w in bl or w in xl for w in words)
+            score = 10 * sum(w in tl for w in words) + min(5, sum(bl.count(w) for w in words)) + 3 if known else 0
+            snip, page = "", 0
+            if any(w in bl for w in words) and all(w in tl or w in bl for w in words):
+                snip = self._snip(body if len(bl) == len(body) else bl, bl, words)
+            elif pdf:
+                # words must meet on one page, or long books would match everything
+                best, text = 0, ""
+                for n, pg in enumerate(pdf.split("\f"), 1):
+                    c = all(w in tl or w in pg for w in words) and sum(pg.count(w) for w in words)
+                    if c and c > best:
+                        best, page, text = c, n, pg
+                if best:
+                    snip = self._snip(text, text, words)
+                    score = score or min(4, best / 2) + 5 * sum(w in tl for w in words)
+            if score:
+                hits.append((score, kind, i, title, snip, page))
+        for k in self.ids("paper"):
+            p = self.paper(k)
+            m = p["meta"]
+            ann = self.json(self.path("paper", k).parent / "annotations.json", {}).get("items", [])
+            consider("paper", k, m["title"], " ".join([p["body"], *(a.get("text", "") + " " + a.get("note", "") for a in ann)]), self.folded_text(k),
+                     " ".join([*m["authors"], *m["tags"], *m["prereqs"], str(m.get("venue") or ""), str(m.get("year") or "")]))
+        for i in self.ids("question"):
+            x = self.question(i)
+            consider("question", i, x["title"], x["answer"] + " " + x["quote"])
+        for i in self.ids("tag"):
+            x = self.tag(i)
+            consider("tag", i, x["title"], x["text"])
+        for i in self.ids("note"):
+            x = self.note(i)
+            consider("note", i, x["title"], x["claude"] + " " + x["own"])
+        hits.sort(key=lambda h: -h[0])
+        return [{"kind": h[1], "id": h[2], "title": h[3], "snippet": h[4], "page": h[5]} for h in hits[:limit]]
+
+    @staticmethod
+    def _snip(t, tl, words):
+        at = min((tl.find(w) for w in words if w in tl), default=0)
+        s = max(0, at - 70)
+        if s:  # start on a whole word
+            s = max(s, t.find(" ", s, at) + 1)
+        t = re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*])[ \t]+|\*\*|\[@[^\]]*\]", "", t[s:at + 150])
+        return ("… " if s else "") + re.sub(r"\s+", " ", t).strip()
+
+    # ----- copying papers in from the robotics hub -----
+    def hub_papers(self, folder) -> list:
+        base = Path(str(folder)).expanduser()
+        libs = sorted({*base.glob("hubs/*/library"), *([base / "library"] if (base / "library").is_dir() else [])})
+        out = []
+        for lib in libs:
+            for p in sorted(lib.glob("*/paper.md")):
+                m, _ = parse_md(p.read_text(encoding="utf-8", errors="replace"))
+                size = sum(f.stat().st_size for f in p.parent.iterdir() if f.is_file())
+                out.append({"key": p.parent.name, "title": str(m.get("title") or p.parent.name), "kind": str(m.get("kind") or "paper"),
+                            "year": m.get("year") or "", "size": size, "folder": str(p.parent), "topics": as_list(m.get("topics")),
+                            "have": bool(self.path("paper", p.parent.name).exists() or self.find_paper(m.get("doi", ""), m.get("arxiv", ""), m.get("title", "")))})
+        return out
+
+    def import_hub(self, folder, keys) -> dict:
+        """Copy entries over.  The hub is only read, and nothing here is overwritten."""
+        done, skipped = [], []
+        for e in self.hub_papers(folder):
+            if keys is not None and e["key"] not in keys:
+                continue
+            if e["have"] or self.path("paper", e["key"]).parent.exists():
+                skipped.append(e["key"])
+                continue
+            dst = self.path("paper", e["key"]).parent
+            tmp = self.root / ".cache" / f"import-{e['key']}"
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.copytree(e["folder"], tmp)
+            meta, body, raw = self.read(tmp / "paper.md")
+            summary, own = split_hub_body(body)
+            if summary:  # the hub's summaries were written by Claude, so they are filed as Claude's words
+                self.write(tmp / "paper.md", raw[:len(raw) - len(body)] + "\n" + own + "\n")
+                self.write(self.path("note", self.free_id("note", f"hub-{slugify(e['key'])}")), dump_md({
+                    "note": "paper", "title": "Summary from your robotics hub", "paper": e["title"], "id": "", "place": "", "parent": "",
+                    "tags": [], "prereqs": [], "read": "", "date": str(meta.get("added") or ""), "on": f"paper:{e['key']}",
+                    "written_by": "claude"}, join_own(summary, "")))
+            os.replace(tmp, dst)
+            done.append(e["key"])
+        return {"copied": done, "skipped": skipped}

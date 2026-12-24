@@ -1,0 +1,346 @@
+"""Local web server: a small JSON API over the files, plus the page itself."""
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import re
+import time
+import traceback
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import biblio
+from .notes import parse_note
+from .store import Desk, as_list, paper_key
+
+WEB = Path(__file__).resolve().parent / "web"
+for t, e in (("text/javascript", ".mjs"), ("text/javascript", ".js"), ("font/woff2", ".woff2"), ("video/mp4", ".mp4"),
+             ("video/webm", ".webm"), ("application/wasm", ".wasm")):
+    mimetypes.add_type(t, e)
+MAX_UPLOAD = 300 * 1024 * 1024
+TEXTY = re.compile(r"\.(py|m|jl|r|js|mjs|ts|c|cc|cpp|h|hpp|rs|sh|java|lua|xml|urdf|sdf|mjcf|launch|csv|json|yaml|yml|txt|md|ipynb|html?|toml|cfg|ini|cmake|tex|bib)$", re.I)
+
+
+def make_handler(desk: Desk):
+    class H(BaseHTTPRequestHandler):
+        server_version = "PaperDesk/1.0"
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):
+            if os.environ.get("DESK_VERBOSE"):
+                super().log_message(fmt, *args)
+
+        def reply(self, data: bytes, ctype, code=200, headers=None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def ok(self, obj=None, code=200):
+            self.reply(json.dumps({"ok": True} if obj is None else obj, default=str).encode(), "application/json; charset=utf-8", code)
+
+        def file(self, p: Path, headers=None, ctype=None):
+            if not p.is_file():
+                return self.ok({"error": "not found"}, 404)
+            size = p.stat().st_size
+            ctype = ctype or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+            start, end, code = 0, size - 1, 200
+            m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+            if m and size and (m.group(1) or m.group(2)):
+                start = int(m.group(1)) if m.group(1) else max(0, size - int(m.group(2)))
+                end = min(int(m.group(2)), size - 1) if m.group(1) and m.group(2) else size - 1
+                if start > end:
+                    return self.reply(b"", ctype, 416, {"Content-Range": f"bytes */{size}"})
+                code = 206
+            self.send_response(code)
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-cache")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            with open(p, "rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                while left > 0:
+                    chunk = f.read(min(1 << 16, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+
+        def raw_body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_UPLOAD:
+                self.close_connection = True
+                raise ValueError("That file is larger than 300 MB. Copy it into the folder yourself instead.")
+            return self.rfile.read(n) if n else b""
+
+        def allowed(self, write):
+            """Only pages served from this machine may talk to the app: it can
+            write files, so other websites are refused (also by a renamed host)."""
+            host = self.headers.get("Host", "")
+            if host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+                return False
+            origin = self.headers.get("Origin")
+            # an authors' page runs walled off, so its own scripts and pictures count as cross-site
+            if re.match(r"/code/[\w\-]+/authors/", self.path) and not write:
+                return True
+            if self.headers.get("Sec-Fetch-Site") == "cross-site" and (write or self.headers.get("Sec-Fetch-Mode") != "navigate"):
+                return False
+            return not write or not origin or urllib.parse.urlparse(origin).netloc == host
+
+        def do_GET(self):
+            self.route("GET")
+
+        def do_POST(self):
+            self.route("POST")
+
+        def do_PUT(self):
+            self.route("PUT")
+
+        def do_DELETE(self):
+            self.route("DELETE")
+
+        def route(self, method):
+            u = urllib.parse.urlparse(self.path)
+            path, q = u.path, {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+            try:
+                # read the body first, or a refused request would upset the next one on this connection
+                data = self.raw_body() if method != "GET" else b""
+                if not self.allowed(method != "GET"):
+                    return self.ok({"error": "request from another site refused"}, 403)
+                if path.startswith("/api/"):
+                    return self.api(method, path[5:], q, data)
+                if path.startswith("/pdf/"):
+                    p = desk.pdf(desk.check_id(path[5:]))
+                    return self.file(p, ctype="application/pdf") if p else self.ok({"error": "no PDF"}, 404)
+                if path.startswith("/code/"):
+                    key, _, rel = path[6:].partition("/")
+                    rel = urllib.parse.unquote(rel)
+                    p = desk.code_path(key, rel)
+                    if q.get("source"):
+                        if not TEXTY.search(p.name) or p.stat().st_size > 2_000_000:
+                            raise ValueError("This file can't be shown as text here. Open it in your editor.")
+                        return self.file(p, ctype="text/plain; charset=utf-8")
+                    # A page from someone else's code runs walled off: it can't read or change anything here.
+                    wall = {} if rel.startswith("mine/") else {"Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock"}
+                    return self.file(p, wall)
+                rel = urllib.parse.unquote(path.lstrip("/")) or "index.html"
+                p = (WEB / rel).resolve()
+                if WEB not in p.parents:
+                    raise ValueError("bad path")
+                return self.file(p)
+            except (BrokenPipeError, ConnectionResetError):
+                return
+            except KeyError as e:
+                self.ok({"error": str(e.args[0]) if e.args else "not found"}, 404)
+            except (ValueError, TypeError) as e:
+                self.ok({"error": str(e)}, 400)
+            except Exception as e:  # pragma: no cover
+                traceback.print_exc()
+                self.ok({"error": f"{type(e).__name__}: {e}"}, 500)
+
+        # ------------------------------------------------------------ API
+        def api(self, method, ep, q, data):
+            fn = getattr(self, f"{method.lower()}_{ep.replace('/', '_').replace('-', '_')}", None)
+            if not fn:
+                return self.ok({"error": f"no such call: {method} {ep}"}, 404)
+            if method == "GET" or ep in ("upload", "code/file"):
+                return fn(q, data) if method != "GET" else fn(q)
+            b = json.loads(data) if data else {}
+            if not isinstance(b, dict):
+                raise ValueError("bad request")
+            return fn(b, q)
+
+        def get_state(self, q):
+            self.ok(desk.state())
+
+        def get_paper(self, q):
+            p = desk.paper(q["key"])
+            ann = desk.json(desk.path("paper", q["key"]).parent / "annotations.json", {"items": []})
+            self.ok({**p, "annotations": ann, "needText": p["hasPdf"] and not desk.text_of(q["key"]), "code": desk.code(q["key"])})
+
+        def put_paper(self, b, q):
+            m = {k: v for k, v in (b.get("meta") or {}).items() if re.fullmatch(r"[a-z]+", k) and k not in ("key", "pdf")}
+            for k in ("tags", "prereqs"):
+                if k in m:
+                    m[k] = list(dict.fromkeys(x.lower() for x in as_list(m[k])))
+            if "status" in m and m["status"] not in ("to-read", "reading", "read"):
+                raise ValueError("unknown status")
+            if m.get("status") == "read":
+                m["finished"] = str(b.get("date") or time.strftime("%Y-%m-%d"))
+            desk.edit("paper", b["key"], m, b.get("body"), b.get("base"))
+            self.ok(desk.paper(b["key"]))
+
+        def put_annotations(self, b, q):
+            if not isinstance(b.get("items"), list):
+                raise ValueError("bad highlights")
+            desk.dump(desk.need("paper", q["key"]).parent / "annotations.json", b)
+            self.ok()
+
+        def post_text(self, b, q):
+            desk.set_text(b["key"], str(b.get("text", "")))
+            self.ok()
+
+        def post_upload(self, q, data):
+            if not data[:1024].lstrip().startswith(b"%PDF-"):
+                raise ValueError("That file is not a PDF.")
+            d = desk.root / ".cache" / "uploads"
+            d.mkdir(exist_ok=True)
+            name = f"{time.time_ns()}.pdf"
+            (d / name).write_bytes(data)
+            self.ok({"upload": name})
+
+        def upload_path(self, name):
+            if not name:
+                return None
+            if not re.fullmatch(r"\d+\.pdf", str(name)):
+                raise ValueError("bad upload")
+            p = desk.root / ".cache" / "uploads" / name
+            if not p.exists():
+                raise ValueError("The uploaded file is gone. Drop it again.")
+            return p
+
+        def post_lookup(self, b, q):
+            """An arXiv id, a DOI, a link, or the text of a reference."""
+            text = str(b.get("text") or "").strip()
+            kind, ident = biblio.detect_identifier(text)
+            try:
+                if kind:
+                    meta, sure = (biblio.arxiv_lookup if kind == "arxiv" else biblio.doi_lookup)(ident), True
+                else:
+                    meta, sure = biblio.reference_lookup(text)
+            except Exception as e:
+                return self.ok({"meta": {**biblio.guess_reference(text), **({kind: ident} if kind else {})}, "sure": False, "offline": True,
+                                "error": f"The lookup didn't work ({type(e).__name__})."})
+            if not meta:
+                return self.ok({"meta": biblio.guess_reference(text), "sure": False, "error": "Nothing was found for this."})
+            meta["have"] = desk.find_paper(meta.get("doi", ""), meta.get("arxiv", ""), meta.get("title", "")) or ""
+            self.ok({"meta": meta, "sure": sure})
+
+        def post_split(self, b, q):
+            self.ok({"items": biblio.split_references(str(b.get("text") or ""))[:300]})
+
+        def post_paper(self, b, q):
+            meta = dict(b.get("meta") or {})
+            if not str(meta.get("title") or "").strip():
+                raise ValueError("The paper needs a title.")
+            if isinstance(meta.get("authors"), str):
+                meta["authors"] = [x.strip() for x in re.split(r";|\n", meta["authors"]) if x.strip()]
+            if re.fullmatch(r"\d{4}", str(meta.get("year") or "")):
+                meta["year"] = int(meta["year"])
+            url = meta.get("_pdf_url")
+            if url and not re.match(r"https://(export\.)?arxiv\.org/pdf/", str(url)):
+                url = None
+            self.ok(desk.add_paper(meta, self.upload_path(b.get("upload")), url))
+
+        def post_attach(self, b, q):
+            desk.attach_pdf(b["key"], self.upload_path(b["upload"]))
+            self.ok()
+
+        def post_bibtex(self, b, q):
+            entries = [e for e in biblio.parse_bibtex(str(b.get("text") or "")) if e.get("title")]
+            if not entries:
+                raise ValueError("No BibTeX entries were found in that text.")
+            self.ok({"added": [desk.add_paper(e) for e in entries]})
+
+        def get_bibtex(self, q):
+            keys = [k for k in q.get("keys", "").split(",") if k] or desk.ids("paper")
+            out = "\n\n".join(biblio.to_bibtex({**desk.paper(k)["meta"], "key": k}) for k in keys) + "\n"
+            self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
+
+        def delete_item(self, b, q):
+            if q.get("kind") not in ("paper", "question", "note"):
+                raise ValueError("unknown kind")
+            self.ok({"trash": str(desk.trash(q["kind"], q["id"]))})
+
+        def post_question(self, b, q):
+            self.ok({"id": desk.add_question(b)})
+
+        def put_question(self, b, q):
+            desk.edit_question(b["id"], b)
+            self.ok()
+
+        def put_tag(self, b, q):
+            self.ok({"id": desk.edit_tag(b)})
+
+        def post_tag_rename(self, b, q):
+            desk.rename_tag(b["from"], b.get("to") or "")
+            self.ok()
+
+        def post_tag_papers(self, b, q):
+            desk.tag_papers(b["name"], as_list(b["keys"]), bool(b.get("first")))
+            self.ok()
+
+        def post_note_check(self, b, q):
+            p = parse_note(str(b.get("text") or ""))
+            self.ok({**p, "match": desk.match_note(p, str(b.get("question") or ""), str(b.get("paper") or ""))})
+
+        def post_note(self, b, q):
+            self.ok(desk.save_note(b))
+
+        def get_note(self, q):
+            self.ok(desk.note(q["id"]))
+
+        def put_note(self, b, q):
+            desk.edit_note(b["id"], str(b.get("own") or ""), b.get("base"))
+            self.ok()
+
+        def get_code(self, q):
+            self.ok(desk.code(q["key"]))
+
+        def post_code_setup(self, b, q):
+            desk.setup_code(b["key"])
+            self.ok(desk.code(b["key"]))
+
+        def post_code_script(self, b, q):
+            rel = desk.new_script(b["key"], b.get("name"), b.get("result"), b.get("page"))
+            desk.link_code(b["key"], {"path": rel, "result": b.get("result"), "page": b.get("page")})
+            self.ok({"path": rel})
+
+        def post_code_file(self, q, data):
+            self.ok({"path": desk.add_code(q["key"], q.get("by"), q.get("name", "file"), data)})
+
+        def put_code_link(self, b, q):
+            desk.link_code(b["key"], b)
+            self.ok(desk.code(b["key"]))
+
+        def post_beat(self, b, q):
+            desk.beat(b)
+            self.ok()
+
+        def get_stats(self, q):
+            self.ok({"sessions": desk.sessions()})
+
+        def get_search(self, q):
+            self.ok(desk.search(q.get("q", "")))
+
+        def get_hub(self, q):
+            folder = q.get("folder") or next((str(p) for p in (WEB.parents[2] / "robotics-hub", Path.home() / "code/robotics-hub",
+                                                              Path.home() / "robotics-hub", Path.home() / "Documents/robotics-hub")
+                                              if (p / "hubs").is_dir()), "")
+            self.ok({"folder": folder, "papers": desk.hub_papers(folder) if folder else []})
+
+        def post_hub(self, b, q):
+            self.ok(desk.import_hub(b["folder"], b.get("keys")))
+
+    return H
+
+
+def serve(root, port=8770):
+    desk = Desk(root)
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(desk))
+    httpd.daemon_threads = True
+    return desk, httpd

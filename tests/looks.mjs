@@ -1,0 +1,38 @@
+// Opens every page of a filled desk in both themes: contrast, overflow, keyboard, leftover settings.
+//   BASE=http://127.0.0.1:8771 CHROME=… PW=… PAPER=<a paper key> node tests/looks.mjs
+import { mkdirSync } from 'node:fs';
+const { chromium } = await import(process.env.PW || 'playwright-core');
+const BASE = process.env.BASE, K = process.env.PAPER, SHOTS = process.env.SHOTS || '/tmp/looks'; mkdirSync(SHOTS, { recursive: true });
+const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox'], headless: true }); let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log('FAIL', m)); };
+const audit = () => {
+  const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgb = c => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data]; };
+  const lum = c => { const f = c.slice(0, 3).map(v => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
+  const bgOf = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c[3] > 250) return c; } return [255, 255, 255, 255]; };
+  const out = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.textContent.trim() || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || e.closest('.pg,.toast,script,style,.katex-mathml')) continue; const a = lum(rgb(getComputedStyle(e).color)), z = lum(bgOf(e)), r = (Math.max(a, z) + .05) / (Math.min(a, z) + .05); if (r < 4.5) out.add(`${r.toFixed(2)} ${e.tagName}.${e.className} “${w.currentNode.textContent.trim().slice(0, 30)}”`); }
+  const wide = [...document.querySelectorAll('main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.right > innerWidth + 1 && !e.closest('.pages,.md pre,.crop,.katex,.tabs'); }).slice(0, 3).map(e => e.tagName + '.' + e.className);
+  const nameless = [...document.querySelectorAll('button,a[href],input:not([type=file]),select,textarea,summary')].filter(e => e.checkVisibility() && !e.closest('.pg') && !(e.textContent.trim() || e.getAttribute('aria-label') || e.labels?.length || e.title)).map(e => e.outerHTML.slice(0, 80));
+  return { low: [...out], wide, nameless, scroll: document.documentElement.scrollWidth > innerWidth + 1 };
+};
+const st = await (await fetch(BASE + '/api/state')).json(), q = st.questions.find(q => q.parent) || st.questions[0], c = st.tags.find(t => t.notes.length) || st.tags[0];
+const pages = { home: '#/desk', papers: '#/papers', reading: `#/paper/${K}?page=2`, papertags: `#/paper/${K}?tab=tags`, claude: `#/paper/${K}?tab=claude`, code: `#/paper/${K}?tab=code`, asked: `#/paper/${K}?tab=questions`, questions: '#/questions?show=all', question: '#/question/' + q.id, tags: '#/tags', tag: '#/tag/' + c.id, allcode: '#/code', stats: '#/stats', search: '#/search?q=bug%20algorithm' };
+await Promise.all(['light', 'dark'].map(async mode => {
+  const cx = await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: mode }), p = await cx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, mode + ' error ' + e.message));
+  await p.goto(BASE); await p.evaluate(() => { localStorage.setItem('pd.skin', 'blueprint'); localStorage.setItem('pd.mode', 'auto'); localStorage.setItem('pd.narrow', '1'); }); await p.reload(); await p.waitForSelector('body[data-ready]');
+  ok(await p.evaluate(() => !localStorage.getItem('pd.skin') && !localStorage.getItem('pd.mode')), 'old theme settings are cleared'); const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  ok(await bg() === (mode === 'light' ? 'rgb(246, 246, 244)' : 'rgb(21, 22, 25)'), mode + ' follows the computer: ' + await bg());
+  for (const [n, h] of Object.entries(pages)) {
+    await p.goto(BASE + '/' + h); await p.waitForTimeout(/reading|question$|papertags|claude|code$|asked/.test(n) ? 1100 : 450); const a = await p.evaluate(audit);
+    ok(!a.low.length, `${mode} ${n} contrast: ${a.low.slice(0, 6).join(' | ')}`); ok(!a.wide.length && !a.scroll, `${mode} ${n} overflow: ${a.wide}`); ok(!a.nameless.length, `${mode} ${n} unnamed: ${a.nameless}`); await p.screenshot({ path: `${SHOTS}/${mode}-${n}.png` });
+  }
+  if (mode === 'light') {
+    await p.goto(BASE + '/#/desk'); await p.waitForTimeout(300); await p.click('#theme'); ok(await bg() === 'rgb(21, 22, 25)', 'switch to dark'); await p.reload(); await p.waitForTimeout(400); ok(await bg() === 'rgb(21, 22, 25)', 'dark is remembered'); await p.click('#theme'); ok(await p.evaluate(() => !localStorage.getItem('pd.mode')), 'back to light');
+    // keyboard only: open the Add menu, choose a question, type it, send it, come back out
+    await p.focus('#addm summary'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await p.waitForSelector('#aq'); await p.screenshot({ path: `${SHOTS}/light-ask.png` }); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!await p.$('dialog'), 'Escape closes a dialog');
+    await p.keyboard.press('?'); await p.waitForSelector('dialog .steps'); await p.screenshot({ path: `${SHOTS}/light-help.png` }); ok(!(await p.evaluate(audit)).low.length, 'help contrast'); await p.keyboard.press('Escape');
+    await p.click('#addm summary'); await p.click('[data-m=papers]'); await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/light-add.png` }); await p.keyboard.press('Escape');
+    await p.goto(BASE + `/#/paper/${K}?page=2`); await p.waitForTimeout(900); await p.click('#wide'); await p.waitForTimeout(700); ok(await p.isHidden('.side1'), 'notes hide'); await p.screenshot({ path: `${SHOTS}/light-focus.png` }); await p.click('#wide'); ok(await p.isVisible('.side1'), 'notes come back');
+  }
+  await cx.close();
+}));
+console.log(`looks: ${pass} passed, ${fail} failed`); await b.close(); process.exit(fail ? 1 : 0);

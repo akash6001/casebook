@@ -1,0 +1,106 @@
+// Paper Desk: navigation, the desk page, and keyboard shortcuts.
+import { $, $$, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, copy, dialog, menu, ICON } from './ui.js';
+import { activeId, ask, drawTrail } from './trail.js';
+import { startClock, watch } from './clock.js';
+import { viewPaper } from './paper.js';
+import { addPapers, viewPapers } from './papers.js';
+import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
+import { viewTag, viewTags } from './tags.js';
+import { pasteNote, viewNote } from './notes.js';
+import { viewCode } from './code.js';
+import { viewStats } from './stats.js';
+
+// One light and one dark theme. Until the person picks one, the computer's own setting decides.
+const systemDark = matchMedia('(prefers-color-scheme: dark)');
+const picked = () => { const m = localStorage.getItem('pd.mode'); return m === 'light' || m === 'dark' ? m : ''; };
+const isDark = () => (picked() || (systemDark.matches ? 'dark' : 'light')) === 'dark';
+function theme() { const m = picked(); m ? document.documentElement.dataset.mode = m : delete document.documentElement.dataset.mode; }
+function flipTheme() { const to = isDark() ? 'light' : 'dark'; (to === 'dark') === systemDark.matches ? localStorage.removeItem('pd.mode') : localStorage.setItem('pd.mode', to); theme(); nav(); $('#theme').focus(); }
+systemDark.addEventListener('change', () => document.body.dataset.ready && nav());
+localStorage.removeItem('pd.skin'); localStorage.removeItem('pd.narrow'); if (!picked()) localStorage.removeItem('pd.mode');  // left over from the first version
+
+function nav() {
+  const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'desk';
+  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.length || '', 'papers'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['code', 'Code', '', 'code'], ['stats', 'Statistics', '', 'stats']], on = { paper: 'papers', question: 'questions', tag: 'tags' }[cur] || cur;
+  document.body.classList.toggle('reading', cur === 'paper');
+  const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
+  $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Paper Desk, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="7" y="4" width="18" height="24" rx="3"/><path d="M11 11h10M11 16h10M11 21h6"/></svg><span><b>Paper Desk</b></span></a>
+    ${menu(ICON.plus + '<span>Add</span>', '<button data-m="papers">Papers</button><button data-m="note">A Claude note <kbd>v</kbd></button><button data-m="ask">A question <kbd>q</kbd></button>').replace('class="menu ', 'id="addm" class="menu ').replace('class="btn"', 'class="btn pri" style="width:100%"')}
+    <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
+    <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
+    ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
+    <div class="rail-foot"><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
+  $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route), note: () => pasteNote(here()), ask: askHere })[b.dataset.m]()));
+  $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme);
+  const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
+}
+function help() {
+  const d = dialog('How Paper Desk works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a prompt for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or type an answer. Purple is Claude's words, green is yours.</span></li></ol>
+    <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>v</kbd> paste a Claude note &nbsp; <kbd>?</kbd> this help</p>
+    <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub">Copy this folder to back everything up. Anything you delete goes to .trash inside it.</p>`);
+  $('[data-c]', d).addEventListener('click', () => copy(S.root));
+}
+const seg = () => location.hash.slice(2).split('?')[0].split('/');
+const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } : k === 'question' ? { question: i, paper: S.question.get(i)?.paper } : k === 'tag' ? { tag: S.tag.get(i)?.title } : {}; };
+let page = null;
+const askHere = () => page?.ask ? page.ask() : ask();
+
+function firstRun() {
+  const el = setMain(`<h1>Welcome to Paper Desk</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
+    <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
+      <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" data-t="ref">Paste them</button></div>
+      <div class="card"><h3 style="margin:0">Copy from your robotics hub</h3><p class="sub">Brings PDFs, highlights and notes. The hub isn't changed.</p><button class="btn" data-t="hub">Choose papers</button></div></div>
+    <h2 class="sec">Then</h2><ol class="steps" style="max-width:640px"><li><b>Select a passage that stops you</b><span class="sub">Highlight it, or ask a question about it.</span></li><li><b>Follow the question wherever it goes</b><span class="sub">Into other papers, or a chat with Claude.</span></li><li><b>Go back with one click</b><span class="sub">You return to the exact line you left.</span></li></ol>`);
+  $$('[data-t]', el).forEach(b => b.addEventListener('click', () => addPapers(route, { tab: b.dataset.t })));
+  $('#fd input').addEventListener('change', e => addPapers(route, { files: [...e.target.files] }));
+}
+function viewDesk() {
+  if (!S.papers.length) return firstRun();
+  const going = S.papers.filter(p => p.meta.status === 'reading' || (p.place && p.meta.status !== 'read')).sort((a, b) => String(b.place?.at || '').localeCompare(a.place?.at || '')).slice(0, 5);
+  const open = S.questions.filter(q => q.status === 'open'), next = S.papers.filter(p => p.meta.status === 'to-read' && !p.place).sort((a, b) => a.first.length - b.first.length || String(b.meta.added || '').localeCompare(a.meta.added || ''));
+  const up = [...next.filter(p => p.meta.prereqs.length), ...next.filter(p => !p.meta.prereqs.length)].slice(0, 5);
+  const where = p => [p.place && `Page ${p.place.page}${p.place.of ? ' of ' + p.place.of : ''}`, p.secs >= 60 && dur(p.secs) + ' so far', p.open && plural(p.open, 'open question')].filter(Boolean).join(' · ');
+  const [now, ...others] = going;
+  setMain(`<h1>Home</h1>${now ? `<div class="card" style="margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 320px"><span class="sub">Pick up where you left off</span><h2 style="margin:2px 0 4px;font-size:20px;line-height:1.3">${esc(now.meta.title)}</h2><span class="sub">${where(now)}</span></div><a class="btn pri" href="${paperUrl(now.id)}">Continue reading</a></div>` : ''}
+    <div class="two"><div class="card"><h3>Open questions</h3>${open.length ? questionTree(open.slice(0, 10), true) + (open.length > 10 ? `<p style="margin:8px 0 0"><a href="#/questions">See all ${open.length}</a></p>` : '') : '<p class="sub" style="margin:0">None right now. When a passage stops you, select it and ask.</p>'}</div>
+    <div>${others.length ? `<div class="card" style="margin-bottom:12px"><h3>Also started</h3>${others.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${where(p)}</small></div></div>`).join('')}</div>` : ''}
+      ${up.length ? `<div class="card"><h3>Read next</h3>${up.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}</small></div>${p.first.length ? `<a class="pill weak" href="${paperUrl(p.id, 0, 0, 'first')}">${p.first.length} to know first</a>` : p.meta.prereqs.length ? '<span class="pill solid">You\'re ready</span>' : ''}</div>`).join('')}</div>` : ''}</div></div>`);
+}
+const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags and notes.</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
+
+let shown = location.hash, turn = 0;
+async function route() {
+  if (typeof S.dirty === 'function' && S.dirty() && location.hash !== shown) { if (!confirm('You have unsaved words on this page. Leave anyway?')) { history.replaceState(null, '', shown || '#/desk'); return; } }
+  S.dirty = false; shown = location.hash; page = null; const my = ++turn;
+  const [path, qs] = (location.hash || '#/desk').slice(2).split('?'), params = new URLSearchParams(qs || ''), [k, id] = path.split('/').map(decodeURIComponent);
+  $('#nav').classList.remove('open'); document.body.classList.toggle('reading', k === 'paper');  // before the paper measures its space
+  // what the reading clock counts
+  const det = activeId(), dq = det && S.question.get(det);
+  if (k === 'paper' && S.paper.has(id)) {
+    const away = dq && dq.paper !== id; watch({ paper: id, ...(away ? { question: det } : {}) });
+    if (away && !dq.visited.includes(id)) api('question', { id: det, visit: id }, 'PUT').then(refresh).catch(() => {});
+  } else if (k === 'question' && S.question.has(id)) watch({ question: id });
+  else if (k === 'tag' || k === 'note') watch({ tag: k === 'tag' ? id : 'claude-notes', ...(det ? { question: det } : {}) });
+  else watch(null);
+  try {
+    if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
+    else if (k === 'papers') viewPapers(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
+    else if (k === 'tags') viewTags(); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
+    else if (k === 'code') await viewCode(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'search') await viewSearch(params); else viewDesk();
+  } catch (e) { console.error(e); if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
+  nav(); drawTrail();
+}
+addEventListener('keydown', e => {
+  if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return;
+  if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); help(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
+});
+addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
+addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav(); drawTrail(); } });
+// PDFs dropped anywhere are added, and a missed drop never replaces the app with a file
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); const f = [...e.dataTransfer.files].filter(f => /pdf$/i.test(f.type || f.name)); if (f.length && !$('dialog[open]')) addPapers(route, { files: f }); });
+$('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
+theme();
+try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
+catch (e) { setMain(`<h1>Paper Desk couldn't start</h1><p>${esc(e.message)}</p>`); }
