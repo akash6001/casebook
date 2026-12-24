@@ -292,6 +292,59 @@ class Clock(DeskCase):
         self.beat(99999, ago=60, paper=k)
         self.assertLessEqual(self.call("state")["papers"][0]["secs"], 66)
 
+    def test_reset_time_only_touches_that_paper(self):
+        a, b = self.paper(), self.call("paper", {"meta": {"title": "Another one", "year": 2021}})["key"]
+        self.beat(30, paper=a, pages={"2": 30})
+        self.beat(20, sid="other123", paper=b, pages={"1": 20})
+        me = lambda k: next(p for p in self.call("state")["papers"] if p["id"] == k)
+        self.call("reset", {"keys": [a], "what": ["time"]})
+        self.assertEqual((me(a)["secs"], me(a)["pages"], me(a)["place"]["page"], me(b)["secs"]), (0, {}, 2, 20))
+        self.beat(40, paper=a)  # another window still sending its old total
+        self.assertEqual(me(a)["secs"], 0)
+        self.beat(3, sid="later1234", ago=0, paper=a)
+        self.assertEqual(me(a)["secs"], 3)
+        self.call("reset", {"all": True, "what": ["time"]})
+        self.assertEqual((self.call("stats")["sessions"], me(b)["place"]["page"]), ([], 2))
+        self.assertEqual(len(list((self.d.root / ".trash").glob("*-reset*/reading/log-*.json"))), 2)
+        for bad in ({"keys": [], "what": ["time"]}, {"keys": [a], "what": []}, {"keys": [a], "what": ["pdf"]}, {"all": True, "what": ["notes"]}, {"keys": ["../x"], "what": ["time"]}):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call("reset", bad)
+
+    def test_reset_paper_keeps_the_paper_and_a_copy(self):
+        k = self.call("paper", {"meta": {"title": "Start over", "year": 2020, "abstract": "What it says.", "tags": ["slam"]}})["key"]
+        other = self.paper()
+        base = self.call("paper?key=" + k)["body"]
+        self.call("paper", {"key": k, "body": base + "my own words", "meta": {"status": "read"}}, "PUT")
+        self.call("annotations?key=" + k, {"items": [{"id": "a"}]}, "PUT")
+        q = self.call("question", {"title": "Why?", "paper": k, "page": 1})["id"]
+        kept = self.call("question", {"title": "And there?", "paper": other, "page": 1, "parent": q})["id"]
+        n = self.call("note", {"text": GOOD, "target": "paper", "id": k, "addTags": False})["id"]
+        self.beat(30, paper=k)
+        r = self.call("reset", {"keys": [k], "what": ["progress", "highlights", "questions", "notes", "claude"]})
+        s, d = self.call("state"), self.call("paper?key=" + k)
+        p = next(p for p in s["papers"] if p["id"] == k)
+        self.assertEqual((p["secs"], p["place"], p["opened"], p["annotated"], p["meta"]["status"], p["meta"]["tags"]), (0, None, "", "", "to-read", ["slam"]))
+        self.assertFalse(p["meta"].get("finished"))
+        self.assertIn("What it says.", d["body"])
+        self.assertNotIn("my own words", d["body"])
+        self.assertEqual(([x["id"] for x in s["questions"]], s["notes"], d["annotations"]["items"]), ([kept], [], []))
+        t = Path(r["trash"])
+        self.assertIn("my own words", (t / "papers" / k / "paper.md").read_text())
+        for f in (f"papers/{k}/annotations.json", f"questions/{q}.md", f"claude-notes/{n}.md"):
+            self.assertTrue((t / f).is_file(), f)
+
+    def test_backup_has_everything_but_the_trash(self):
+        import io
+        import zipfile
+        k = self.paper()
+        gone = self.call("question", {"title": "Gone", "paper": k})["id"]
+        self.call(f"item?kind=question&id={gone}", method="DELETE")
+        names = zipfile.ZipFile(io.BytesIO(self.call("backup"))).namelist()
+        self.assertIn(f"papers/{k}/paper.md", names)
+        self.assertFalse([n for n in names if n.startswith(".")])
+        time.sleep(.2)
+        self.assertEqual(list((self.d.root / ".cache").glob("backup-*")), [])
+
     def test_last_opened_and_annotated(self):
         k = self.call("paper", {"meta": {"title": "Dates", "year": 2020}})["key"]
         me = lambda: next(p for p in self.call("state")["papers"] if p["id"] == k)

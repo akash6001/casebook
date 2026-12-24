@@ -343,3 +343,10 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .trouble{max-width:520px;margin:40px auto;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.trouble h2{margin:0 0 6px;font-size:20px}
 .ltable td a.fix{font-weight:600;color:var(--gold);text-decoration:underline;text-underline-offset:2px}.ltable td a.fix.bad{color:var(--red)}
 .pg .hl.noted i{box-shadow:0 2px 0 rgba(0,0,0,.55)} /* has a note: click it to read */
+/* settings and resets */
+.set{margin-bottom:14px;max-width:760px}.set h3{margin:0 0 4px}
+.setrow{display:flex;gap:10px 20px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 0}.setrow+.setrow{border-top:1px solid var(--line)}.setrow:last-child{padding-bottom:0}
+.setrow>div:first-child{flex:1 1 300px;min-width:0}.setrow b{display:block;font-weight:600}.setrow code{overflow-wrap:anywhere}
+.setrow .seg{position:relative}.seg label{cursor:pointer}.seg label+label{border-left:1px solid var(--line)}.seg input{position:absolute;opacity:0}.seg span{display:block;padding:8px 14px;font-size:14px}
+.seg input:checked+span{background:var(--acc);color:var(--onacc,#fff);font-weight:600}.seg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:-4px;outline-color:currentColor}
+.pickrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;cursor:pointer}.pickrow+.pickrow{border-top:1px solid var(--line)}.pickrow input{width:17px;height:17px;margin:3px 0 0;accent-color:var(--acc);flex:none}.pickrow b,.pickrow .sub{display:block}.pickrow:has(:disabled){opacity:.6;cursor:default}

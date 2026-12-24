@@ -1,5 +1,6 @@
 // All papers in one table, and every way of adding them.
 import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, today } from './ui.js';
+import { resetPapers } from './reset.js';
 import { statusSelect, wireStatus } from './paper.js';
 import { tagNames } from './tags.js';
 import { pdfjs } from './reader.js';
@@ -24,7 +25,7 @@ export function viewPapers(params) {
       <select id="fs" aria-label="Status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <select id="ft" aria-label="Tag">${tagOptions()}</select>
       <select id="fr" aria-label="Show"><option value="">Everything</option><option value="ready">Ready to read</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select><select id="fd" aria-label="Date">${dateOptions()}</select><span class="sub" id="fc"></span></div>
-    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> know first</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with Claude</button><button class="btn" id="bx">Untick all</button></div>
+    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> know first</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with Claude</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
     <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
   $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || ''; $('#fd').value = st.date || '';
   let sort = st.sort && st.sort !== 'first' ? st.sort : 'added', dir = st.dir || -1;
@@ -48,6 +49,7 @@ export function viewPapers(params) {
   $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => { dir = sort === h.dataset.s ? -dir : h.dataset.s === 'title' ? 1 : -1; sort = h.dataset.s; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x !== h ? 'none' : dir > 0 ? 'ascending' : 'descending')); rows(); }));
   $('#all').addEventListener('change', e => { $$('[data-k]', el).forEach(c => e.target.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k)); rows(); });
   $('#bc').addEventListener('click', () => ticked.size > 8 ? toast('Tick 8 papers or fewer to compare them.') : askClaude('compare', [...ticked]));
+  $('#br').addEventListener('click', () => resetPapers([...ticked]));
   $('#bx').addEventListener('click', () => { ticked.clear(); rows(); });
   const tagAll = guard(async () => { const n = $('#bt').value.trim(); if (!n) return $('#bt').focus(); for (const t of n.split(',').map(s => s.trim()).filter(Boolean)) await api('tag/papers', { name: t, keys: [...ticked], first: $('#bf').checked }); await refresh(); const f = $('#ft').value; $('#ft').innerHTML = tagOptions(); $('#ft').value = f; toast(`Tagged ${plural(ticked.size, 'paper')}`); $('#bt').value = ''; rows(); });
   $('#ba').addEventListener('click', tagAll); $('#bt').addEventListener('keydown', e => e.key === 'Enter' && tagAll());

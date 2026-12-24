@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import threading
 import time
+import zipfile
 import unicodedata
 from pathlib import Path
 
@@ -212,6 +213,7 @@ class Desk:
         self.root = Path(root).expanduser().resolve()
         self.lock = threading.RLock()
         self._cache: dict[str, tuple] = {}
+        self.cleared: dict[str, float] = {}  # when a paper's reading time was reset ('*' for all)
         for f in self.FOLDERS:
             (self.root / f).mkdir(parents=True, exist_ok=True)
         (self.root / ".cache" / "words").mkdir(parents=True, exist_ok=True)
@@ -792,6 +794,8 @@ class Desk:
             secs = min(secs, max(0, int(time.time() - t0) + 5))  # never more than the clock on the wall
         pages = {str(int(k)): max(0, int(v)) for k, v in (b.get("pages") or {}).items() if int(v) > 0}
         with self.lock:
+            if t0 and t0 < max(self.cleared.get("*", 0), self.cleared.get(str(b.get("paper") or ""), 0)):
+                return  # another window still sending the total from before a reset
             p = self.root / "reading" / f"log-{day[:7]}.json"
             log = self.json(p, {})
             old = log.get(sid, {})
@@ -806,6 +810,80 @@ class Desk:
                 places[str(b["paper"])] = {"page": int(b["page"]), "y": round(float(b.get("y") or 0), 3), "of": int(b.get("of") or 0),
                                            "at": time.strftime("%Y-%m-%dT%H:%M")}
                 self.dump(pp, places)
+
+    RESETS = {"time", "progress", "highlights", "questions", "notes", "claude"}
+
+    def reset(self, keys, what) -> str:
+        """Start papers over. The PDF, details, tags and code stay, and what is cleared is kept in .trash.
+        keys=None clears the reading time of everything. "progress" is the time, page, last opened and status."""
+        what = set(what)
+        if not what or what - self.RESETS or (keys is None and what != {"time"}):
+            raise ValueError("nothing to reset")
+        for k in keys or []:
+            self.need("paper", k)
+        with self.lock:
+            base, n = self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-reset", 2
+            keep = base
+            while keep.exists():
+                keep, n = base.with_name(f"{base.name}-{n}"), n + 1
+
+            def save(p, move=False):
+                if p.exists():
+                    dst = keep / p.relative_to(self.root)
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    (shutil.move if move else shutil.copy2)(str(p), str(dst))
+
+            rd = self.root / "reading"
+            if what & {"time", "progress"}:
+                for p in [p for p in sorted(rd.glob("log-*.json")) if re.fullmatch(r"log-\d{4}-\d{2}\.json", p.name)]:
+                    if keys is None:
+                        save(p, move=True)
+                        continue
+                    log = self.json(p, {})
+                    left = {s: v for s, v in log.items() if v.get("paper") not in keys}
+                    if len(left) < len(log):
+                        save(p)
+                        self.dump(p, left)
+                for k in ["*"] if keys is None else keys:
+                    self.cleared[k] = time.time()
+            if "progress" in what:
+                for name in ("places.json", "opened.json"):
+                    d = self.json(rd / name, {})
+                    if any(k in d for k in keys):
+                        save(rd / name)
+                        self.dump(rd / name, {k: v for k, v in d.items() if k not in keys})
+            asked = [i for i in self.ids("question") if self.question(i)["paper"] in (keys or [])] if what & {"questions", "claude"} else []
+            if "claude" in what:
+                on = {f"paper:{k}" for k in keys} | {f"question:{i}" for i in asked}
+                for i in self.ids("note"):
+                    if self.note(i)["on"] in on:
+                        save(self.path("note", i), move=True)
+            if "questions" in what:
+                for i in asked:
+                    save(self.path("question", i), move=True)
+            for k in keys or []:
+                p = self.path("paper", k)
+                if "highlights" in what:
+                    save(p.with_name("annotations.json"), move=True)
+                if what & {"notes", "progress"}:
+                    save(p)
+                    m = {"status": "to-read", "finished": ""} if "progress" in what else {}
+                    body = None
+                    if "notes" in what:
+                        ab = re.search(r"(?ms)^## Abstract\s*\n.*?(?=^## |\Z)", self.paper(k)["body"])
+                        body = (f"\n{ab.group(0).strip()}\n" if ab else "") + "\n## My notes\n\n"
+                    self.edit("paper", k, m, body, None)
+        return str(keep)
+
+    def backup(self) -> Path:
+        """Everything except the trash and what can be made again, as one zip."""
+        out = self.root / ".cache" / f"backup-{time.time_ns()}.zip"
+        with zipfile.ZipFile(out, "w", strict_timestamps=False) as z:
+            for f in self.FOLDERS:
+                for p in sorted((self.root / f).rglob("*")):
+                    if p.is_file() and not p.is_symlink():
+                        z.write(p, p.relative_to(self.root), zipfile.ZIP_STORED if p.suffix.lower() == ".pdf" else zipfile.ZIP_DEFLATED)
+        return out
 
     def sessions(self) -> list:
         out = []

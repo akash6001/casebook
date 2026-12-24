@@ -15,7 +15,7 @@ const audit = () => {
   return { low: [...out], wide, nameless, scroll: document.documentElement.scrollWidth > innerWidth + 1 };
 };
 const st = await (await fetch(BASE + '/api/state')).json(), q = st.questions.find(q => q.parent) || st.questions[0], c = st.tags.find(t => t.notes.length) || st.tags[0];
-const pages = { home: '#/desk', papers: '#/papers', reading: `#/paper/${K}?page=2`, papertags: `#/paper/${K}?tab=tags`, claude: `#/paper/${K}?tab=claude`, code: `#/paper/${K}?tab=code`, asked: `#/paper/${K}?tab=questions`, questions: '#/questions?show=all', question: '#/question/' + q.id, tags: '#/tags', tag: '#/tag/' + c.id, allcode: '#/code', skills: '#/claude', stats: '#/stats', search: '#/search?q=bug%20algorithm' };
+const pages = { settings: '#/settings', home: '#/desk', papers: '#/papers', reading: `#/paper/${K}?page=2`, papertags: `#/paper/${K}?tab=tags`, claude: `#/paper/${K}?tab=claude`, code: `#/paper/${K}?tab=code`, asked: `#/paper/${K}?tab=questions`, questions: '#/questions?show=all', question: '#/question/' + q.id, tags: '#/tags', tag: '#/tag/' + c.id, allcode: '#/code', skills: '#/claude', stats: '#/stats', search: '#/search?q=bug%20algorithm' };
 await Promise.all(['light', 'dark'].map(async mode => {
   const cx = await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: mode }), p = await cx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, mode + ' error ' + e.message));
   await p.goto(BASE); await p.evaluate(() => { localStorage.setItem('pd.skin', 'blueprint'); localStorage.setItem('pd.mode', 'auto'); localStorage.setItem('pd.narrow', '1'); }); await p.reload(); await p.waitForSelector('body[data-ready]');

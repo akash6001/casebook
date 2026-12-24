@@ -341,6 +341,19 @@ def make_handler(desk: Desk):
             desk.beat(b)
             self.ok()
 
+        def post_reset(self, b, q):
+            keys = None if b.get("all") is True else as_list(b.get("keys"))
+            if keys == []:
+                raise ValueError("no papers chosen")
+            self.ok({"trash": desk.reset(keys, as_list(b.get("what")))})
+
+        def get_backup(self, q):
+            p = desk.backup()
+            try:
+                self.file(p, {"Content-Disposition": f'attachment; filename="research-reading-assistant-{time.strftime("%Y-%m-%d")}.zip"'}, "application/zip")
+            finally:
+                p.unlink(missing_ok=True)
+
         def get_stats(self, q):
             self.ok({"sessions": desk.sessions()})
 

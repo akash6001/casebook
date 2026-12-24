@@ -27,6 +27,8 @@ export function watch(what) {
   lastInput = lastTick = now(); beside = false;
   tell();
 }
+/** Count from zero again, without saving what was counted: for after a reset. */
+export function restart() { if (cur) cur = Object.assign(fresh(cur.what), { page: cur.page, y: cur.y, of: cur.of }); tell(); }
 export function at(page, y, of) {
   if (!cur) return;
   if (page !== cur.page && cur.reading) {  // five different pages in 20 seconds is flicking through

@@ -9,16 +9,11 @@ import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
 import { viewCode } from './code.js';
 import { viewStats } from './stats.js';
+import { viewSettings } from './settings.js';
+import { flipTheme, isDark } from './theme.js';
 import { viewClaude } from './claude.js';
 
-// One light and one dark theme. Until the person picks one, the computer's own setting decides.
-const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const picked = () => { const m = localStorage.getItem('pd.mode'); return m === 'light' || m === 'dark' ? m : ''; };
-const isDark = () => (picked() || (systemDark.matches ? 'dark' : 'light')) === 'dark';
-function theme() { const m = picked(); m ? document.documentElement.dataset.mode = m : delete document.documentElement.dataset.mode; }
-function flipTheme() { const to = isDark() ? 'light' : 'dark'; (to === 'dark') === systemDark.matches ? localStorage.removeItem('pd.mode') : localStorage.setItem('pd.mode', to); theme(); nav(); $('#theme').focus(); }
-systemDark.addEventListener('change', () => document.body.dataset.ready && nav());
-localStorage.removeItem('pd.skin'); localStorage.removeItem('pd.narrow'); if (!picked()) localStorage.removeItem('pd.mode');  // left over from the first version
+addEventListener('desk-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
 
 function nav() {
   const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'desk';
@@ -30,7 +25,7 @@ function nav() {
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
-    <div class="rail-foot"><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
+    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
   $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route), note: () => pasteNote(here()), ask: askHere })[b.dataset.m]()));
   $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme);
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
@@ -39,7 +34,7 @@ function nav() {
 function help() {
   const d = dialog('How Research Reading Assistant works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Ask Claude</b><span class="sub">Claude skills has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or type an answer. Purple is Claude's words, green is yours.</span></li></ol>
     <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>v</kbd> paste a Claude note &nbsp; <kbd>?</kbd> this help</p>
-    <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub">Copy this folder to back everything up. Anything you delete goes to .trash inside it.</p>`);
+    <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub"><a href="#/settings">Settings</a> has a backup button. Anything you delete goes to .trash inside it.</p>`);
   $('[data-c]', d).addEventListener('click', () => copy(S.root));
 }
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
@@ -89,7 +84,7 @@ async function route() {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
     else if (k === 'papers') viewPapers(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
     else if (k === 'tags') viewTags(); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
-    else if (k === 'code') await viewCode(); else if (k === 'claude') viewClaude(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'search') await viewSearch(params); else viewDesk();
+    else if (k === 'code') await viewCode(); else if (k === 'claude') viewClaude(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'settings') viewSettings(); else if (k === 'search') await viewSearch(params); else viewDesk();
   } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
   nav(); drawTrail();
 }
@@ -103,6 +98,5 @@ addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav();
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); const f = [...e.dataTransfer.files].filter(f => /pdf$/i.test(f.type || f.name)); if (f.length && !$('dialog[open]')) addPapers(route, { files: f }); });
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
-theme();
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
 catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Research Reading Assistant couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }

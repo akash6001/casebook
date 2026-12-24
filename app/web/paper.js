@@ -1,5 +1,6 @@
 // One paper: overview, what to know first, questions, Claude's notes and code,
 // beside the PDF.
+import { resetPapers, resetTime } from './reset.js';
 import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, tagPill, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, slug } from './ui.js';
 import { openReader, readerHtml } from './reader.js';
 import { ask } from './trail.js';
@@ -19,7 +20,7 @@ export async function viewPaper(key, params) {
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
   const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
      <h1>${esc(m.title)}</h1><p class="sub" style="margin:0 0 10px" title="${esc((m.authors || []).join('; '))}">${esc([authors(m.authors), m.year, m.venue].filter(Boolean).join(' · '))}${ext ? ' · ' + ext : ''}</p>
-     <div class="toolbar" style="margin:0 0 8px">${statusSelect(d)}${d.hasPdf ? '' : '<button class="btn pri" id="askb">Ask a question</button>'}<span style="flex:1"></span>${menu(ICON.more, '<button id="ed">Edit details</button><button id="bib">Copy BibTeX</button><button id="cite">Copy citation link</button><button id="del" class="danger">Delete paper</button>', 'right')}</div>
+     <div class="toolbar" style="margin:0 0 8px">${statusSelect(d)}${d.hasPdf ? '' : '<button class="btn pri" id="askb">Ask a question</button>'}<span style="flex:1"></span>${menu(ICON.more, '<button id="ed">Edit details</button><button id="bib">Copy BibTeX</button><button id="cite">Copy citation link</button><button id="rst">Reset reading time</button><button id="rsp" class="danger">Reset paper</button><button id="del" class="danger">Delete paper</button>', 'right')}</div>
      <div class="tabs" role="tablist" id="tabs"></div><div id="panel" role="tabpanel"></div></div>
      ${d.hasPdf ? readerHtml : `<label class="drop" id="drop" style="cursor:pointer;padding:40px;max-width:640px"><b style="color:var(--ink)">This paper has no PDF yet</b><br>Drop it here or choose the file<br><br><span class="btn pri">Choose the PDF</span><input type="file" accept="application/pdf" hidden id="file"></label>`}</div>`, true);
   wireStatus(el);
@@ -64,6 +65,7 @@ export async function viewPaper(key, params) {
   $('#bib').addEventListener('click', guard(async () => copy(await api('bibtex?keys=' + key), 'BibTeX copied')));
   $('#cite').addEventListener('click', () => copy(`[@${key}]`, `Copied [@${key}]. Paste it into any note to link here.`));
   $('#ed').addEventListener('click', () => editDetails(key, m, () => viewPaper(key, params)));
+  $('#rst').addEventListener('click', () => resetTime(key)); $('#rsp').addEventListener('click', () => resetPapers([key]));
   $('#del').addEventListener('click', guard(() => trash('paper', key, `“${m.title}”, with its PDF and highlights`, '#/papers')));
   const paste = () => pasteNote({ paper: key, done: r => { if (r.on === 'paper:' + key) { fresh = r.id; show('claude'); } else drawTabs(); } });
   const askHere = () => { if (reader) return reader.askPage(); const s = reader?.pos(); ask({ paper: key, page: s?.page || 0, y: s?.y || 0 }); };

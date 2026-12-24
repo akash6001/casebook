@@ -1,6 +1,5 @@
 // Statistics from the reading clock, your questions and your tags.
-import { $, $$, S, api, dur, esc, paperUrl, plural, setMain, today, tagUrl } from './ui.js';
-import { idleLimit, setIdle, setSettle, settleTime } from './clock.js';
+import { S, api, dur, esc, paperUrl, plural, setMain, today, tagUrl } from './ui.js';
 import { waiting } from './tags.js';
 
 const shift = (day, n) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
@@ -34,7 +33,5 @@ export async function viewStats() {
     <div><div class="card"><h3>Tags to know for the most papers</h3>${gaps.map(c => `<div class="row"><div class="grow"><a class="t" href="${tagUrl(c.title)}">${esc(c.title)}</a></div><span class="sub">${plural(waiting(c).length, 'unfinished paper')}</span></div>`).join('') || '<p class="sub">None right now.</p>'}</div>
       <div class="card" style="margin-top:12px"><h3>Pages that took the longest</h3>${slow.map(x => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(x.p.id, x.n)}">${esc(x.p.meta.title)}, p. ${x.n}</a></div><span class="sub">${dur(x.x)}</span></div>`).join('') || '<p class="sub">Pages over 2 minutes show up here.</p>'}</div>
       <div class="card" style="margin-top:12px"><h3>Questions open the longest</h3>${open.slice(0, 5).map(q => `<div class="row"><div class="grow"><a class="t" href="#/question/${q.id}">${esc(q.title)}</a></div><span class="sub">since ${nice(q.created)}</span></div>`).join('') || '<p class="sub">No open questions.</p>'}</div></div></div>
-    <div class="toolbar" style="margin-top:16px"><label class="sub" for="settle">Start the clock after</label><select class="inp" id="settle">${[15, 30, 60, 120].map(x => `<option value="${x}"${x === settleTime() ? ' selected' : ''}>${x < 60 ? x + ' seconds' : x / 60 + ' min'}</option>`).join('')}</select><span class="sub">on one page, or as soon as you select, write or ask</span></div>
-    <div class="toolbar"><label class="sub" for="idle">Pause the clock after</label><select class="inp" id="idle">${[60, 120, 180, 300, 600].map(x => `<option value="${x}"${x === idleLimit() ? ' selected' : ''}>${x / 60} min</option>`).join('')}</select><span class="sub">without scrolling, typing or moving the mouse</span></div>`);
-  $('#idle').addEventListener('change', e => setIdle(e.target.value)); $('#settle').addEventListener('change', e => setSettle(e.target.value));
+    <p class="sub" style="margin-top:16px">When the timer starts and pauses is in <a href="#/settings">Settings</a>.</p>`);
 }

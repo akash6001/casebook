@@ -41,7 +41,7 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later
 
 ## Good to know
 
-- Your papers and notes stay on your computer, as plain files in `~/PaperDesk`. Copy that folder to back them up, or pick another with `python3 desk.py --data <folder>`.
+- Your papers and notes stay on your computer, as plain files in `~/PaperDesk`. Download a backup from **Settings**, or pick another folder with `python3 desk.py --data <folder>`.
 - It goes online only to look up citations on arXiv and Crossref, and to download arXiv PDFs.
 - It never runs the files in a paper's code folder.
 - Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.
