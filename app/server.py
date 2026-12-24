@@ -392,9 +392,16 @@ def make_handler(desk: Desk):
     return H
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A browser that closes a connection early is normal, so only print real problems."""
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 def serve(root, port=8770):
     # take the port first: if the app is already running, its folder must not be touched
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
+    httpd = Server(("127.0.0.1", port), BaseHTTPRequestHandler)
     try:
         folder = Path(root() if callable(root) else root).expanduser()
         if (folder / "desk.py").exists():

@@ -413,6 +413,26 @@ class Clock(DeskCase):
         time.sleep(.2)
         self.assertEqual(list((self.d.root / ".cache").glob("backup-*")), [])
 
+    def test_a_dropped_connection_prints_nothing(self):
+        import contextlib
+        import io
+        import socket
+        import struct
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            s = socket.create_connection(("127.0.0.1", self.port))
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))  # close with a reset
+            time.sleep(.2)
+            s.close()
+            time.sleep(.3)
+            quiet = err.getvalue()
+            try:
+                raise RuntimeError("real")
+            except RuntimeError:
+                self.httpd.handle_error(None, ("127.0.0.1", 1))
+        self.assertEqual(quiet, "")
+        self.assertIn("real", err.getvalue())
+
     def test_daily_backup_and_restore(self):
         import os
         import zipfile
