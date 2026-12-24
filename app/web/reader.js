@@ -63,7 +63,8 @@ export async function openReader(d, params, hooks) {
     const put = (tag, cls, css, text = '') => { const e = document.createElement(tag); e.className = cls; Object.assign(e.style, css); e.textContent = text; div.append(e); return e; };
     for (const a of ann.items.filter(a => a.page === n)) {
       const bg = COLORS[a.color] || COLORS.yellow;
-      for (const r of a.rects) put('div', 'hl', { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', background: bg, opacity: .55 });
+      const g = put('div', 'hl', {}); // one see-through layer with solid pieces, so pieces that overlap don't show darker
+      for (const r of a.rects) { const e = document.createElement('i'); Object.assign(e.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', background: bg }); g.append(e); }
       if (a.note && a.rects[0]) { const r = a.rects[0], p = put('div', 'hlpin', { left: Math.min(98, (r[0] + r[2]) * 100) + '%', top: r[1] * 100 + '%', background: bg }); p.title = a.note; p.addEventListener('click', e => { e.stopPropagation(); noteBox(a, p.getBoundingClientRect()); }); }
     }
     let lastY = -1;
@@ -169,10 +170,14 @@ export async function openReader(d, params, hooks) {
   if (d.needText) indexText(doc, d.id);
   return { go, pos: () => pos, redraw };
 }
-function merge(rs) {
-  rs = rs.map(r => [...r]).sort((a, b) => a[1] - b[1] || a[0] - b[0]); const out = [];
-  for (const r of rs) { const l = out[out.length - 1]; if (l && Math.abs(l[1] - r[1]) < .004 && r[0] <= l[0] + l[2] + .01) { const x = Math.max(l[0] + l[2], r[0] + r[2]); l[2] = x - l[0]; l[3] = Math.max(l[3], r[3]); } else out.push(r); }
-  return out.map(r => r.map(v => +v.toFixed(5)));
+function merge(rs) {  // the browser gives one box per piece of text: join them into one box per line and column
+  const out = [];
+  for (const r of rs.map(r => [...r]).sort((a, b) => a[0] - b[0])) {
+    const l = out.find(l => Math.min(l[1] + l[3], r[1] + r[3]) - Math.max(l[1], r[1]) > .6 * Math.min(l[3], r[3]) && r[0] <= l[0] + l[2] + .01);
+    if (!l) { out.push(r); continue; }
+    const y = Math.min(l[1], r[1]), h = Math.max(l[1] + l[3], r[1] + r[3]) - y; l[2] = Math.max(l[0] + l[2], r[0] + r[2]) - l[0]; l[1] = y; l[3] = h;
+  }
+  return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(r => r.map(v => +v.toFixed(5)));
 }
 async function indexText(doc, key) {  // so search covers the PDF even without pdftotext
   try {
