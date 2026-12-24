@@ -25,7 +25,10 @@ export async function passage(el, key, page, y) {
 }
 
 export async function openReader(d, params, hooks) {
-  const lib = await pdfjs(), pagesEl = $('#pages'), listEl = $('#annlist');
+  let resized = () => {};  // hiding the notes works while the PDF is still loading
+  const side = hide => { $('#pp').classList.toggle('noside', hide); $('#wide').textContent = hide ? 'Show notes' : 'Hide notes'; $('#wide').setAttribute('aria-pressed', hide); };
+  $('#wide').addEventListener('click', () => { const hide = !$('#pp').classList.contains('noside'); hide ? localStorage.setItem('pd.noside', 1) : localStorage.removeItem('pd.noside'); side(hide); setTimeout(() => resized(), 40); });
+  const pagesEl = $('#pages'), listEl = $('#annlist'), lib = await pdfjs();
   let doc;
   try { doc = await lib.getDocument({ url: '/pdf/' + d.id, cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: './vendor/pdfjs/standard_fonts/' }).promise; }
   catch (e) {
@@ -142,8 +145,7 @@ export async function openReader(d, params, hooks) {
   const zoom = s => { const p = { ...pos }; scale = Math.min(5, Math.max(.3, s)); Math.abs(scale - fit()) < .01 ? localStorage.removeItem(zk) : localStorage.setItem(zk, scale); layout(); go(p.page, p.y, false); };
   $('#zi').addEventListener('click', () => zoom(scale * 1.15)); $('#zo').addEventListener('click', () => zoom(scale / 1.15)); $('#fw').addEventListener('click', () => zoom(fit()));
   $('#annb').addEventListener('click', () => { $('#annb').setAttribute('aria-expanded', $('#rbody').classList.toggle('anns')); setTimeout(() => zoom(fit()), 40); });
-  const side = hide => { $('#pp').classList.toggle('noside', hide); $('#wide').textContent = hide ? 'Show notes' : 'Hide notes'; $('#wide').setAttribute('aria-pressed', hide); };
-  $('#wide').addEventListener('click', () => { const hide = !$('#pp').classList.contains('noside'); hide ? localStorage.setItem('pd.noside', 1) : localStorage.removeItem('pd.noside'); side(hide); setTimeout(() => zoom(fit()), 40); });
+  resized = () => zoom(fit());
   hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
   if (!localStorage.getItem('pd.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('pd.tip', 1); $('#tip').hidden = true; }); }
   const askPage = () => askBox($('#askp').getBoundingClientRect(), { paper: d.id, page: pos.page, y: pos.y }, { saved: hooks.asked });

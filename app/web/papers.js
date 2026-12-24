@@ -84,7 +84,7 @@ export function addPapers(done, { tab, files } = {}) {
     <div data-p="ref" hidden><textarea class="big" id="rt" placeholder="arXiv links or ids, DOIs, BibTeX, or a whole reference list copied from a paper"></textarea><div class="toolbar"><button class="btn pri" id="rg">Find and add</button></div></div>
     <div data-p="hub" hidden><div class="toolbar"><input class="inp" id="hf" style="flex:1" placeholder="Folder of your robotics hub"><button class="btn" id="hg">Look</button></div><div id="hl"></div></div>
     <div id="res"></div>`);
-  d.addEventListener('close', () => { refresh().then(done); });
+  const from = location.hash; d.addEventListener('close', () => refresh().then(() => location.hash === from && done()));
   const res = $('#res', d);
   $$('.tabs button', d).forEach(b => b.addEventListener('click', () => { $$('.tabs button', d).forEach(x => x.setAttribute('aria-selected', String(x === b))); $$('[data-p]', d).forEach(p => p.hidden = p.dataset.p !== b.dataset.t); res.innerHTML = ''; if (b.dataset.t === 'hub' && !$('#hl', d).innerHTML) hub(); }));
   const table = names => { res.innerHTML = `<table class="bulk"><tbody>${names.map((n, i) => `<tr data-i="${i}"><td>${esc(n)}</td><td class="sub" style="width:46%">waiting</td></tr>`).join('')}</tbody></table>`; return (i, html) => { const c = $(`tr[data-i="${i}"] td:last-child`, res); if (c) c.innerHTML = html; return c; }; };
