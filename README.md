@@ -46,7 +46,7 @@ Keys: `/` search, `q` ask a question, `v` paste a Claude note, `?` help.
 ## Good to know
 
 - **The theme** follows your computer's light or dark setting until you switch it in the menu.
-- **The reading clock** counts only while the tab is showing and you've scrolled, typed or moved the mouse in the last 2 minutes. Change the limit at the bottom of Statistics.
+- **The reading clock** ignores a quick look. It starts once you've stayed on one page for 30 seconds, or as soon as you select text, write or ask, and then counts that page from the start. Flicking through pages doesn't count. It pauses when the tab is hidden or you've been still for 2 minutes. Click the clock to start or pause it yourself, and change both limits at the bottom of Statistics.
 - **Nothing in a code folder is ever run by Research Reading Assistant.** It gives you the command to copy. A web page from the authors opens walled off, so it can't read your files here.
 - **It works only on the computer it runs on**, not from your phone.
 - **It needs the internet only to look up citations** (arXiv and Crossref, both free) and to download arXiv PDFs. No account, key or subscription.

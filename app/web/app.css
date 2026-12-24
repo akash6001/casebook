@@ -323,3 +323,4 @@ body.trailing .side1{max-height:calc(100vh - 100px)}
 .pg .hl.hit{outline:2px solid #bd3f0b}
 .skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:0 0 20px;max-width:760px}.skills .card{display:flex;flex-direction:column;align-items:flex-start}.skills h2{display:flex;gap:9px;align-items:center;margin:0 0 4px;font-size:17px}.skills h2 svg{flex:none;color:var(--acc)}.skills p{margin:0 0 12px;flex:1}
 .pick{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:8px 4px;cursor:pointer;font-size:14.5px;line-height:1.35}.pick:hover{background:var(--soft)}.pick b{font-weight:600}.pick small{display:block;color:var(--mut);font-size:13px}
+button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{background:var(--soft)}

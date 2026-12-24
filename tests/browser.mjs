@@ -105,12 +105,22 @@ await step('code', async () => {
   const [pop] = await Promise.all([cx.waitForEvent('page'), p.locator('.file.authors', { hasText: 'anim.html' }).locator('[data-v]').click()]); await pop.waitForTimeout(700); ok(await pop.innerText('#o') === 'walled off' && await pop.title() === 'refused', "authors' page is walled off: " + await pop.innerText('#o') + ' / ' + await pop.title()); await pop.close();
   await go('#/code', '.card'); await shot('16-code-all');
 });
+await step('a quick look is not counted', async () => {
+  const secs = async () => (await state()).papers.find(x => x.id === B).secs, clock = () => p.innerText('#clock'), move = async (n, x = 900) => { for (let i = 0; i < n; i++) { await p.mouse.move(x + i * 5, 400); await p.waitForTimeout(1000); } };
+  await go('#/desk', 'h1'); await p.waitForTimeout(300); await p.evaluate(() => localStorage.setItem('pd.settle', 5)); const t0 = await secs(), place = JSON.stringify((await state()).papers.find(x => x.id === B).place);
+  await go(`#/paper/${B}`, '#clock'); await p.waitForSelector('.pg canvas'); await move(3); ok(await clock() === 'just looking', 'opening a paper does not start the clock'); await go('#/desk', 'h1'); await p.waitForTimeout(400);
+  ok(await secs() === t0 && JSON.stringify((await state()).papers.find(x => x.id === B).place) === place, 'a quick look leaves no time and no new place');
+  await go(`#/paper/${B}`, '#clock'); await p.waitForSelector('.pg canvas'); await move(7, 200); ok(await clock() === 'just looking', 'tidying up beside the paper does not start it'); await move(6); ok(/^0:0[4-9]$/.test(await clock()), 'staying on a page does, from its beginning: ' + await clock());
+  await p.click('#clock'); const c = await clock(); await move(2); ok(c.startsWith('paused') && await clock() === c, 'a click pauses it'); await p.click('#clock'); await move(1); ok(!(await clock()).startsWith('paused'), 'and starts it again');
+  for (let i = 0; i < 6; i++) { await p.evaluate(i => document.querySelectorAll('.pg')[i].scrollIntoView(), i); await p.waitForTimeout(350); } ok(await clock() === 'just looking', 'flicking through pages stops it: ' + await clock());
+  await go('#/desk', 'h1'); await p.evaluate(() => localStorage.setItem('pd.settle', 1)); await p.waitForTimeout(300);
+});
 await step('clock stops when idle', async () => {
   await go('#/desk', 'h1'); await p.evaluate(() => localStorage.setItem('pd.idle', 4)); const t0 = (await state()).papers.find(x => x.id === B).secs;
   await go(`#/paper/${B}`, '#clock'); await p.waitForSelector('.pg canvas'); for (let i = 0; i < 6; i++) { await p.mouse.move(900 + i * 5, 400); await p.waitForTimeout(1000); }
   ok((await p.getAttribute('#clock', 'class')).includes('on'), 'running while active'); await p.waitForTimeout(6500); const c1 = await p.innerText('#clock'); await p.waitForTimeout(4000); const c2 = await p.innerText('#clock'); ok(c1.startsWith('paused') && c1 === c2, `stopped when idle: ${c1} -> ${c2}`);
   await p.mouse.move(950, 420); await p.waitForTimeout(1500); ok(!(await p.innerText('#clock')).startsWith('paused'), 'starts again'); await go('#/desk', 'h1'); await p.waitForTimeout(400);
-  const got = (await state()).papers.find(x => x.id === B).secs - t0; ok(got >= 8 && got <= 15, `saved ${got} s of about 24 s on the page`); await p.evaluate(() => localStorage.removeItem('pd.idle'));
+  const got = (await state()).papers.find(x => x.id === B).secs - t0; ok(got >= 8 && got <= 15, `saved ${got} s of about 24 s on the page`); await p.evaluate(() => { localStorage.removeItem('pd.idle'); localStorage.removeItem('pd.settle'); });
 });
 await step('stats and overview', async () => {
   await go('#/stats', '.bars'); ok((await p.innerText('main')).includes('2 of 2'), 'questions counted'); await shot('17-stats'); await go('#/questions?show=all', '.tree .tree'); await shot('18-questions'); await go('#/desk', '.two'); await shot('19-desk'); await go('#/papers', '#tb tr'); await shot('20-papers');

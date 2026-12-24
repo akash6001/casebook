@@ -1,14 +1,14 @@
 // The PDF reader: highlights, margin notes, question pins, code pins.
 import { $, $$, S, api, sure, esc, guard, paperUrl, short, toast, today } from './ui.js';
 import { ask, setActive } from './trail.js';
-import { at, onTick } from './clock.js';
+import { at, engaged, onTick, toggleClock } from './clock.js';
 const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
 
 export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
   <span class="grp2"><input id="pgn" aria-label="Page number"><span id="pgc" class="sub"></span></span>
   <span class="grp2"><button class="btn sm" id="zo" title="Zoom out" aria-label="Zoom out">−</button><button class="btn sm" id="zi" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" id="fw" title="Fit the page to the window">Fit</button></span><span style="flex:1"></span>
-  <span class="clock off" id="clock" title="Active reading time on this visit. It pauses when you stop moving, scrolling or typing."></span><button class="btn sm" id="annb" aria-expanded="false">Highlights <span id="annc"></span></button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
+  <button class="clock off" id="clock"></button><button class="btn sm" id="annb" aria-expanded="false">Highlights <span id="annc"></span></button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
   <div class="tip" id="tip" hidden><span style="flex:1"><b>Stuck on something?</b> Select the text to highlight it or ask about it.</span><button class="btn sm" id="tipx">Got it</button></div>
   <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div><div class="annlist" id="annlist"></div></div></div>`;
 
@@ -137,13 +137,15 @@ export async function openReader(d, params, hooks) {
   hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
   if (!localStorage.getItem('pd.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('pd.tip', 1); $('#tip').hidden = true; }); }
   $('#askp').addEventListener('click', () => ask({ paper: d.id, page: pos.page, y: pos.y }));
-  const off = onTick((on, s) => { const c = $('#clock'); if (!c) return off(); c.className = 'clock ' + (on ? 'on' : 'off'); c.textContent = `${on ? '' : 'paused '}${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; });
+  const off = onTick((st, s, held) => { const c = $('#clock'); if (!c) return off(); const time = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; c.className = 'clock ' + (st === 'on' ? 'on' : 'off'); c.textContent = st === 'on' ? time : st === 'paused' ? 'paused ' + time : 'just looking'; const tip = st === 'looking' ? 'Not counting yet. It starts once you stay on a page, or select, write or ask something. Click to start it now.' : held ? 'Paused by you. Click to go on.' : st === 'paused' ? 'Paused because you stopped. It goes on when you do. Click to keep it paused.' : 'Reading time on this visit. Click to pause.'; if (c.title !== tip) { c.title = tip; c.setAttribute('aria-label', `Reading clock, ${c.textContent}. ${tip}`); } });
+  $('#clock').addEventListener('click', toggleClock);
 
   // select text -> highlight, note, or question
   pagesEl.addEventListener('mouseup', () => setTimeout(() => {
     const sel = getSelection(); kill(); if (!sel || sel.isCollapsed) return;
     const range = sel.getRangeAt(0), pg = range.startContainer.parentElement?.closest('.pg'), text = sel.toString().trim();
     if (!pg || !text) return;
+    engaged();
     const pr = pg.getBoundingClientRect(), rects = [...range.getClientRects()].filter(r => r.width > 1 && r.height > 1 && r.top >= pr.top - 2 && r.bottom <= pr.bottom + 2).map(r => [(r.left - pr.left) / pr.width, (r.top - pr.top) / pr.height, r.width / pr.width, r.height / pr.height]);
     if (!rects.length) return;
     const last = range.getBoundingClientRect();
