@@ -31,7 +31,7 @@ await Promise.all(['light', 'dark'].map(async mode => {
     await p.focus('#addm summary'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await p.waitForSelector('#aq'); await p.screenshot({ path: `${SHOTS}/light-ask.png` }); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!await p.$('dialog'), 'Escape closes a dialog');
     await p.keyboard.press('?'); await p.waitForSelector('dialog .steps'); await p.screenshot({ path: `${SHOTS}/light-help.png` }); ok(!(await p.evaluate(audit)).low.length, 'help contrast'); await p.keyboard.press('Escape');
     await p.click('#addm summary'); await p.click('[data-m=papers]'); await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/light-add.png` }); await p.keyboard.press('Escape');
-    await p.goto(BASE + `/#/paper/${K}?page=2`); await p.waitForSelector('.pg canvas'); await p.waitForTimeout(500); await p.click('#wide'); await p.waitForTimeout(700); ok(await p.isHidden('.side1'), 'notes hide'); await p.screenshot({ path: `${SHOTS}/light-focus.png` }); await p.click('#wide'); ok(await p.isVisible('.side1'), 'notes come back');
+    await p.goto(BASE + `/#/paper/${K}?page=2`); await p.waitForSelector('.pg canvas'); await p.waitForTimeout(500); await p.click('#wide'); await p.waitForSelector('.side1', { state: 'hidden' }).catch(() => {}); await p.waitForTimeout(300); ok(await p.isHidden('.side1'), 'notes hide'); await p.screenshot({ path: `${SHOTS}/light-focus.png` }); await p.click('#wide'); ok(await p.isVisible('.side1'), 'notes come back');
   }
   await cx.close();
 }));

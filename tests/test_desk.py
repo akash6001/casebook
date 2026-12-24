@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from app import biblio  # noqa: E402
 from app.notes import parse_note  # noqa: E402
 from app.server import serve  # noqa: E402
-from app.store import Desk, dump_md, parse_md, set_meta  # noqa: E402
+from app.store import Desk, data_folder, dump_md, parse_md, set_meta  # noqa: E402
 
 GOOD = """~~~~markdown
 ---
@@ -125,6 +125,40 @@ class Files(unittest.TestCase):
         self.assertEqual(refs, ["A. B. Cee, “One two,” 2020.", "F. Amigoni, J. Banfi, “Multirobot Exploration of Communication-Restricted Environments: A Survey,” IEEE Intell. Syst., vol. 32, no. 6, pp. 48–57, 2017."])
         g = biblio.guess_reference(refs[1])
         self.assertEqual((g["title"], g["year"], g["authors"]), ("Multirobot Exploration of Communication-Restricted Environments: A Survey", 2017, ["Amigoni, F.", "Banfi, J."]))
+
+
+class Folder(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.new, self.old = self.home / "ResearchReadingAssistant", self.home / "PaperDesk"
+
+    def tearDown(self):
+        shutil.rmtree(self.home)
+
+    def test_the_old_folder_is_renamed_with_everything_in_it(self):
+        Desk(self.old)
+        (self.old / "code" / "mine.py").write_text("x = 1")
+        self.assertEqual(data_folder(self.home), self.new)
+        self.assertEqual(((self.new / "code" / "mine.py").read_text(), self.old.exists()), ("x = 1", False))
+        self.assertEqual(data_folder(self.home), self.new)
+
+    def test_nothing_is_merged_or_replaced(self):
+        self.assertEqual(data_folder(self.home), self.new)  # nothing there yet
+        Desk(self.old)
+        self.new.mkdir()
+        self.assertEqual(data_folder(self.home), self.old)  # the name is taken by something else
+        Desk(self.new)
+        self.assertEqual(data_folder(self.home), self.new)
+        self.assertTrue(self.old.exists())
+
+    def test_a_running_app_keeps_its_folder(self):
+        d, httpd = serve(self.old, 0)
+        try:
+            with self.assertRaises(OSError):
+                serve(lambda: data_folder(self.home), httpd.server_address[1])
+            self.assertTrue(self.old.exists() and not self.new.exists())
+        finally:
+            httpd.server_close()
 
 
 class DeskCase(unittest.TestCase):
@@ -297,14 +331,16 @@ class Clock(DeskCase):
         self.beat(30, paper=a, pages={"2": 30})
         self.beat(20, sid="other123", paper=b, pages={"1": 20})
         me = lambda k: next(p for p in self.call("state")["papers"] if p["id"] == k)
+        self.call("paper", {"key": a, "meta": {"status": "reading"}}, "PUT")
+        self.call("paper", {"key": b, "meta": {"status": "read"}}, "PUT")
         self.call("reset", {"keys": [a], "what": ["time"]})
-        self.assertEqual((me(a)["secs"], me(a)["pages"], me(a)["place"]["page"], me(b)["secs"]), (0, {}, 2, 20))
+        self.assertEqual((me(a)["secs"], me(a)["pages"], me(a)["place"], me(a)["meta"]["status"], me(b)["secs"], me(b)["place"]["page"]), (0, {}, None, "to-read", 20, 2))
         self.beat(40, paper=a)  # another window still sending its old total
         self.assertEqual(me(a)["secs"], 0)
         self.beat(3, sid="later1234", ago=0, paper=a)
         self.assertEqual(me(a)["secs"], 3)
         self.call("reset", {"all": True, "what": ["time"]})
-        self.assertEqual((self.call("stats")["sessions"], me(b)["place"]["page"]), ([], 2))
+        self.assertEqual((self.call("stats")["sessions"], me(b)["place"], me(b)["meta"]["status"]), ([], None, "read"))
         self.assertEqual(len(list((self.d.root / ".trash").glob("*-reset*/reading/log-*.json"))), 2)
         for bad in ({"keys": [], "what": ["time"]}, {"keys": [a], "what": []}, {"keys": [a], "what": ["pdf"]}, {"all": True, "what": ["notes"]}, {"keys": ["../x"], "what": ["time"]}):
             with self.assertRaises(urllib.error.HTTPError):

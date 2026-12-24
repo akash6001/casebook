@@ -1,8 +1,14 @@
 // The Claude skills menu: messages to copy into a Claude chat, filled in with
-// the chosen papers. The skills themselves live in the person's Claude account.
-import { $, $$, S, ICON, authors, copy, dialog, esc, menu, plural, setMain } from './ui.js';
+// the chosen papers. Each one ends with the
+// research-note skill, so it works in any chat, whether or not the skill is saved there.
+import { $, $$, S, ICON, authors, copy, dialog, esc, guard, menu, plural, setMain } from './ui.js';
 
-const NOTE = 'If this chat has my research-note skill, use it. If not, write the note in Markdown inside one code block, starting with lines for note, title, paper, tags, prereqs and read between two --- lines.';
+const NOTE = 'Follow the note format below.';
+let guide;
+/** The research-note skill's instructions, without the header that only Claude's own skill list needs. */
+export const noteFormat = () => guide ||= fetch('skills/research-note/SKILL.md').then(r => { if (!r.ok) throw new Error('The note format is missing. Run git pull to get it back.'); return r.text(); }).then(t => t.replace(/^---\n[\s\S]*?\n---\n/, '').trim()).catch(e => { guide = null; throw e; });
+export const withFormat = (text, format) => `${text.trim()}\n\n---\n\n${format}`;
+const CHAT = 'Turn what we just discussed into one research note. Follow the note format below.';
 const RULE = 'Give the page or section for every claim from the paper. If you can\'t find something in it, say so and don\'t guess.';
 const cite = p => `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + authors(p.meta.authors) : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${p.meta.arxiv ? ', arXiv:' + p.meta.arxiv : p.meta.doi ? ', doi:' + p.meta.doi : ''}`;
 const known = () => S.tags.filter(t => t.known).map(t => t.title);
@@ -23,11 +29,12 @@ const skill = id => SKILLS.find(s => s.id === id);
 export const claudeMenu = () => menu('Ask Claude', SKILLS.map(s => `<button data-skill="${s.id}">${esc(s.title)}</button>`).join(''));
 export const wireClaude = (el, keys) => $$('[data-skill]', el).forEach(b => b.addEventListener('click', () => askClaude(b.dataset.skill, keys)));
 
-export function askClaude(id, keys = []) {
+export const askClaude = guard(async (id, keys = []) => {
+  const format = await noteFormat();
   const s = skill(id), many = s.max > 1; let on = keys.filter(k => S.paper.has(k)).slice(0, s.max), mine = '';
   const d = dialog(s.title, `<label class="f" for="cf" style="margin-top:0">${many ? `Papers to compare, ${s.min} to ${s.max}` : 'Paper'}</label><div id="con"></div>
     <input class="inp" id="cf" type="search" placeholder="Find a paper" style="width:100%" autocomplete="off"><div id="cl" style="max-height:190px;overflow:auto"></div>
-    <label class="f" for="ct">Message</label><textarea class="big" id="ct" style="min-height:190px"></textarea><div id="cp"></div>`,
+    <label class="f" for="ct">Message</label><textarea class="big" id="ct" style="min-height:190px"></textarea><details class="fmt"><summary>The research-note format is added when you copy</summary><pre>${esc(format)}</pre></details><div id="cp"></div>`,
   `<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a><button class="btn pri" id="cc">Copy message</button>`);
   const papers = () => on.map(k => S.paper.get(k)), full = () => on.length >= s.max;
   const list = () => {
@@ -47,13 +54,16 @@ export function askClaude(id, keys = []) {
     list();
   };
   $('#cf', d).addEventListener('input', list);
-  $('#cc', d).addEventListener('click', () => copy($('#ct', d).value, 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
+  $('#cc', d).addEventListener('click', () => copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
   draw(); (on.length >= s.min ? $('#cc', d) : $('#cf', d)).focus();
-}
+});
 
 export function viewClaude() {
   const el = setMain(`<h1>Claude skills</h1><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any Claude chat, then bring the note back here.</p>
-    <div class="skills">${SKILLS.map(s => `<div class="card"><h2>${ICON[s.icon]}${esc(s.title)}</h2><p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${s.max > 1 ? 'choose papers' : 'choose a paper'}">${s.max > 1 ? 'Choose papers' : 'Choose a paper'}</button></div>`).join('')}</div>
-    <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>All of these ask for a research note, so they work best where your research-note skill is saved. Without it, the message says how to lay out the note.</p>`);
+    <div class="skills">${SKILLS.map(s => `<div class="card"><h2>${ICON[s.icon]}${esc(s.title)}</h2><p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${s.max > 1 ? 'choose papers' : 'choose a paper'}">${s.max > 1 ? 'Choose papers' : 'Choose a paper'}</button></div>`).join('')}
+      <div class="card"><h2>${ICON.claude}Write a research note</h2><p class="sub">You talked something through with Claude and want to keep it. Paste this at the end of that chat.</p><button class="btn" id="rn">Copy message</button></div></div>
+    <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>Every message includes the research-note format, so it works in any Claude chat.</p>`);
   wireClaude(el, []);
+  noteFormat().catch(() => {});  // ready before the click, so copying works in every browser
+  $('#rn').addEventListener('click', guard(async () => copy(withFormat(CHAT, await noteFormat()), 'Copied. Paste it at the end of your Claude chat, then bring the note back with v.')));
 }

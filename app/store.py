@@ -1,6 +1,6 @@
 """Research Reading Assistant's files.
 
-Everything is a plain file in one folder (by default ~/PaperDesk), so it can be
+Everything is a plain file in one folder (by default ~/ResearchReadingAssistant), so it can be
 read, searched, backed up and edited without this app:
 
   papers/<key>/paper.md        citation, status, tags, prerequisites, your notes
@@ -204,6 +204,22 @@ def split_hub_body(body: str):
         elif re.sub(r"(?m)^## .*$", "", text).strip():
             summary.append(text)
     return "\n\n".join(summary), "\n\n".join(own) or "## My notes"
+
+
+def data_folder(home=None) -> Path:
+    """The usual folder. It was called PaperDesk before the app got its name, so an old one is renamed."""
+    home = Path(home) if home else Path.home()
+    new, old = home / "ResearchReadingAssistant", home / "PaperDesk"
+    if (new / "papers").is_dir() or not (old / "papers").is_dir():
+        return new
+    if new.exists():
+        return old  # something else has that name: leave both alone
+    try:
+        old.rename(new)
+    except OSError:
+        return old
+    print(f"Your files moved from {old} to {new}")
+    return new
 
 
 class Desk:
@@ -815,7 +831,8 @@ class Desk:
 
     def reset(self, keys, what) -> str:
         """Start papers over. The PDF, details, tags and code stay, and what is cleared is kept in .trash.
-        keys=None clears the reading time of everything. "progress" is the time, page, last opened and status."""
+        "time" is the reading time and the page you were on, so the paper no longer counts as started.
+        "progress" is that, when it was opened, and any status. keys=None clears the time of everything."""
         what = set(what)
         if not what or what - self.RESETS or (keys is None and what != {"time"}):
             raise ValueError("nothing to reset")
@@ -846,12 +863,16 @@ class Desk:
                         self.dump(p, left)
                 for k in ["*"] if keys is None else keys:
                     self.cleared[k] = time.time()
-            if "progress" in what:
-                for name in ("places.json", "opened.json"):
+                for name in ("places.json", "opened.json") if "progress" in what else ("places.json",):
                     d = self.json(rd / name, {})
-                    if any(k in d for k in keys):
+                    gone = set(d) if keys is None else set(d) & set(keys)
+                    if gone:
                         save(rd / name)
-                        self.dump(rd / name, {k: v for k, v in d.items() if k not in keys})
+                        self.dump(rd / name, {k: v for k, v in d.items() if k not in gone})
+                for k in self.ids("paper") if keys is None else keys:
+                    if "progress" not in what and self.paper(k)["meta"]["status"] == "reading":
+                        save(self.path("paper", k))
+                        self.edit("paper", k, {"status": "to-read"})
             asked = [i for i in self.ids("question") if self.question(i)["paper"] in (keys or [])] if what & {"questions", "claude"} else []
             if "claude" in what:
                 on = {f"paper:{k}" for k in keys} | {f"question:{i}" for i in asked}

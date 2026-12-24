@@ -351,3 +351,4 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .seg input:checked+span{background:var(--acc);color:var(--onacc,#fff);font-weight:600}.seg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:-4px;outline-color:currentColor}
 .pickrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;cursor:pointer}.pickrow+.pickrow{border-top:1px solid var(--line)}.pickrow input{width:17px;height:17px;margin:3px 0 0;accent-color:var(--acc);flex:none}.pickrow b,.pickrow .sub{display:block}.pickrow:has(:disabled){opacity:.6;cursor:default}
 .qn{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut)}
+.fmt{margin-top:8px;font-size:13.5px}.fmt summary{cursor:pointer;color:var(--mut)}.fmt pre{max-height:220px;overflow:auto;white-space:pre-wrap;background:var(--soft);border-radius:8px;padding:10px 12px;font-size:12.5px;margin:8px 0 0}

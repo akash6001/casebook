@@ -7,13 +7,14 @@ const unsaved = () => typeof S.dirty === 'function' && S.dirty() && (toast('Save
 async function run(body, said) { await api('reset', body); restart(); await refresh(); toast(said); reload(); }
 
 export const resetAllTime = guard(async () => {
-  if (await sure('Reset all reading time?', 'The time goes back to zero for every paper, and Statistics starts again. Your papers, notes, highlights and questions stay. The old times are kept in the .trash folder.', 'Reset')) await run({ all: true, what: ['time'] }, 'Reading time reset');
+  if (await sure('Reset all reading time?', 'Every paper goes back to zero, and none counts as started. Papers you marked Read stay Read, and your notes, highlights and questions stay too. The old times are kept in the .trash folder.', 'Reset')) await run({ all: true, what: ['time'] }, 'Reading time reset');
 });
 export const resetTime = guard(async key => {
   if (unsaved()) return;
-  const p = S.paper.get(key); if (!p.secs) return toast('This paper has no reading time yet.');
-  if (await sure('Reset the reading time?', `“${esc(short(p.meta.title, 120))}” goes from ${dur(p.secs)} back to zero. The old time is kept in the .trash folder.`, 'Reset')) await run({ keys: [key], what: ['time'] }, 'Reading time reset');
+  const p = S.paper.get(key); if (!p.secs && !p.place) return toast('This paper has no reading time yet.');
+  if (await sure('Reset the reading time?', `“${esc(short(p.meta.title, 120))}” goes from ${dur(p.secs)} back to zero and no longer counts as started. The old time is kept in the .trash folder.`, 'Reset')) await run({ keys: [key], what: ['time'] }, 'Reading time reset');
 });
+export const resetAllPapers = () => S.papers.length ? resetPapers(S.papers.map(p => p.id)) : toast('There are no papers yet.');
 /** Choose what to clear, for one paper or several. */
 export const resetPapers = guard(async keys => {
   if (unsaved()) return;

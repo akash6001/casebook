@@ -373,7 +373,13 @@ def make_handler(desk: Desk):
 
 
 def serve(root, port=8770):
-    desk = Desk(root)
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(desk))
+    # take the port first: if the app is already running, its folder must not be touched
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
+    try:
+        desk = Desk(root() if callable(root) else root)
+    except BaseException:
+        httpd.server_close()
+        raise
+    httpd.RequestHandlerClass = make_handler(desk)
     httpd.daemon_threads = True
     return desk, httpd

@@ -2,6 +2,7 @@
 import { $, $$, S, ICON, api, askText, chipEditor, tagUrl, menu, dur, esc, guard, ownWords, paperUrl, plural, refresh, setMain, short, toast, today, trash, copy } from './ui.js';
 import { activeId, ask, chain, drawTrail, follow, goBack, place, spotUrl } from './trail.js';
 import { noteCard, pasteNote, targetName } from './notes.js';
+import { noteFormat, withFormat } from './claude.js';
 import { passage } from './reader.js';
 import { addFollowUp, family, inOrder, numbers, questionList } from './qbox.js';
 
@@ -61,7 +62,8 @@ export async function viewQuestion(id) {
   const fl = questionList($('#fu'), { list: below });
   $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
-  $('#prompt').addEventListener('click', () => copy(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title).`, 'Copied. Paste it into any Claude chat.'));
+  noteFormat().catch(() => {});
+  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title), following the note format below.`, await noteFormat()), 'Copied. Paste it into any Claude chat.')));
   $('#del').addEventListener('click', guard(() => trash('question', id, `“${short(q.title)}”`, '#/questions')));
   // look for the question's own words, and a short quoted passage's, in everything already here
   const stop = new Set('what why how does do did is are was were the a an of in on for to and or this that it with by from here there matter mean means work works use used when which who can could should would they their be about any between same different difference better best more most than then into like exactly actually called need needs happen happens one two using paper system'.split(' '));
