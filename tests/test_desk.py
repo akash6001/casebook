@@ -292,6 +292,18 @@ class Clock(DeskCase):
         self.beat(99999, ago=60, paper=k)
         self.assertLessEqual(self.call("state")["papers"][0]["secs"], 66)
 
+    def test_last_opened_and_annotated(self):
+        k = self.call("paper", {"meta": {"title": "Dates", "year": 2020}})["key"]
+        me = lambda: next(p for p in self.call("state")["papers"] if p["id"] == k)
+        self.assertEqual((me()["opened"], me()["annotated"]), ("", ""))
+        f = self.d.root / "papers" / k / "annotations.json"
+        f.write_text('{"items": [{"id": "a", "created": "2026-01-02"}, {"id": "b", "created": "2026-03-04"}]}')
+        self.assertEqual(me()["annotated"], "2026-03-04")  # made before the date was kept
+        self.call("opened?key=" + k, {}, "PUT")
+        self.call("annotations?key=" + k, {"items": []}, "PUT")
+        self.assertRegex(me()["opened"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")
+        self.assertRegex(me()["annotated"], r"^\d{4}-\d\d-\d\dT")  # taking a highlight away is a change too
+
     def test_unreadable_log_is_kept(self):
         k = self.paper()
         p = self.d.root / "reading/log-2026-12.json"

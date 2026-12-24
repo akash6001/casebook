@@ -238,7 +238,6 @@ body.trailing .reader{height:calc(100vh - 100px)}body.trailing .toast{bottom:74p
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
 .nums .card{padding:13px 16px}.nums b{display:block;font-size:26px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.nums span{font-size:13px;color:var(--mut)}
 .key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 5px 0 12px;vertical-align:-1px}
-.heat{display:flex;flex-wrap:wrap;gap:3px}.heat a{width:26px;height:26px;border-radius:5px;font-size:11px;display:flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--line)}
 .file{border:1px solid var(--line);border-radius:10px;padding:10px 13px;margin-bottom:9px;background:var(--panel)}
 .file.authors{border-left:4px solid var(--gold)}.file.mine{border-left:4px solid var(--teal)}
 .file .prev{margin-top:9px}.file .prev img,.file .prev video{max-width:100%;max-height:340px;border-radius:8px;background:#fff}
@@ -324,3 +323,5 @@ body.trailing .side1{max-height:calc(100vh - 100px)}
 .skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:0 0 20px;max-width:760px}.skills .card{display:flex;flex-direction:column;align-items:flex-start}.skills h2{display:flex;gap:9px;align-items:center;margin:0 0 4px;font-size:17px}.skills h2 svg{flex:none;color:var(--acc)}.skills p{margin:0 0 12px;flex:1}
 .pick{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:8px 4px;cursor:pointer;font-size:14.5px;line-height:1.35}.pick:hover{background:var(--soft)}.pick b{font-weight:600}.pick small{display:block;color:var(--mut);font-size:13px}
 button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{background:var(--soft)}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:3px 16px;margin:0;font-size:14.5px}.facts dt{color:var(--mut)}.facts dd{margin:0}
+.pgs{display:flex;height:8px;margin:9px 0 0;border-radius:4px;overflow:hidden;background:var(--line)}.pgs i{flex:1}.pgs i.on{background:var(--teal)}

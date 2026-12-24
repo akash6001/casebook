@@ -208,7 +208,7 @@ class Desk:
         self._cache: dict[str, tuple] = {}
         for f in self.FOLDERS:
             (self.root / f).mkdir(parents=True, exist_ok=True)
-        (self.root / ".cache" / "text").mkdir(parents=True, exist_ok=True)
+        (self.root / ".cache" / "words").mkdir(parents=True, exist_ok=True)
         self.convert_concepts()
         rd = self.root / "code" / "README.md"
         if not rd.exists():
@@ -706,6 +706,26 @@ class Desk:
                f'Paper key: {key}{f", p. {page}" if page else ""}\nWhat should come out:\nWhat came out:\n"""\n'
         return self.add_code(key, "mine", name + ".py", head.encode())
 
+    # ----- when things were last touched -----
+    @staticmethod
+    def now() -> str:
+        return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+    def mark_opened(self, key) -> str:
+        self.need("paper", key)
+        with self.lock:
+            p = self.root / "reading" / "opened.json"
+            d = self.json(p, {})
+            d[key] = self.now()
+            self.dump(p, d)
+        return d[key]
+
+    def annotated(self, key) -> str:
+        """When its highlights last changed. Files from before this was kept only say when each one was made."""
+        a = self.json(self.path("paper", key).parent / "annotations.json", {})
+        items = [i for i in a.get("items") or [] if isinstance(i, dict)]
+        return str(a.get("changed") or max((str(i.get("created") or "") for i in items), default=""))
+
     # ----- reading time -----
     def beat(self, b: dict):
         """Record a reading session.  The browser sends running totals for its
@@ -750,6 +770,7 @@ class Desk:
         questions = [self.question(i) for i in self.ids("question")]
         notes = [self.note(i) for i in self.ids("note")]
         places = self.json(self.root / "reading" / "places.json", {})
+        opened = self.json(self.root / "reading" / "opened.json", {})
         secs, pages = {}, {}
         for s in self.sessions():
             k = s.get("paper")
@@ -763,7 +784,7 @@ class Desk:
             d = self.code_dir(k)
             links = self.json(d / "links.json", {}) if d.exists() else {}
             p.pop("body")
-            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), first=[t for t in p["meta"]["prereqs"] if slugify(t) not in known],
+            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), opened=opened.get(k) or (places.get(k) or {}).get("at", ""), annotated=self.annotated(k), first=[t for t in p["meta"]["prereqs"] if slugify(t) not in known],
                      open=sum(q["paper"] == k and q["status"] == "open" for q in questions), hasCode=d.exists(), linked=len(links))
             papers.append(p)
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
@@ -777,7 +798,7 @@ class Desk:
     # ----- search -----
     def text_of(self, key) -> str:
         """The PDF's words, taken out once and kept in .cache."""
-        out = self.root / ".cache" / "text" / f"{key}.txt"
+        out = self.root / ".cache" / "words" / f"{key}.txt"
         pdf = self.pdf(key)
         if not pdf:
             return ""
@@ -791,7 +812,13 @@ class Desk:
                 return t
             except (OSError, subprocess.SubprocessError):
                 pass
-        return ""
+        old = self.root / ".cache" / "text" / f"{key}.txt"  # earlier versions, with spaces inside some words
+        return old.read_text(encoding="utf-8", errors="replace") if old.exists() else ""
+
+    def needs_text(self, key) -> bool:
+        """Should the browser send this PDF's words the next time it opens?"""
+        self.text_of(key)
+        return bool(self.pdf(key)) and not (self.root / ".cache" / "words" / f"{key}.txt").exists()
 
     def folded_text(self, key) -> str:
         t = self.text_of(key)
@@ -802,7 +829,7 @@ class Desk:
 
     def set_text(self, key, text):
         self.need("paper", key)
-        self.write(self.root / ".cache" / "text" / f"{key}.txt", text)
+        self.write(self.root / ".cache" / "words" / f"{key}.txt", text)
 
     def search(self, q: str, limit=40) -> list:
         words = [w for w in re.findall(r"\w+", fold(q)) if len(w) > 1]

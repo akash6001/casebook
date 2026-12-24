@@ -1,6 +1,6 @@
 // One paper: overview, what to know first, questions, Claude's notes and code,
 // beside the PDF.
-import { $, $$, S, api, authors, byline, copy, dialog, dur, esc, tagPill, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, slug } from './ui.js';
+import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, tagPill, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, slug } from './ui.js';
 import { openReader, readerHtml } from './reader.js';
 import { ask } from './trail.js';
 import { questionTree } from './questions.js';
@@ -13,6 +13,8 @@ export const statusSelect = (p, cls = '') => `<select class="inp ${cls}" data-st
 export function wireStatus(el, then) { $$('[data-status]', el).forEach(s => s.addEventListener('change', guard(async () => { await api('paper', { key: s.dataset.status, meta: { status: s.value }, date: today() }, 'PUT'); await refresh(); toast('Marked as ' + STATUS[s.value].toLowerCase()); then?.(); }))); }
 export async function viewPaper(key, params) {
   const d = await api('paper?key=' + encodeURIComponent(key)), m = d.meta;
+  const before = S.paper.get(key)?.opened || '';  // the visit before this one
+  api('opened?key=' + encodeURIComponent(key), {}, 'PUT').then(r => { const p = S.paper.get(key); if (p) p.opened = r.opened; }).catch(() => {});
   let code = d.code, reader = null, tab = { first: 'tags' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
   const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
@@ -32,15 +34,18 @@ export async function viewPaper(key, params) {
   const show = t => { if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words here. Leave them?')) return; S.dirty = false; tab = t; drawTabs(); draw(); };
   const draw = () => ({ about, first: tags, tags, questions, claude, code: codeTab }[tab] || about)();
 
+  const annotated = () => d.annotations.changed || (d.annotations.items || []).map(a => a.created || '').sort().pop() || '';
   function about() {
     const p = me(), done = Object.values(p.pages).filter(s => s >= 20).length;
     const ab = /^## Abstract\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(d.body), rest = d.body.replace(ab?.[0] || '', '').trim();
     panel.innerHTML = `<div id="own"></div>${ab ? `<details class="card" style="margin-bottom:12px;padding:11px 14px"><summary style="cursor:pointer;font-weight:600">Abstract</summary><div class="md">${md(ab[1])}</div></details>` : ''}
       ${p.meta.tags.length ? `<div class="chips">${p.meta.tags.map(tagPill).join('')}</div>` : ''}
-      <label class="f">Reading time</label><p style="margin:0;font-size:14.5px">${p.secs ? dur(p.secs) : 'Not started'}${p.place?.of && p.secs ? `, ${done} of ${plural(p.place.of, 'page')} read` : ''}</p><div id="heat"></div>`;
+      <label class="f">Reading time</label><p style="margin:0;font-size:14.5px">${p.secs ? dur(p.secs) : 'Not started'}${p.place?.of && p.secs ? `, ${done} of ${plural(p.place.of, 'page')} read` : ''}</p><div id="pgs"></div>
+      <label class="f">Dates</label><dl class="facts">${[['Added', p.meta.added], ['Last opened', before, 'First time now'], ['Last annotated', annotated(), 'Not yet'], ...(p.meta.finished ? [['Finished', p.meta.finished]] : [])].map(([k, v, none]) => `<dt>${k}</dt><dd title="${esc(String(v || '').replace('T', ' ').slice(0, 16))}">${esc(when(v) || none || 'Unknown')}</dd>`).join('')}</dl>`;
     ownWords($('#own'), { title: 'My notes', text: rest.replace(/^## My notes[ \t]*\n?/, '').trim(), hint: 'Your notes on this paper', ready: true, save: async v => { const r = await api('paper', { key, body: (ab ? ab[0].trim() + '\n\n' : '') + '## My notes\n\n' + v, base: d.body }, 'PUT'); d.body = r.body; } });
-    const max = Math.max(...Object.values(p.pages), 1);
-    if (p.place?.of && p.place.of <= 60) $('#heat').innerHTML = `<p class="sub" style="margin:10px 0 6px">Time on each page: darker means longer.</p><div class="heat">${Array.from({ length: p.place.of }, (_, i) => { const s = p.pages[i + 1] || 0; return `<a href="${paperUrl(key, i + 1)}" title="p. ${i + 1}: ${dur(s)}" style="background:color-mix(in srgb,var(--teal) ${Math.round(s / max * 42)}%,var(--panel))">${i + 1}</a>`; }).join('')}</div>`;
+    // one bar for the whole paper, filled where they've read, and the pages that took longest
+    const slow = Object.entries(p.pages).filter(([, s]) => s >= 60).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (p.place?.of && done) $('#pgs').innerHTML = `<div class="pgs" role="img" aria-label="${done} of ${plural(p.place.of, 'page')} read">${Array.from({ length: p.place.of }, (_, i) => `<i${(p.pages[i + 1] || 0) >= 20 ? ' class="on"' : ''}></i>`).join('')}</div>${slow.length ? `<p class="sub" style="margin:6px 0 0">Longest on ${slow.map(([n, s]) => `<a href="${paperUrl(key, n)}">page ${n}</a> (${dur(s)})`).join(', ')}</p>` : ''}`;
   }
   function tags() { paperTags(panel, key, () => { drawTabs(); if (tab === 'tags') tags(); }); }
   function questions() {

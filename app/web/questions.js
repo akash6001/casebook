@@ -24,7 +24,7 @@ export function viewQuestions(params) {
   const list = st === 'all' ? all : st === 'open' ? all.filter(q => keep.has(q.id)) : all.filter(q => q.status === st);
   const rootOf = q => chain(q.id).find(x => list.includes(x)) || q;
   const by = new Map(); for (const q of list) { const k = rootOf(q).paper || ''; by.set(k, [...(by.get(k) || []), q]); }
-  const el = setMain(`<div class="pagehead"><h1>Questions</h1><button class="btn" id="new">Ask a question</button></div><p class="lede">Everything you stopped to ask. An indented question came up while you were looking into the one above it.</p>
+  const el = setMain(`<div class="pagehead"><h1>Questions</h1><button class="btn" id="new">Ask a question</button></div><p class="lede">Questions you ask while reading. Follow-ups sit under the question they came from.</p>
     <div class="toolbar"><span class="seg">${[['open', `Open ${n('open')}`], ['answered', `Answered ${n('answered')}`], ['dropped', `Not needed ${n('dropped')}`], ['all', 'All']].map(([k, t]) => `<button data-s="${k}" aria-pressed="${k === st}">${t}</button>`).join('')}</span></div>
     ${[...by].map(([k, l]) => `<div class="card" style="margin-bottom:12px"><h3>${S.paper.has(k) ? `<a href="${paperUrl(k)}" style="text-decoration:none">${esc(S.paper.get(k).meta.title)}</a>` : k ? 'From a paper you removed' : 'Not from a paper'}</h3>${questionTree(l, true)}</div>`).join('') || `<p class="empty">${st === 'open' ? 'No open questions. When a passage stops you, select it and ask.' : 'Nothing here yet.'}</p>`}`);
   $$('[data-s]', el).forEach(b => b.addEventListener('click', () => location.hash = '#/questions?show=' + b.dataset.s));

@@ -1,39 +1,50 @@
 // All papers in one table, and every way of adding them.
-import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, toast } from './ui.js';
+import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, today } from './ui.js';
 import { statusSelect, wireStatus } from './paper.js';
 import { tagNames } from './tags.js';
 import { pdfjs } from './reader.js';
 import { askClaude } from './claude.js';
+import { guessTitle, joined } from './pdftext.js';
 
 const tagOptions = () => '<option value="">Any tag</option>' + tagNames().map(t => `<option>${esc(t)}</option>`).join('');
+const DATES = [['added', 'Date added'], ['opened', 'Last opened', 'Never opened'], ['annotated', 'Last annotated', 'Not annotated yet']];
+const dateOptions = () => '<option value="">Any date</option>' + DATES.map(([k, t, none]) => `<optgroup label="${t}">${[[0, 'any time'], [1, 'today'], [7, 'last 7 days'], [30, 'last 30 days']].filter(x => x[0] || k !== 'added').map(([n, l]) => `<option value="${k}:${n}">${t}: ${l}</option>`).join('')}${none ? `<option value="${k}:-">${none}</option>` : ''}</optgroup>`).join('');
+const dated = (p, f) => {
+  if (!f) return true;
+  const [k, n] = f.split(':'), v = String((k === 'added' ? p.meta.added : p[k]) || '').slice(0, 10);
+  if (n === '-') return !v;
+  if (n === '0') return !!v;
+  const d = new Date(today() + 'T12:00'); d.setDate(d.getDate() - n + 1);
+  return v >= new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
 export function viewPapers(params) {
   const st = JSON.parse(sessionStorage.getItem('pd.filter') || '{}'); if (params.get('tag')) st.tag = params.get('tag');
   const el = setMain(`<div class="pagehead"><h1>Papers</h1><a class="btn link" id="bib">Export BibTeX</a><button class="btn pri" id="add">Add papers</button></div>
     <div class="libbar"><input id="fq" type="search" placeholder="Find by title, author or tag" aria-label="Find papers" value="${esc(st.q || '')}">
       <select id="fs" aria-label="Status"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <select id="ft" aria-label="Tag">${tagOptions()}</select>
-      <select id="fr" aria-label="Show"><option value="">Everything</option><option value="ready">Ready to read</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option></select><span class="sub" id="fc"></span></div>
+      <select id="fr" aria-label="Show"><option value="">Everything</option><option value="ready">Ready to read</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option></select><select id="fd" aria-label="Date">${dateOptions()}</select><span class="sub" id="fc"></span></div>
     <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> know first</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with Claude</button><button class="btn" id="bx">Untick all</button></div>
-    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="first"><button>Know first</button></th><th data-s="secs"><button>Time</button></th><th data-s="added"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
-  $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || '';
-  let sort = st.sort || 'added', dir = st.dir || -1;
-  const val = p => ({ title: p.meta.title.toLowerCase(), status: { reading: 0, 'to-read': 1, read: 2 }[p.meta.status], open: p.open, first: p.first.length, secs: p.secs, added: String(p.meta.added || '') + p.id })[sort];
+    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
+  $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || ''; $('#fd').value = st.date || '';
+  let sort = st.sort && st.sort !== 'first' ? st.sort : 'added', dir = st.dir || -1;
+  const val = p => ({ title: p.meta.title.toLowerCase(), status: { reading: 0, 'to-read': 1, read: 2 }[p.meta.status], open: p.open, secs: p.secs, opened: p.opened || '', annotated: p.annotated || '', added: String(p.meta.added || '') + p.id })[sort];
   const ticked = new Set();
   const bar = () => { $('#bb').hidden = !ticked.size; $('#bn').textContent = plural(ticked.size, 'paper'); $('#all').checked = !!ticked.size && $$('[data-k]', el).every(c => c.checked); };
   const rows = () => {
-    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
-    const l = S.papers.filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'ready' ? m.status !== 'read' && !p.first.length : f.show === 'open' ? p.open : !p.hasPdf)) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
+    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, date: $('#fd').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
+    const l = S.papers.filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'ready' ? m.status !== 'read' && !p.first.length : f.show === 'open' ? p.open : !p.hasPdf)) && dated(p, f.date) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
       .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     $('#fc').textContent = `${l.length} of ${S.papers.length}`;
     $('#bib').href = '/api/bibtex?download=1&keys=' + l.map(p => p.id).join(',');
-    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}${p.hasPdf ? '' : ' · no PDF'}${p.linked ? ' · code' : ''}</small>${p.meta.tags.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.slice(0, 3).map(t => tagPill(t)).join('')}</div>` : ''}</td>
+    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}${p.hasPdf ? '' : ' · no PDF'}${p.linked ? ' · code' : ''}</small>${p.meta.tags.length || p.first.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.filter(t => !p.first.includes(t)).slice(0, 3).map(t => tagPill(t)).join('')}${p.first.slice(0, 2).map(t => `<a class="pill weak" href="${tagUrl(t)}">${esc(t)} · know first</a>`).join('')}${p.first.length > 2 ? `<span class="sub">+${p.first.length - 2} to know first</span>` : ''}</div>` : ''}</td>
       <td>${statusSelect(p)}</td><td>${p.open ? `<a class="pill open" href="${paperUrl(p.id, 0, 0, 'questions')}">${p.open} open</a>` : S.questions.some(q => q.paper === p.id) ? '<span class="pill answered">all answered</span>' : ''}</td>
-      <td>${p.first.length ? `<div class="tps">${p.first.slice(0, 2).map(tagPill).join('')}${p.first.length > 2 ? `<span class="sub">+${p.first.length - 2}</span>` : ''}</div>` : p.meta.prereqs.length ? '<span class="pill solid">Ready</span>' : ''}</td>
       <td style="white-space:nowrap">${p.secs ? dur(p.secs) : ''}${p.place?.of ? `<div class="pbar" title="${done} of ${p.place.of} pages read"><i style="width:${Math.min(100, done / p.place.of * 100)}%"></i></div>` : ''}</td><td class="sub" style="white-space:nowrap">${esc(p.meta.added || '')}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty">${S.papers.length ? 'No matches.' : 'No papers yet. “Add papers” takes a whole folder of PDFs at once.'}</td></tr>`;
     wireStatus($('#tb'), rows); bar();
     $$('[data-k]', el).forEach(c => c.addEventListener('change', () => { c.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k); bar(); }));
   };
   ['#fq', '#fs', '#ft', '#fr'].forEach(s => $(s).addEventListener('input', rows));
+  $('#fd').addEventListener('input', () => { sort = $('#fd').value.split(':')[0] || 'added'; dir = -1; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x.dataset.s === sort ? 'descending' : 'none')); rows(); });  // newest first by that date
   $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => { dir = sort === h.dataset.s ? -dir : h.dataset.s === 'title' ? 1 : -1; sort = h.dataset.s; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x !== h ? 'none' : dir > 0 ? 'ascending' : 'descending')); rows(); }));
   $('#all').addEventListener('change', e => { $$('[data-k]', el).forEach(c => e.target.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k)); rows(); });
   $('#bc').addEventListener('click', () => ticked.size > 8 ? toast('Tick 8 papers or fewer to compare them.') : askClaude('compare', [...ticked]));
@@ -57,9 +68,8 @@ async function identify(file) {
     const doc = await (await pdfjs()).getDocument({ data: new Uint8Array(buf) }).promise, info = (await doc.getMetadata()).info || {};
     if (info.Title && info.Title.length > 12 && !/\.(docx?|tex|dvi|pdf)$|^microsoft word|untitled/i.test(info.Title)) meta.title = info.Title;
     if (info.Author) meta.authors = info.Author.split(/;| and /).map(s => s.trim()).filter(Boolean);
-    const items = (await (await doc.getPage(1)).getTextContent()).items, t = items.map(x => x.str).join(' '); doc.destroy();
-    // the biggest text on page one is nearly always the title
-    if (!meta.title || meta.title === file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ')) { const h = x => Math.hypot(x.transform[2], x.transform[3]), big = Math.max(...items.filter(x => x.str.trim().length > 3).map(h)), s = items.filter(x => Math.abs(h(x) - big) < .6).map(x => x.str).join(' ').replace(/\s+/g, ' ').trim(); if (s.length > 12 && s.length < 260) meta.title = s; }
+    const items = (await (await doc.getPage(1)).getTextContent()).items, t = joined(items); doc.destroy();
+    if (!meta.title || meta.title === file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ')) meta.title = guessTitle(items) || meta.title;
     const ax = /arXiv:\s*(\d{4}\.\d{4,5}(?:v\d+)?)/i.exec(t), doi = /\b(10\.\d{4,9}\/[^\s"<>]+)/.exec(t), id = ax ? 'arXiv:' + ax[1] : doi && doi[1].replace(/[.,;)]+$/, '');
     if (id) { const r = await lookup(id); if (r.offline) { note = `${id} was found in it, but looking it up didn't work. Open it to fix the title.`; if (ax) meta.arxiv = ax[1].replace(/v\d+$/, ''); else meta.doi = id; const y = /\b(20[0-4]\d|19[89]\d)\b/.exec(t); if (y && !meta.year) meta.year = +y[1]; } else { meta = r.meta; note = ''; } }
   } catch (e) { note = 'Its text could not be read. Open it to fix the title.'; }

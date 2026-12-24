@@ -41,6 +41,8 @@ export function dialog(title, body, foot = '') {
 }
 export const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export function dur(s) { s = Math.round(s); if (s < 60) return s ? `${s} s` : '0 min'; const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + ' min' : ''}`.trim(); }
+/** A short date for lists: the time if it was today, the year if it wasn't this year. */
+export const when = s => { if (!s) return ''; const d = new Date(String(s).length > 10 ? s : s + 'T12:00'), n = new Date(); return isNaN(d) ? String(s) : String(s).length > 10 && d.toDateString() === n.toDateString() ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) }); };
 export const authors = a => { a = a || []; const s = x => String(x).split(',')[0]; return a.length > 2 ? s(a[0]) + ' et al.' : a.map(s).join(' & '); };
 export const byline = p => [authors(p.meta.authors), p.meta.year].filter(Boolean).join(' ');
 export const short = (t, n = 60) => { t = String(t); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };

@@ -1,5 +1,6 @@
 // The PDF reader: highlights, margin notes, question pins, code pins.
-import { $, $$, S, api, sure, esc, guard, paperUrl, short, toast, today } from './ui.js';
+import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, toast, today } from './ui.js';
+import { guessTitle, joined, oldGuess } from './pdftext.js';
 import { ask, setActive } from './trail.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
 const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
@@ -170,6 +171,7 @@ export async function openReader(d, params, hooks) {
   const pl = S.paper.get(d.id)?.place;
   if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0); else if (pl) go(pl.page, pl.y, false); else here();
   if (d.needText) indexText(doc, d.id);
+  fixTitle(doc, d);
   return { go, pos: () => pos, redraw };
 }
 function merge(rs) {  // the browser gives one box per piece of text: join them into one box per line and column
@@ -181,10 +183,18 @@ function merge(rs) {  // the browser gives one box per piece of text: join them 
   }
   return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(r => r.map(v => +v.toFixed(5)));
 }
+// Earlier versions put spaces inside words when a PDF splits them. A title nobody has edited since is put right.
+async function fixTitle(doc, d) {
+  try {
+    const items = (await (await doc.getPage(1)).getTextContent()).items, good = guessTitle(items);
+    if (!good || good === d.meta.title || oldGuess(items) !== d.meta.title || good.replace(/\s/g, '') !== d.meta.title.replace(/\s/g, '')) return;
+    await api('paper', { key: d.id, meta: { title: good } }, 'PUT'); d.meta.title = good; await refresh(); const h = $('.paper h1'); if (h) h.textContent = good;
+  } catch (e) { console.warn('title not checked', e); }
+}
 async function indexText(doc, key) {  // so search covers the PDF even without pdftotext
   try {
     const t = [];
-    for (let i = 1; i <= doc.numPages; i++) { t.push((await (await doc.getPage(i)).getTextContent()).items.map(x => x.str).join(' ')); if (i % 20 === 0) await new Promise(r => setTimeout(r, 0)); }
+    for (let i = 1; i <= doc.numPages; i++) { t.push(joined((await (await doc.getPage(i)).getTextContent()).items)); if (i % 20 === 0) await new Promise(r => setTimeout(r, 0)); }
     await api('text', { key, text: t.join('\f') });
   } catch (e) { console.warn('text not indexed', e); }
 }

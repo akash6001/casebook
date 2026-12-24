@@ -86,12 +86,20 @@ await step('claude skills', async () => {
   await go(`#/paper/${A}?tab=claude`, '#paste'); await p.click('#panel .menu summary'); await shot('25-ask-claude'); await p.click('#panel [data-skill=first]'); await p.waitForSelector('#ct'); const f = await p.inputValue('#ct'); ok(/OA-Bug/.test(f) && /already in my library/.test(f), 'filled in from the open paper'); ok(await p.locator('#cp a[download]').count() === 1, 'its PDF is one click away');
   await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.click('#cc'); await p.waitForTimeout(200); ok(await p.evaluate(() => navigator.clipboard.readText()) === f, 'copied whole'); await p.keyboard.press('Escape');
 });
+await step('titles', async () => {
+  const K = 'yogesh2025position', bad = 'Position e stimation b ased on UWB s warm optimization and comparison against traditional trilateration', title = async () => (await state()).papers.find(x => x.id === K).meta.title;
+  const put = t => p.evaluate(([key, title]) => fetch('/api/paper', { method: 'PUT', body: JSON.stringify({ key, meta: { title } }) }), [K, t]);
+  await put(bad); await go('#/desk', 'h1'); await go(`#/paper/${K}`, '.pg canvas'); await p.waitForTimeout(700); ok(await title() === bad.replace('e stim', 'estim').replace('b ased', 'based').replace('s warm', 'swarm') && await p.innerText('.paper h1') === await title(), 'spaces inside words are put right: ' + await title());
+  await put('My own title'); await go('#/desk', 'h1'); await go(`#/paper/${K}`, '.pg canvas'); await p.waitForTimeout(700); ok(await title() === 'My own title', 'an edited title is left alone');
+});
 await step('tags', async () => {
   await go(`#/paper/${A}?tab=tags`, '.tagrow'); await p.fill('#tadd input', 'odometry, Lévy walk'); await p.press('#tadd input', 'Enter'); await p.waitForFunction(() => [...document.querySelectorAll('.tagrow')].some(r => r.textContent.includes('lévy walk')));
   await p.locator('.tagrow', { hasText: 'odometry' }).locator('[data-first]').check(); await p.waitForFunction(() => document.querySelectorAll('.tagrow [data-known]').length === 3); await shot('12-tags');
   for (const n of ['wall following', 'received signal strength', 'odometry']) { await p.click(`.tagrow [data-known="${n}"]`); await p.waitForTimeout(350); }
   ok(await p.getByText('You know everything marked').isVisible(), 'ready once all are known'); ok((await state()).papers.find(x => x.id === A).first.length === 0, 'nothing left to know first');
   await go('#/papers', '#tb tr'); await p.check(`[data-k="${A}"]`); await p.check(`[data-k="${B}"]`); await p.fill('#bt', 'my review'); await shot('13-bulk-tag'); await p.click('#ba'); await p.waitForTimeout(500); ok((await state()).tags.find(t => t.title === 'my review').papers.length === 2, 'two papers tagged at once');
+  ok(!(await p.innerText('.ltable thead')).includes('Know first') && await p.locator('.ltable th').count() === 6, 'the table keeps its columns, without know first');
+  await p.selectOption('#fd', 'opened:1'); await p.waitForTimeout(100); const op = await p.$$eval('#tb [data-k]', e => e.map(x => x.dataset.k)); ok(op.includes(A) && op.includes(B) && op.length < 10, 'filter by last opened: ' + op); await p.selectOption('#fd', 'annotated:-'); await p.waitForTimeout(100); ok(!(await p.$$eval('#tb [data-k]', e => e.map(x => x.dataset.k))).includes(A), 'filter by not annotated'); await p.selectOption('#fd', '');
   await p.selectOption('#ft', 'my review'); await p.waitForTimeout(200); ok(await p.locator('#tb tr').count() === 2, 'filter by tag'); await p.selectOption('#ft', '');
   await go('#/tag/my-review', '#rn', 'attached'); await shot('14-tag'); await p.click('.pagehead .menu summary'); await p.click('#rn'); await p.fill('dialog textarea', 'bug algorithm'); await p.click('dialog [data-ok]'); await p.click('dialog [data-ok].danger'); await p.waitForFunction(() => location.hash === '#/tag/bug-algorithm'); await p.waitForTimeout(300);
   const t = (await state()).tags; ok(!t.some(x => x.title === 'my review') && t.find(x => x.id === 'bug-algorithm').papers.length === 2, 'merged everywhere'); await go('#/tags', '#tl .row'); await shot('14-tags');
@@ -112,7 +120,7 @@ await step('a quick look is not counted', async () => {
   ok(await secs() === t0 && JSON.stringify((await state()).papers.find(x => x.id === B).place) === place, 'a quick look leaves no time and no new place');
   await go(`#/paper/${B}`, '#clock'); await p.waitForSelector('.pg canvas'); await move(7, 200); ok(await clock() === 'just looking', 'tidying up beside the paper does not start it'); await move(6); ok(/^0:0[4-9]$/.test(await clock()), 'staying on a page does, from its beginning: ' + await clock());
   await p.click('#clock'); const c = await clock(); await move(2); ok(c.startsWith('paused') && await clock() === c, 'a click pauses it'); await p.click('#clock'); await move(1); ok(!(await clock()).startsWith('paused'), 'and starts it again');
-  for (let i = 0; i < 6; i++) { await p.evaluate(i => document.querySelectorAll('.pg')[i].scrollIntoView(), i); await p.waitForTimeout(350); } ok(await clock() === 'just looking', 'flicking through pages stops it: ' + await clock());
+  for (let i = 0; i < 9; i++) { await p.evaluate(i => document.querySelectorAll('.pg')[i].scrollIntoView(), i); await p.waitForTimeout(600); } ok(await clock() === 'just looking', 'flicking through pages stops it: ' + await clock());
   await go('#/desk', 'h1'); await p.evaluate(() => localStorage.setItem('pd.settle', 1)); await p.waitForTimeout(300);
 });
 await step('clock stops when idle', async () => {
@@ -124,7 +132,7 @@ await step('clock stops when idle', async () => {
 });
 await step('stats and overview', async () => {
   await go('#/stats', '.bars'); ok((await p.innerText('main')).includes('2 of 2'), 'questions counted'); await shot('17-stats'); await go('#/questions?show=all', '.tree .tree'); await shot('18-questions'); await go('#/desk', '.two'); await shot('19-desk'); await go('#/papers', '#tb tr'); await shot('20-papers');
-  await go('#/search?q=bug+algorithm+odometry', '.card .row'); ok(await p.locator('.row').count() > 1, 'search reads the PDFs'); await go(`#/paper/${A}`, '#heat a'); ok(+(await p.inputValue('#pgn')) >= 1, 'reopens'); await shot('21-about');
+  await go('#/search?q=bug+algorithm+odometry', '.card .row'); ok(await p.locator('.row').count() > 1, 'search reads the PDFs'); await go(`#/paper/${A}`, '.facts'); { const f = await p.innerText('.facts'); ok(/Added/.test(f) && /Last opened\s+\S/.test(f) && /Last annotated\s+\S/.test(f) && !/Not yet|First time/.test(f), 'dates on the Notes tab: ' + f.replace(/\s+/g, ' ')); } ok(+(await p.inputValue('#pgn')) >= 1, 'reopens'); await shot('21-about');
 });
 await step('unsaved words are protected', async () => {
   await go(`#/paper/burgard2005coordinated`, '#own textarea'); ok(await p.locator('#drop').isVisible(), 'a paper without PDF asks for one'); await p.fill('#own textarea', 'half a thought'); p.removeAllListeners('dialog'); p.once('dialog', d => d.dismiss()); await p.click('a[href="#/stats"]'); await p.waitForTimeout(500);
