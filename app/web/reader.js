@@ -1,7 +1,7 @@
 // The PDF reader: highlights, margin notes, question pins, code pins.
 import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
 import { guessTitle, joined, oldGuess } from './pdftext.js';
-import { askBox, closeBox, questionBox, samePlace } from './qbox.js';
+import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
 const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
@@ -74,12 +74,12 @@ export async function openReader(d, params, hooks) {
       const g = put('div', a.note ? 'hl noted' : 'hl', {}); // one see-through layer with solid pieces, so pieces that overlap don't show darker
       for (const r of a.rects) { const e = document.createElement('i'); Object.assign(e.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', background: bg }); g.append(e); }
     }
-    let lastY = -1;
+    let lastY = -1; const num = numbers(family(d.id));
     for (const q of S.questions.filter(q => q.paper === d.id && q.page === n && !samePlace(q)).sort((a, b) => a.y - b.y)) {
       if (q.rects.length) { const g = put('div', 'ql1 ' + q.status, {}); for (const r of q.rects) { const e = document.createElement('i'); Object.assign(e.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%' }); g.append(e); } }
       const y = Math.max(q.y, lastY < 0 ? 0 : lastY + 26 / div.clientHeight); lastY = y;
-      const p = put('a', 'qpin ' + q.status, { top: y * 100 + '%' }, q.status === 'answered' ? '✓' : '?');
-      p.href = '#/question/' + q.id; p.dataset.q = q.id; p.title = q.title; p.setAttribute('aria-label', `Question: ${q.title}`); p.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); questionBox(q.id, p.getBoundingClientRect()); });
+      const p = put('a', 'qpin ' + q.status, { top: y * 100 + '%' }, num.get(q.id) + (q.status === 'answered' ? ' ✓' : ''));
+      p.href = '#/question/' + q.id; p.dataset.q = q.id; p.title = q.title; p.setAttribute('aria-label', `Question ${num.get(q.id)}: ${q.title}`); p.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); questionBox(q.id, p.getBoundingClientRect()); });
     }
     const cs = hooks.code().filter(f => +f.page === n);
     if (cs.length) { const p = put('a', 'cpin', {}, '▶ ' + cs.length); p.href = paperUrl(d.id, 0, 0, 'code'); p.title = 'Code for this page: ' + cs.map(f => f.result || f.path).join(', '); p.addEventListener('click', e => { e.preventDefault(); hooks.side(); hooks.tab('code'); }); }

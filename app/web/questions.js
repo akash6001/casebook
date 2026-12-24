@@ -3,16 +3,16 @@ import { $, $$, S, ICON, api, askText, chipEditor, tagUrl, menu, dur, esc, guard
 import { activeId, ask, chain, drawTrail, follow, goBack, place, spotUrl } from './trail.js';
 import { noteCard, pasteNote, targetName } from './notes.js';
 import { passage } from './reader.js';
-import { addFollowUp, questionList } from './qbox.js';
+import { addFollowUp, family, inOrder, numbers, questionList } from './qbox.js';
 
 const QS = { open: 'Open', answered: 'Answered', dropped: 'Not needed' };
 const mark = { open: '?', answered: '✓', dropped: '–' };
 /** Questions as an indented tree. A question whose parent isn't in the list starts its own branch. */
-export function questionTree(list, withPlace = false) {
+export function questionTree(list, withPlace = false, num = null) {
   const ids = new Set(list.map(q => q.id)), kids = new Map();
   for (const q of list) { const k = ids.has(q.parent) && !loops(q) ? q.parent : ''; kids.set(k, [...(kids.get(k) || []), q]); }
-  const draw = (k, seen) => `<ul class="tree">${(kids.get(k) || []).sort((a, b) => a.page - b.page || a.y - b.y || a.created.localeCompare(b.created)).map(q => `<li><div class="qrow ${q.status}"><span class="mk" title="${q.status}">${mark[q.status]}</span><div><a class="t" href="#/question/${q.id}">${esc(q.title)}</a>
-    <span class="sub">${q.page ? `<a href="${spotUrl(q)}">p. ${q.page}</a>` : ''}${withPlace && place(q) && !q.page ? esc(place(q)) : ''}${S.notes.some(n => n.on === 'question:' + q.id) ? ' · Claude note' : ''}${q.answer ? ' · my answer' : ''}</span></div></div>${kids.has(q.id) ? draw(q.id) : ''}</li>`).join('')}</ul>`;
+  const draw = (k, seen) => `<ul class="tree">${(kids.get(k) || []).sort(inOrder).map(q => `<li><div class="qrow ${q.status}"><span class="mk" title="${q.status}">${mark[q.status]}</span>${num ? `<span class="qn">${num.get(q.id) || ''}</span>` : ''}<div><a class="t" href="#/question/${q.id}">${esc(q.title)}</a>
+    <span class="sub">${q.page ? `<a href="${spotUrl(q)}">p. ${q.page}</a>` : ''}${withPlace && place(q) && !q.page ? esc(place(q)) : ''}${S.notes.some(n => n.on === 'question:' + q.id) ? ' · Claude note' : ''}${q.answer ? ' · what I learned' : ''}</span></div></div>${kids.has(q.id) ? draw(q.id) : ''}</li>`).join('')}</ul>`;
   return kids.has('') ? draw('') : '';
 }
 const loops = q => { const seen = new Set(); for (let x = q; x; x = S.question.get(x.parent)) { if (seen.has(x.id)) return true; seen.add(x.id); } return false; };
@@ -27,7 +27,7 @@ export function viewQuestions(params) {
   const by = new Map(); for (const q of list) { const k = rootOf(q).paper || ''; by.set(k, [...(by.get(k) || []), q]); }
   const el = setMain(`<div class="pagehead"><h1>Questions</h1><button class="btn" id="new">Ask a question</button></div><p class="lede">Questions you ask while reading. Follow-ups sit under the question they came from.</p>
     <div class="toolbar"><span class="seg">${[['open', `Open ${n('open')}`], ['answered', `Answered ${n('answered')}`], ['dropped', `Not needed ${n('dropped')}`], ['all', 'All']].map(([k, t]) => `<button data-s="${k}" aria-pressed="${k === st}">${t}</button>`).join('')}</span></div>
-    ${[...by].map(([k, l]) => `<div class="card" style="margin-bottom:12px"><h3>${S.paper.has(k) ? `<a href="${paperUrl(k)}" style="text-decoration:none">${esc(S.paper.get(k).meta.title)}</a>` : k ? 'From a paper you removed' : 'Not from a paper'}</h3>${questionTree(l, true)}</div>`).join('') || `<p class="empty">${st === 'open' ? 'No open questions. When a passage stops you, select it and ask.' : 'Nothing here yet.'}</p>`}`);
+    ${[...by].map(([k, l]) => `<div class="card" style="margin-bottom:12px"><h3>${S.paper.has(k) ? `<a href="${paperUrl(k)}" style="text-decoration:none">${esc(S.paper.get(k).meta.title)}</a>` : k ? 'From a paper you removed' : 'Not from a paper'}</h3>${questionTree(l, true, numbers(family(k)))}</div>`).join('') || `<p class="empty">${st === 'open' ? 'No open questions. When a passage stops you, select it and ask.' : 'Nothing here yet.'}</p>`}`);
   $$('[data-s]', el).forEach(b => b.addEventListener('click', () => location.hash = '#/questions?show=' + b.dataset.s));
   $('#new').addEventListener('click', () => ask());
 }
@@ -42,12 +42,12 @@ export async function viewQuestion(id) {
     <div class="two"><div>
       ${p ? `<div class="card" style="margin-bottom:14px"><h3>What raised it</h3>${q.quote ? `<div class="origin">${esc(q.quote)}</div>` : ''}${p.hasPdf && q.page ? `<a class="crop" id="crop" href="${spotUrl(q)}" aria-label="Open the paper at this passage"></a>` : ''}<p style="margin:10px 0 0;font-size:14.5px"><a href="${spotUrl(q)}">${esc(p.meta.title)}${q.page ? ', page ' + q.page : ''}</a></p></div>` : ''}
       <div id="own"></div><div id="notes"></div><label class="f">Tags</label><div id="qt"></div></div>
-    <div><div class="card answer"><h3>Find the answer</h3>
+    <div><div class="card answer"><h3>Look it up</h3>
         <label class="f" for="fq">In your papers and notes</label><input class="inp" type="search" id="fq" style="width:100%"><div id="fr"></div>
         <span class="f">With Claude</span><div class="toolbar" style="margin:0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste Claude's note</button></div></div>
       <div class="card" style="margin-top:12px"><h3>Follow-ups</h3><div id="fu"></div><input class="inp" id="fun" style="width:100%;margin-top:8px" placeholder="Add a follow-up, then Enter" aria-label="Add a follow-up" autocomplete="off"></div>
       ${q.visited.length ? `<div class="card" style="margin-top:12px"><h3>Papers you opened on the way</h3>${q.visited.map(k => S.paper.get(k)).filter(Boolean).map(x => `<div class="row"><a class="t" href="${paperUrl(x.id)}">${esc(x.meta.title)}</a></div>`).join('')}</div>` : ''}</div></div>`);
-  ownWords($('#own'), { title: 'My answer', text: q.answer, hint: 'What you found', ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
+  ownWords($('#own'), { title: 'What I learned', text: q.answer, hint: 'In your own words', ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
   chipEditor($('#qt'), q.tags, { draw: (t, x) => `<span class="pill"><a href="${tagUrl(t)}" style="text-decoration:none">${esc(t)}</a>${x}</span>`, options: S.tags.map(t => t.title), placeholder: 'Add a tag', save: tags => api('question', { id, tags }, 'PUT') });
   if ($('#crop')) passage($('#crop'), q.paper, q.page, q.y).catch(() => $('#crop')?.remove());
   $$('[data-a]', el).forEach(b => b.addEventListener('click', guard(async () => {

@@ -350,3 +350,4 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .setrow .seg{position:relative}.seg label{cursor:pointer}.seg label+label{border-left:1px solid var(--line)}.seg input{position:absolute;opacity:0}.seg span{display:block;padding:8px 14px;font-size:14px}
 .seg input:checked+span{background:var(--acc);color:var(--onacc,#fff);font-weight:600}.seg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:-4px;outline-color:currentColor}
 .pickrow{display:flex;gap:12px;align-items:flex-start;padding:9px 0;cursor:pointer}.pickrow+.pickrow{border-top:1px solid var(--line)}.pickrow input{width:17px;height:17px;margin:3px 0 0;accent-color:var(--acc);flex:none}.pickrow b,.pickrow .sub{display:block}.pickrow:has(:disabled){opacity:.6;cursor:default}
+.qn{flex:none;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mut)}

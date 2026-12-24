@@ -54,7 +54,7 @@ export function questionBox(id, at) {
     const up = S.question.get(q.parent), kids = kidsOf(id), notes = S.notes.filter(n => n.on === 'question:' + id).length;
     el.innerHTML = `${up ? `<button class="qup" data-q="${esc(up.id)}">‹ ${esc(short(up.title, 46))}</button>` : ''}
       <div class="qh"><b>${esc(q.title)}</b><button class="qx" aria-label="Close">×</button></div>
-      <div id="qa">${q.answer ? `<div class="md">${md(q.answer)}</div><button class="link" data-w>Edit answer</button>` : '<button class="link" data-w>Write an answer</button>'}${notes ? ` · <a class="link" href="#/question/${q.id}">${notes} Claude note${notes > 1 ? 's' : ''}</a>` : ''}</div>
+      <div id="qa">${q.answer ? `<div class="md">${md(q.answer)}</div><button class="link" data-w>Edit</button>` : '<button class="link" data-w>Add what you learned</button>'}${notes ? ` · <a class="link" href="#/question/${q.id}">${notes} Claude note${notes > 1 ? 's' : ''}</a>` : ''}</div>
       ${kids.length ? `<ul class="qk">${kids.map(k => `<li class="${k.status}"><button data-q="${esc(k.id)}">${esc(k.title)}</button></li>`).join('')}</ul>` : ''}
       <input class="inp" id="qf" placeholder="Add a follow-up" aria-label="Add a follow-up" autocomplete="off">
       <div class="f2"><button class="btn sm" data-s>${q.status === 'open' ? '✓ Mark answered' : 'Open it again'}</button><button class="btn sm danger" data-del>Delete</button><span style="flex:1"></span>${q.status === 'open' ? '<button class="btn sm" data-f>Look into it</button>' : `<a class="btn sm" href="#/question/${q.id}">Full page</a>`}</div>`;
@@ -63,13 +63,13 @@ export function questionBox(id, at) {
     $('.qx', el).addEventListener('click', closeBox); $('[data-f]', el)?.addEventListener('click', () => { closeBox(); follow(id); });
     $('[data-s]', el).addEventListener('click', guard(async () => { await setStatus(q, q.status === 'open' ? 'answered' : 'open'); draw(id); }));
     $('[data-del]', el).addEventListener('click', guard(async () => {
-      const also = [q.answer && 'Its answer goes too.', kids.length && `Its ${plural(kids.length, 'follow-up')} will stay.`].filter(Boolean).join(' ');
+      const also = [q.answer && 'What you learned from it goes too.', kids.length && `Its ${plural(kids.length, 'follow-up')} will stay.`].filter(Boolean).join(' ');
       if (!await sure('Delete this question?', `“${short(q.title, 120)}” ${also ? also + ' ' : ''}You can still get it back from the .trash folder.`, 'Delete')) return;
       await api('item?kind=question&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Question deleted'); up && S.question.has(up.id) ? draw(up.id) : closeBox();
     }));
     onEnter(fu, guard(async () => { if (!fu.value.trim()) return; await addFollowUp(q, fu.value); draw(id, true); }));
     $('[data-w]', el).addEventListener('click', () => {
-      $('#qa', el).innerHTML = '<textarea class="big" aria-label="Your answer" placeholder="What you found"></textarea><div class="f2"><button class="btn sm pri" data-ok>Save answer</button><button class="btn sm" data-no>Cancel</button></div>'; settle();
+      $('#qa', el).innerHTML = '<textarea class="big" aria-label="What you learned" placeholder="In your own words"></textarea><div class="f2"><button class="btn sm pri" data-ok>Save</button><button class="btn sm" data-no>Cancel</button></div>'; settle();
       const t = $('textarea', el); t.value = q.answer; t.focus(); $('[data-no]', el).addEventListener('click', () => draw(id));
       const ok = guard(async () => { await api('question', { id, answer: t.value.trim(), base: q.answer }, 'PUT'); await refresh(); draw(id); toast('Saved'); });
       $('[data-ok]', el).addEventListener('click', ok); t.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ok(); });
@@ -80,19 +80,27 @@ export function questionBox(id, at) {
 }
 
 /** A paper's questions with everything that came out of them, even in other papers. */
-function family(key) {
+export function family(key) {
   const out = new Set(S.questions.filter(q => q.paper === key));
   for (let n = -1; n !== out.size;) { n = out.size; for (const q of S.questions) if (q.parent && [...out].some(x => x.id === q.parent)) out.add(q); }
   return [...out];
 }
-/** Questions as short bullets, follow-ups indented. show(q) opens one; ask, if given, adds a new one. */
+/** The order questions are listed in: where they sit in the paper, then when they were asked. */
+export const inOrder = (a, b) => a.page - b.page || a.y - b.y || (a.created + a.asked).localeCompare(b.created + b.asked);
+/** Each question's number: 1, 2, 3, with follow-ups as 1.1, 1.2. */
+export function numbers(list) {
+  const ids = new Set(list.map(q => q.id)), out = new Map();
+  const go = (parent, pre) => list.filter(q => (ids.has(q.parent) ? q.parent : '') === parent).sort(inOrder).forEach((q, i) => { if (out.has(q.id)) return; out.set(q.id, pre + (i + 1)); go(q.id, pre + (i + 1) + '.'); });
+  go('', ''); return out;
+}
+/** Questions as a short numbered list, follow-ups indented. show(q) opens one; ask, if given, adds a new one. */
 export function questionList(el, { key, list = () => family(key), show, ask, empty = '' }) {
   let adding = '';
   const draw = focus => {
-    const all = list(), ids = new Set(all.map(q => q.id)), seen = new Set();
-    const level = parent => { const l = all.filter(q => (ids.has(q.parent) ? q.parent : '') === parent && !seen.has(q.id)).sort((a, b) => a.page - b.page || a.y - b.y || (a.created + a.asked).localeCompare(b.created + b.asked)); l.forEach(q => seen.add(q.id)); return l.length ? `<ul class="ql">${l.map(row).join('')}</ul>` : ''; };
+    const all = list(), ids = new Set(all.map(q => q.id)), seen = new Set(), num = numbers(all);
+    const level = parent => { const l = all.filter(q => (ids.has(q.parent) ? q.parent : '') === parent && !seen.has(q.id)).sort(inOrder); l.forEach(q => seen.add(q.id)); return l.length ? `<ul class="ql">${l.map(row).join('')}</ul>` : ''; };
     const row = q => `<li><div class="qi ${q.status}"><button class="qs" data-done="${esc(q.id)}" aria-label="${q.status === 'open' ? 'Mark as answered' : 'Open again'}: ${esc(q.title)}" title="${q.status === 'open' ? 'Mark as answered' : 'Open again'}">${q.status === 'answered' ? '✓' : q.status === 'dropped' ? '–' : ''}</button>
-      <a class="qt" data-show="${esc(q.id)}" href="${esc(q.paper === key && key ? spotUrl(q) : '#/question/' + q.id)}">${esc(q.title)}${q.page && !samePlace(q) ? ` <small>${key && q.paper !== key && S.paper.has(q.paper) ? esc(short(S.paper.get(q.paper).meta.title, 24)) + ', ' : ''}p. ${q.page}</small>` : ''}</a>
+      <span class="qn">${num.get(q.id) || ''}</span><a class="qt" data-show="${esc(q.id)}" href="${esc(q.paper === key && key ? spotUrl(q) : '#/question/' + q.id)}">${esc(q.title)}${q.page && !samePlace(q) ? ` <small>${key && q.paper !== key && S.paper.has(q.paper) ? esc(short(S.paper.get(q.paper).meta.title, 24)) + ', ' : ''}p. ${q.page}</small>` : ''}</a>
       <button class="qp" data-add="${esc(q.id)}" aria-label="Add a follow-up to ${esc(q.title)}" title="Add a follow-up">+</button></div>${adding === q.id ? `<input class="inp qin" placeholder="Your follow-up, then Enter" aria-label="Follow-up to ${esc(q.title)}" autocomplete="off">` : ''}${level(q.id)}</li>`;
     el.innerHTML = `${ask ? '<input class="inp" id="qnew" placeholder="Ask about this page, then Enter" aria-label="Ask about this page" autocomplete="off">' : ''}${level('') || (empty ? `<p class="sub">${empty}</p>` : '')}`;
     if (ask) onEnter($('#qnew', el), guard(async () => { const v = $('#qnew', el).value; if (!v.trim()) return; await add(v, ask()); draw('#qnew'); }));
