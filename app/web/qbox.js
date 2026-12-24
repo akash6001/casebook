@@ -1,13 +1,13 @@
 // Questions while reading: a small box over the page to ask one, a pop-up that
 // shows one with its answer and follow-ups, and the short list beside the paper.
-import { $, $$, S, api, esc, guard, md, refresh, short, toast, today, wireMd } from './ui.js';
+import { $, $$, S, api, esc, guard, md, plural, refresh, short, sure, toast, today, wireMd } from './ui.js';
 import { activeId, follow, spotUrl } from './trail.js';
 
 let box = null, dirty = () => false;
 export const closeBox = () => { box?.remove(); box = null; dirty = () => false; };
 document.addEventListener('mousedown', e => { if (box && !box.contains(e.target) && !e.target.closest('dialog,.toast') && !dirty()) closeBox(); });
 addEventListener('hashchange', closeBox);
-document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !box) return; const { back } = box; closeBox(); if (back?.isConnected) back.focus(); });
+document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !box || $('dialog[open]')) return; const { back } = box; closeBox(); if (back?.isConnected) back.focus(); });
 
 /** Put the box beside a spot on the screen, inside the window. */
 function open(at, label) {
@@ -57,11 +57,16 @@ export function questionBox(id, at) {
       <div id="qa">${q.answer ? `<div class="md">${md(q.answer)}</div><button class="link" data-w>Edit answer</button>` : '<button class="link" data-w>Write an answer</button>'}${notes ? ` · <a class="link" href="#/question/${q.id}">${notes} Claude note${notes > 1 ? 's' : ''}</a>` : ''}</div>
       ${kids.length ? `<ul class="qk">${kids.map(k => `<li class="${k.status}"><button data-q="${esc(k.id)}">${esc(k.title)}</button></li>`).join('')}</ul>` : ''}
       <input class="inp" id="qf" placeholder="Add a follow-up" aria-label="Add a follow-up" autocomplete="off">
-      <div class="f2"><button class="btn sm" data-s>${q.status === 'open' ? '✓ Mark answered' : 'Open it again'}</button><span style="flex:1"></span>${q.status === 'open' ? '<button class="btn sm" data-f>Look into it</button>' : `<a class="btn sm" href="#/question/${q.id}">Full page</a>`}</div>`;
+      <div class="f2"><button class="btn sm" data-s>${q.status === 'open' ? '✓ Mark answered' : 'Open it again'}</button><button class="btn sm danger" data-del>Delete</button><span style="flex:1"></span>${q.status === 'open' ? '<button class="btn sm" data-f>Look into it</button>' : `<a class="btn sm" href="#/question/${q.id}">Full page</a>`}</div>`;
     wireMd(el); const fu = $('#qf', el); dirty = () => !!fu.value.trim() || !!$('#qa textarea', el); settle();
     $$('[data-q]', el).forEach(b => b.addEventListener('click', () => draw(b.dataset.q)));
     $('.qx', el).addEventListener('click', closeBox); $('[data-f]', el)?.addEventListener('click', () => { closeBox(); follow(id); });
     $('[data-s]', el).addEventListener('click', guard(async () => { await setStatus(q, q.status === 'open' ? 'answered' : 'open'); draw(id); }));
+    $('[data-del]', el).addEventListener('click', guard(async () => {
+      const also = [q.answer && 'Its answer goes too.', kids.length && `Its ${plural(kids.length, 'follow-up')} will stay.`].filter(Boolean).join(' ');
+      if (!await sure('Delete this question?', `“${short(q.title, 120)}” ${also ? also + ' ' : ''}You can still get it back from the .trash folder.`, 'Delete')) return;
+      await api('item?kind=question&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Question deleted'); up && S.question.has(up.id) ? draw(up.id) : closeBox();
+    }));
     onEnter(fu, guard(async () => { if (!fu.value.trim()) return; await addFollowUp(q, fu.value); draw(id, true); }));
     $('[data-w]', el).addEventListener('click', () => {
       $('#qa', el).innerHTML = '<textarea class="big" aria-label="Your answer" placeholder="What you found"></textarea><div class="f2"><button class="btn sm pri" data-ok>Save answer</button><button class="btn sm" data-no>Cancel</button></div>'; settle();

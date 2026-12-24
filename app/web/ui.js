@@ -110,7 +110,7 @@ export function ownWords(el, { title, text, hint, save, ready, small }) {
   };
   const edit = blank => {
     blank = blank === true;
-    el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span><small>Markdown and $maths$ work</small></div><div class="in"><textarea class="big" aria-label="${esc(title)}" placeholder="${esc(hint)}"></textarea><div class="toolbar" style="margin-bottom:0"${blank ? ' hidden' : ''}><button class="btn pri" data-s>Save</button><button class="btn" data-c>Cancel</button></div></div></div>`;
+    el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span><small>Markdown and LaTeX</small></div><div class="in"><textarea class="big" aria-label="${esc(title)}" placeholder="${esc(hint)}"></textarea><div class="toolbar" style="margin-bottom:0"${blank ? ' hidden' : ''}><button class="btn pri" data-s>Save</button><button class="btn" data-c>Cancel</button></div></div></div>`;
     const ta = $('textarea', el); ta.value = text; if (!blank) ta.focus();
     ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; });
     S.dirty = () => ta.isConnected && ta.value !== text;

@@ -67,13 +67,12 @@ export async function openReader(d, params, hooks) {
   }
   function marks(n) {
     const div = divs[n - 1]; if (!div || !done.has(n)) return;
-    $$('.hl,.hlpin,.ql1,.qpin,.cpin', div).forEach(x => x.remove());
+    $$('.hl,.ql1,.qpin,.cpin', div).forEach(x => x.remove());
     const put = (tag, cls, css, text = '') => { const e = document.createElement(tag); e.className = cls; Object.assign(e.style, css); e.textContent = text; div.append(e); return e; };
     for (const a of ann.items.filter(a => a.page === n)) {
       const bg = COLORS[a.color] || COLORS.yellow;
-      const g = put('div', 'hl', {}); // one see-through layer with solid pieces, so pieces that overlap don't show darker
+      const g = put('div', a.note ? 'hl noted' : 'hl', {}); // one see-through layer with solid pieces, so pieces that overlap don't show darker
       for (const r of a.rects) { const e = document.createElement('i'); Object.assign(e.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', background: bg }); g.append(e); }
-      if (a.note && a.rects[0]) { const r = a.rects[0], p = put('div', 'hlpin', { left: Math.min(98, (r[0] + r[2]) * 100) + '%', top: r[1] * 100 + '%', background: bg }); p.title = a.note; p.addEventListener('click', e => { e.stopPropagation(); noteBox(a, p.getBoundingClientRect()); }); }
     }
     let lastY = -1;
     for (const q of S.questions.filter(q => q.paper === d.id && q.page === n && !samePlace(q)).sort((a, b) => a.y - b.y)) {
@@ -116,7 +115,7 @@ export async function openReader(d, params, hooks) {
   }
   // a plain click on a highlight opens it
   pagesEl.addEventListener('click', e => {
-    const pg = e.target.closest('.pg'); if (!pg || !getSelection().isCollapsed || e.target.closest('a,.hlpin')) return;
+    const pg = e.target.closest('.pg'); if (!pg || !getSelection().isCollapsed || e.target.closest('a')) return;
     const b = pg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
     const inside = rs => rs.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]), q = S.questions.find(q => q.paper === d.id && q.page === +pg.dataset.n && !samePlace(q) && inside(q.rects));
     if (q) return questionBox(q.id, { left: e.clientX, top: e.clientY - 10, bottom: e.clientY + 10 });

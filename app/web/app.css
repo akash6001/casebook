@@ -147,7 +147,6 @@ dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 .pg .textLayer ::selection{background:rgba(178,206,255,.99);color:transparent}
 .pg .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
 .pg .hl{position:absolute;inset:0;z-index:1;mix-blend-mode:multiply;opacity:.55;pointer-events:none}.pg .hl i{position:absolute;border-radius:2px}
-.pg .hlpin{position:absolute;z-index:3;width:18px;height:18px;border-radius:50%;border:2px solid #fff;cursor:pointer;transform:translate(-50%,-50%);box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .annlist{overflow:auto;border-left:1px solid var(--line);padding:8px}
 .ann{border:1px solid var(--line);border-left:4px solid var(--hc);border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:13px;background:var(--bg);cursor:pointer}
 .ann q{display:block;color:var(--mut);font-style:italic;quotes:none}
@@ -343,3 +342,4 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 #stopped{position:fixed;z-index:90;left:50%;top:14px;transform:translateX(-50%);width:min(640px,calc(100vw - 24px));display:flex;flex-direction:column;gap:6px;background:var(--panel);border:2px solid var(--acc);border-radius:12px;padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.35);font-size:14.5px}#stopped b{font-size:16px}.cmd{display:flex;gap:8px;align-items:center}.cmd code{flex:1;overflow-wrap:anywhere;background:var(--soft);padding:7px 10px;border-radius:7px;font-size:13px}
 .trouble{max-width:520px;margin:40px auto;padding:22px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.trouble h2{margin:0 0 6px;font-size:20px}
 .ltable td a.fix{font-weight:600;color:var(--gold);text-decoration:underline;text-underline-offset:2px}.ltable td a.fix.bad{color:var(--red)}
+.pg .hl.noted i{box-shadow:0 2px 0 rgba(0,0,0,.55)} /* has a note: click it to read */
