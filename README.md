@@ -17,8 +17,8 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 | What I wanted | How the app does it |
 |---|---|
-| To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, questions can lead to more questions, and a bar at the bottom takes you back to the line you left. |
-| A standard way to keep what AI explains | One research-note format. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
+| To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, follow-ups are numbered under it (1, 1.1, 1.2), and a bar at the bottom takes you back to the line you left. Write down what you learned right there on the page. |
+| A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
 | Claude's help ready to use inside the app | **Claude skills** has ready messages to summarise a paper, compare several, find what to know first, check weak points and write a research note. They are filled in with the papers you pick and carry the note format, so they work in any Claude chat. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag **know first** on a paper, and **I know this** once you do. The Papers page can then show what you're ready to read. |
 | All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions and notes together. |
@@ -30,8 +30,8 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 You need Python 3.9 or newer and nothing else.
 
 ```bash
-git clone https://github.com/akash6001/research-reading-assistant.git
-cd research-reading-assistant
+git clone https://github.com/akash6001/casebook.git
+cd casebook
 python3 desk.py
 ```
 
