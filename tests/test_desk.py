@@ -1,5 +1,6 @@
 """Run:  python3 tests/test_desk.py      (standard library only, uses throwaway folders)"""
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -13,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app import biblio  # noqa: E402
-from app.notes import parse_note  # noqa: E402
+from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
 from app.server import serve  # noqa: E402
 from app.store import Desk, data_folder, dump_md, parse_md, set_meta  # noqa: E402
 
@@ -96,6 +97,22 @@ class Notes(unittest.TestCase):
         self.assertEqual(n["meta"]["note"], "concept")
         self.assertIn("Note: this is text.", n["body"])
         self.assertTrue(n["warnings"])
+
+    def test_the_skill_and_the_app_agree_on_the_layout(self):
+        text = (ROOT / "app/web/skills/research-note/SKILL.md").read_text(encoding="utf-8")
+        blocks = re.findall(r"(?ms)^~~~~markdown\n.*?^~~~~$", text)
+        self.assertEqual(len(blocks), 2)  # the empty layout and the example
+        for b in blocks:
+            n = parse_note(b)
+            self.assertEqual((n["warnings"], n["missing"], n["own"], n["extra"]), ([], [], "", {}))
+            self.assertEqual(re.findall(r"(?m)^## (.+)$", n["body"]), SECTIONS)
+            self.assertEqual(re.findall(r"(?m)^([a-z]+):", b), KEYS)
+
+    def test_sections_are_put_in_the_standard_order(self):
+        n = parse_note("---\nnote: detour\ntitle: Why?\n---\nHello.\n\n### Limits:\nL\n\n### **Key Points**\n- k\n#### Limits\ndeeper\n### My extra\nx\n```\n### Evidence\n```\n### in one line\nOne.\n\n## In my own words\nmine\n")
+        self.assertEqual(n["body"], "Hello.\n\n## In one line\nOne.\n\n## Key points\n- k\n#### Limits\ndeeper\n### My extra\nx\n```\n### Evidence\n```\n\n## Limits\nL")
+        self.assertEqual((n["own"], n["missing"]), ("mine", ["Why it matters", "How it works", "Evidence", "Open questions", "Not sure about"]))
+        self.assertEqual(parse_note(GOOD)["missing"][0], "Why it matters")  # notes from the first version still paste
 
     def test_empty(self):
         with self.assertRaises(ValueError):

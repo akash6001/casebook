@@ -58,6 +58,28 @@ def join_own(claude: str, own: str) -> str:
     return f"\n{claude.strip()}\n\n## In my own words\n\n{own.strip()}\n"
 
 
+SECTIONS = ["In one line", "Why it matters", "Key points", "How it works", "Evidence", "Limits", "Open questions", "Not sure about"]
+
+
+def standard(body: str):
+    """The text with the skill's sections named, levelled and ordered the standard way, and the ones it
+    doesn't have.  Anything else stays with the section it was written under; no words are dropped."""
+    names = {s.lower(): i for i, s in enumerate(SECTIONS)}
+    known = [(m, names[m.group(2).lower()]) for m in re.finditer(r"(?m)^(#{1,4})[ \t]*[*_]{0,2}([A-Za-z ]+?)[*_]{0,2}[ \t]*:?[ \t]*[*_]{0,2}[ \t]*$", outside_code(body))
+             if m.group(2).lower() in names]
+    if not known:
+        return body, []
+    level = known[0][0].group(1)
+    known = [k for k in known if k[0].group(1) == level]
+    parts = []
+    for n, (m, i) in enumerate(known):
+        end = known[n + 1][0].start() if n + 1 < len(known) else len(body)
+        parts.append((i, f"## {SECTIONS[i]}{body[m.end():end].rstrip()}"))
+    parts.sort(key=lambda p: p[0])  # keeps two parts of the same name in the order they came
+    out = "\n\n".join([x for x in [body[:known[0][0].start()].strip()] if x] + [p[1] for p in parts])
+    return out, [s for i, s in enumerate(SECTIONS) if i not in {p[0] for p in parts}]
+
+
 def _unfence(t: str, warn: list) -> str:
     m = re.search(r"(?m)^[ \t]*(~{3,}|`{3,})[ \t]*(?:markdown|md|yaml|text)?[ \t]*$", t)
     if not m:
@@ -167,4 +189,5 @@ def parse_note(text: str) -> dict:
         warn.append("The note has a header but no text.")
     if own:
         warn.append("The “In my own words” part already has text. Clear it if you didn't write it.")
-    return {"meta": meta, "extra": extra, "body": claude, "own": own, "warnings": warn}
+    claude, missing = standard(claude)
+    return {"meta": meta, "extra": extra, "body": claude, "own": own, "warnings": warn, "missing": missing}

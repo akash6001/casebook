@@ -10,7 +10,7 @@ export const targetName = on => { const i = on.slice(on.indexOf(':') + 1); retur
 export async function noteCard(el, id, { open = false, changed } = {}) {
   const n = await api('note?id=' + encodeURIComponent(id));
   el.innerHTML = `<details class="claude"${open ? ' open' : ''}><summary class="who">Claude's words<span style="color:var(--ink)">${esc(n.title)}</span><span class="sp"></span><small>${esc([KIND[n.note], n.read && 'read: ' + n.read, n.place, n.date].filter(Boolean).join(' · ')) }</small></summary>
-    <div class="in">${n.read && n.read !== 'full text' ? `<div class="warnbox">Claude marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
+    <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">Claude marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
     <div class="chips">${[...new Set([...n.tags, ...n.prereqs])].map(tagPill).join('')}<span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
   wireMd(el);
   ownWords($('[data-own]', el), { title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
@@ -25,7 +25,7 @@ export async function viewNote(id) {
 }
 
 export function pasteNote({ paper = '', question = '', tag = '', text = '', done } = {}) {
-  const d = dialog('Paste a Claude note', `<p class="sub" style="margin-top:0">In any Claude chat, ask for a research note, copy it, and paste it here.</p><textarea class="big mono" id="nt" placeholder="Paste the whole note" aria-label="The note"></textarea><div id="np"></div>`, `<button class="btn pri" id="ns" disabled>Save note</button>`);
+  const d = dialog('Paste a Claude note', `<p class="sub" style="margin-top:0">In any Claude chat, ask for a research note, copy it, and paste it here. Its sections are put in the standard order.</p><textarea class="big mono" id="nt" placeholder="Paste the whole note" aria-label="The note"></textarea><div id="np"></div>`, `<button class="btn pri" id="ns" disabled>Save note</button>`);
   const ta = $('#nt', d); ta.value = text; ta.focus();
   let parsed = null, seq = 0;
   const check = guard(async () => {
@@ -45,6 +45,7 @@ export function pasteNote({ paper = '', question = '', tag = '', text = '', done
     S.papers.forEach(p => P(p.id)); S.questions.filter(q => q.status === 'open').forEach(q => Q(q.id)); S.tags.forEach(x => { if (!c.some(y => y[0].startsWith('tag:') && slug(y[0].slice(4)) === x.id)) T(x.title); });
     const lost = m.note === 'paper' && !r.match.paper && !paper;
     box.innerHTML = `${r.warnings.length ? `<div class="warnbox"><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
+      ${r.missing.length ? `<p class="sub" style="margin:12px 0 0">Not in this note: ${esc(r.missing.join(', '))}. You can save it as it is.</p>` : ''}
       ${lost ? `<div class="warnbox">This paper isn't on your desk yet${m.paper ? ': ' + esc(m.paper) : ''}. Pick where to save the note, or add the paper first.</div>` : ''}
       <p style="margin:12px 0 0"><b>${esc(KIND[m.note])}:</b> ${esc(m.title)}</p>
       <label class="f" for="nw">Save it under</label><select class="inp" id="nw" style="width:100%">${lost ? '<option value="">Choose…</option>' : ''}${c.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
