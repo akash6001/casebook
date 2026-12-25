@@ -49,7 +49,7 @@ export function pasteNote({ paper = '', question = '', tag = '', text = '', done
       ${lost ? `<div class="warnbox">This paper isn't on your desk yet${m.paper ? ': ' + esc(m.paper) : ''}. Pick where to save the note, or add the paper first.</div>` : ''}
       <p style="margin:12px 0 0"><b>${esc(KIND[m.note])}:</b> ${esc(m.title)}</p>
       <label class="f" for="nw">Save it under</label><select class="inp" id="nw" style="width:100%">${lost ? '<option value="">Choose…</option>' : ''}${c.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
-      ${m.tags.length || m.prereqs.length ? `<label class="chk" style="margin-top:12px" id="nal"><input type="checkbox" id="na" checked> <span>Add its tags too: ${esc([...m.tags, ...m.prereqs.map(t => t + ' (know first)')].join(', '))}</span></label>` : ''}
+      ${m.tags.length || m.prereqs.length ? `<label class="chk" style="margin-top:12px" id="nal"><input type="checkbox" id="na" checked> <span>Add its tags too: ${esc([...m.tags, ...m.prereqs.map(t => t + ' (prerequisite)')].join(', '))}</span></label>` : ''}
       <details style="margin-top:12px"><summary class="sub" style="cursor:pointer">Preview</summary><div class="md">${md(r.body || '(empty)')}</div></details>`;
     const sync = () => { const v = $('#nw', d).value; $('#ns', d).disabled = !v; if ($('#nal', d)) $('#nal', d).hidden = v.startsWith('tag'); };
     $('#nw', d).addEventListener('change', sync); sync();

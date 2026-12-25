@@ -257,15 +257,14 @@ class Tags(DeskCase):
     def tags(self):
         return {t["id"]: t for t in self.call("state")["tags"]}
 
-    def test_know_first(self):
+    def test_prerequisites(self):
         k = self.paper()
         self.call("paper", {"key": k, "meta": {"tags": ["slam"], "prereqs": ["Pose graph", "Kalman filter"]}}, "PUT")
         p = self.call("state")["papers"][0]
         self.assertEqual((p["meta"]["tags"], p["first"]), (["slam", "pose graph", "kalman filter"], ["pose graph", "kalman filter"]))
-        self.call("tag", {"name": "pose graph", "known": True}, "PUT")
-        self.assertEqual(self.call("state")["papers"][0]["first"], ["kalman filter"])
-        self.call("tag", {"name": "pose graph", "known": False}, "PUT")
+        (self.d.root / "tags/pose-graph.md").write_text('---\ntitle: "pose graph"\nknown: true\n---\n\nmine\n')  # from an older version
         self.assertEqual(len(self.call("state")["papers"][0]["first"]), 2)
+        self.assertEqual(self.tags()["pose-graph"]["text"], "mine")
 
     def test_many_papers_at_once(self):
         a, b = self.paper(), self.paper("Particle filters")
@@ -302,8 +301,8 @@ class Tags(DeskCase):
         self.d.__init__(self.d.root)
         t = self.tags()
         self.assertEqual(t["pose-graph"]["text"], "Nodes and edges.\n\nBuilds on: least squares\n\nRead: [@doe2020x]")
-        self.assertEqual((t["pose-graph"]["known"], t["odometry"]["known"], t["pose-graph"]["notes"]), (False, True, ["n1"]))
-        self.assertEqual(self.call("state")["papers"][0]["first"], ["Pose graph"])
+        self.assertEqual(t["pose-graph"]["notes"], ["n1"])
+        self.assertEqual(self.call("state")["papers"][0]["first"], ["Pose graph", "odometry"])
         self.assertFalse(c.exists())
         self.assertEqual(next((self.d.root / ".trash").glob("*first-version/pose-graph.md")).read_text(), raw)
         self.assertTrue(k)

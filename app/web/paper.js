@@ -1,4 +1,4 @@
-// One paper: overview, what to know first, questions, Claude's notes and code,
+// One paper: overview, prerequisites, questions, Claude's notes and code,
 // beside the PDF.
 import { toBooks, toPapers } from './books.js';
 import { resetPapers, resetTime } from './reset.js';
@@ -28,8 +28,8 @@ export async function viewPaper(key, params) {
   const panel = $('#panel'), me = () => S.paper.get(key);
   const notes = () => S.notes.filter(n => n.on === 'paper:' + key).sort((a, b) => b.id.startsWith('hub-') - a.id.startsWith('hub-') ? a.id.startsWith('hub-') - b.id.startsWith('hub-') : b.id.localeCompare(a.id)), qs = () => S.questions.filter(q => q.paper === key);
   const drawTabs = () => {
-    const weak = me().first.length, open = qs().filter(q => q.status === 'open').length;
-    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', weak ? weak + ' to know' : ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || ''], ['code', 'Code', code.files.length || '']]
+    const open = qs().filter(q => q.status === 'open').length;
+    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || ''], ['code', 'Code', code.files.length || '']]
       .map(([k, t, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     $$('#tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
   };

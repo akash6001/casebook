@@ -547,7 +547,7 @@ class Desk:
 
     # ----- tags -----
     # Papers, questions and notes carry their own tags.  A tag gets a file only once
-    # there is something to say about it: a note, or that you know it already.
+    # there is something to say about it.
     def convert_concepts(self):
         """The first version kept "concepts".  They become tags; the old files are kept."""
         old = self.root / "concepts"
@@ -563,7 +563,7 @@ class Desk:
             if self.path("tag", i).exists():
                 have = self.tag(i)
                 text = "\n\n".join(x for x in dict.fromkeys([have["text"], text.strip()]) if x)
-            self.write(self.path("tag", i), dump_md({"title": title, "known": m.get("level") == "solid"}, "\n" + text.strip() + "\n"))
+            self.write(self.path("tag", i), dump_md({"title": title}, "\n" + text.strip() + "\n"))
         keep = self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-concepts-from-first-version"
         keep.parent.mkdir(exist_ok=True)
         shutil.move(str(old), str(keep))
@@ -571,9 +571,9 @@ class Desk:
     def tag(self, i) -> dict:
         p = self.path("tag", i)
         if not p.exists():
-            return {"id": i, "title": "", "known": False, "text": ""}
+            return {"id": i, "title": "", "text": ""}
         m, body, _ = self.read(p)
-        return {"id": i, "title": str(m.get("title") or i.replace("-", " ")), "known": m.get("known") is True, "text": body.strip()}
+        return {"id": i, "title": str(m.get("title") or i.replace("-", " ")), "text": body.strip()}
 
     @staticmethod
     def tag_name(name) -> str:
@@ -587,8 +587,8 @@ class Desk:
         i = slugify(name)
         with self.lock:
             if not self.path("tag", i).exists():
-                self.write(self.path("tag", i), dump_md({"title": name, "known": False}, ""))
-            self.edit("tag", i, {"known": bool(b["known"])} if "known" in b else {}, b.get("text"), b.get("base"))
+                self.write(self.path("tag", i), dump_md({"title": name}, ""))
+            self.edit("tag", i, {}, b.get("text"), b.get("base"))
         return i
 
     def tag_papers(self, name, keys, first=False):
@@ -633,7 +633,7 @@ class Desk:
             else:
                 x, y = self.tag(a), self.tag(slugify(name))
                 text = "\n\n".join(t for t in (y["text"], x["text"]) if t)
-                self.write(self.path("tag", slugify(name)), dump_md({"title": name, "known": x["known"] if not y["title"] else x["known"] and y["known"]}, "\n" + text + "\n"))
+                self.write(self.path("tag", slugify(name)), dump_md({"title": name}, "\n" + text + "\n"))
                 self.trash("tag", a)
 
     def all_tags(self, papers, questions, notes) -> list:
@@ -1016,7 +1016,6 @@ class Desk:
 
     # ----- everything at once, for the screens -----
     def state(self) -> dict:
-        known = {i for i in self.ids("tag") if self.tag(i)["known"]}
         questions = [self.question(i) for i in self.ids("question")]
         notes = [self.note(i) for i in self.ids("note")]
         places = self.json(self.root / "reading" / "places.json", {})
@@ -1035,7 +1034,7 @@ class Desk:
             d = self.code_dir(k)
             links = self.json(d / "links.json", {}) if d.exists() else {}
             p.pop("body")
-            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), opened=opened.get(k) or (places.get(k) or {}).get("at", ""), annotated=self.annotated(k), trouble=self.trouble(k, p["meta"], seen), first=[t for t in p["meta"]["prereqs"] if slugify(t) not in known],
+            p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), opened=opened.get(k) or (places.get(k) or {}).get("at", ""), annotated=self.annotated(k), trouble=self.trouble(k, p["meta"], seen), first=list(p["meta"]["prereqs"]),
                      open=sum(q["paper"] == k and q["status"] == "open" for q in questions), hasCode=d.exists(), linked=len(links))
             papers.append(p)
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
