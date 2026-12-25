@@ -2,6 +2,7 @@
 //   [@key, p. 4]      a link to a paper on the desk, at that page
 //   > [!type] Title   callouts ("-" after the type folds it)
 //   $inline$, $$display$$ maths
+//   a research note's header, shown as one line and its tags
 // HTML inside notes is shown as text and never runs, since notes are pasted in.
 import { Marked } from './vendor/marked.esm.js';
 import katex from './vendor/katex/katex.mjs';
@@ -25,11 +26,31 @@ function tex(src, display) {
 export function slug(s) { return String(s).toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 
 export function makeRenderer(ctx) {
-  // ctx: { paper(key) -> {id, meta} | null, href(key, place) }
+  // ctx: { paper(key) -> {id, meta} | null, href(key, place), tag(name) -> address | '' }
   const m = new Marked({ gfm: true, breaks: false });
 
   m.use({
     extensions: [
+      {
+        name: 'noteHead', level: 'block',
+        start(src) { const i = src.search(/^(?:(?:~{3,}|`{3,})\w*[ \t]*\n)?---[ \t]*\n(?:note|title):/m); return i < 0 ? undefined : i; },
+        tokenizer(src) {
+          // the whole note may still be in the fence it was copied with
+          const f = /^(~{3,}|`{3,})\w*[ \t]*\n(---[ \t]*\n(?:note|title):[\s\S]*?)\n\1[ \t]*(?:\n+|$)/.exec(src), r = /^---[ \t]*\n((?:note|title):[\s\S]*?)\n---[ \t]*(?:\n+|$)/.exec(f ? f[2] + '\n' : src);
+          if (!r) return;
+          const head = Object.fromEntries(r[1].split('\n').map(l => /^\s*(\w+)\s*:\s*(.*?)\s*$/.exec(l)).filter(Boolean).map(x => [x[1].toLowerCase(), x[2].replace(/^(["'])(.*)\1$/, '$2')]));
+          const tok = { type: 'noteHead', raw: (f || r)[0], head, tokens: [] };
+          if (f) this.lexer.blockTokens((f[2] + '\n').slice(r[0].length), tok.tokens);
+          return tok;
+        },
+        renderer(t) {
+          const h = t.head, list = v => String(v || '').replace(/^\[|\]$/g, '').split(',').map(x => x.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean);
+          const pre = list(h.prereqs), tags = list(h.tags).filter(x => !pre.includes(x)), kind = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note' }[h.note] || 'Research note';
+          const pill = x => { const to = ctx.tag?.(x); return to ? `<a class="pill" href="${esc(to)}">${esc(x)}</a>` : `<span class="pill">${esc(x)}</span>`; };
+          const row = (label, l) => l.length ? `<div class="chips"><span class="sub">${label}</span>${l.map(pill).join('')}</div>` : '';
+          return `<div class="nhead"><p class="sub">${[kind, h.read && 'read: ' + h.read, h.place, h.date].filter(Boolean).map(esc).join(' · ')}</p>${row('Tags', tags)}${row('Prerequisites', pre)}</div>\n${this.parser.parse(t.tokens)}`;
+        }
+      },
       {
         name: 'blockMath', level: 'block',
         start(src) { const i = src.indexOf('$$'); return i < 0 ? undefined : i; },

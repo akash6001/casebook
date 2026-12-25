@@ -28,7 +28,7 @@ function nav() {
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
     <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
-  $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route), note: () => pasteNote(here()), ask: askHere, term: termHere })[b.dataset.m]()));
+  $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route, shelfHere()), note: () => pasteNote(here()), ask: askHere, term: termHere })[b.dataset.m]()));
   $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme);
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
@@ -99,7 +99,9 @@ addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.d
 addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav(); drawTrail(); } });
 // PDFs dropped anywhere are added, and a missed drop never replaces the app with a file
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); const f = [...e.dataTransfer.files].filter(f => /pdf$/i.test(f.type || f.name)); if (f.length && !$('dialog[open]')) addPapers(route, { files: f }); });
+/** What is added while the Books page is open is a book, in the folder that is open or that it was dropped on. */
+const shelfHere = on => { const [path, q] = location.hash.slice(2).split('?'), over = on?.closest?.('a.folder')?.getAttribute('href').split('?')[1]; return path === 'books' ? { book: true, folder: new URLSearchParams(over || q || '').get('folder') || '' } : {}; };
+addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); const f = [...e.dataTransfer.files].filter(f => /pdf$/i.test(f.type || f.name)); if (f.length && !$('dialog[open]')) addPapers(route, { files: f, ...shelfHere(e.target) }); });
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
 catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Casebook couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }

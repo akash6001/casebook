@@ -13,14 +13,12 @@ const RULE = 'Give the page or section for every claim from the paper. If you ca
 const cite = p => `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + authors(p.meta.authors) : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${p.meta.arxiv ? ', arXiv:' + p.meta.arxiv : p.meta.doi ? ', doi:' + p.meta.doi : ''}`;
 
 export const SKILLS = [
-  { id: 'summary', icon: 'papers', title: 'Summarise a paper', when: 'You want the main idea, method, evidence and limits in one note.', min: 1, max: 1,
-    text: ([p]) => `Summarise this paper for me: ${cite(p)}.\n\nCover the main idea, how it works with its key equation, how it was tested with the main numbers, and its limits. ${RULE}\n\nWrite it as a research note (note: paper). ${NOTE}` },
-  { id: 'compare', icon: 'compare', title: 'Compare papers', when: 'Several papers tackle the same problem and you want them side by side.', min: 2, max: 8,
+  { id: 'summary', icon: 'papers', title: 'Summarise a paper', when: 'What it says, how it was tested, and what you need to know before reading it.', min: 1, max: 1,
+    text: ([p]) => { const have = S.papers.filter(x => x.id !== p.id).slice(0, 80); return `Summarise this paper for me: ${cite(p)}.\n\nCover the main idea, how it works with its key equation, how it was tested with the main numbers, and the limits the authors state. Leave your own criticism out. ${RULE}\n\nPut what I need to know first in prereqs, at most five topics, most basic first. End Key points with one line for each: what it is, and where the paper relies on it.${have.length ? ` If one of the papers in my library explains it, name that paper.\n\nMy library:\n${have.map(x => `- ${x.meta.title}${x.meta.year ? ' (' + x.meta.year + ')' : ''}`).join('\n')}` : ''}\n\nWrite it as a research note (note: paper). ${NOTE}`; } },
+  { id: 'compare', icon: 'compare', title: 'Compare papers', when: 'Two or more on the same problem, side by side in one table.', min: 2, max: 8,
     text: ps => `Compare these ${ps.length} papers:\n\n${ps.map((p, i) => `${i + 1}. ${cite(p)}`).join('\n')}\n\nUnder Key points, make one table with a row for each paper and columns for the problem, method, hardware or data used, main result with its numbers, and main limit. Below it, say where they agree, where they disagree, and which results can't be compared directly and why. ${RULE}\n\nWrite it as a research note (note: detour, title: How do these papers compare?). ${NOTE}` },
-  { id: 'first', icon: 'tags', title: 'Find the prerequisites', when: 'A paper assumes background you may not have.', min: 1, max: 1,
-    text: ([p]) => { const have = S.papers.filter(x => x.id !== p.id).slice(0, 80); return `What do I need to know before I read ${cite(p)}?\n\nUnder Key points, list at most five topics, most basic first. For each, say in one or two sentences what it is and where the paper relies on it. ${RULE}\n${have.length ? `\nThese papers are already in my library. If one of them explains a topic, name it:\n${have.map(x => `- ${x.meta.title}${x.meta.year ? ' (' + x.meta.year + ')' : ''}`).join('\n')}\n` : ''}\nWrite it as a research note (note: paper) and put the topics in prereqs. ${NOTE}`; } },
-  { id: 'check', icon: 'check', title: 'Check a paper\'s weak points', when: 'You\'re reviewing a paper, or deciding whether to build on it.', min: 1, max: 1,
-    text: ([p]) => `Review this paper critically: ${cite(p)}.\n\nCheck its assumptions, whether the experiments support each main claim, missing baselines or ablations, and what I'd need to reproduce the main result. Keep limits the authors state apart from ones you infer. Say what is solid too. ${RULE}\n\nWrite it as a research note (note: paper). ${NOTE}` },
+  { id: 'check', icon: 'check', title: 'Review a paper', when: 'Whether its claims hold up, before you rely on it or review it for others.', min: 1, max: 1,
+    text: ([p]) => `Review this paper critically: ${cite(p)}.\n\nI don't need a summary. Check its assumptions, whether the experiments support each main claim, missing baselines or ablations, and what I'd need to reproduce the main result. Keep limits the authors state apart from ones you infer. Say what is solid too. ${RULE}\n\nWrite it as a research note (note: paper). ${NOTE}` },
 ];
 const skill = id => SKILLS.find(s => s.id === id);
 
@@ -60,7 +58,7 @@ export const askClaude = guard(async (id, keys = []) => {
 export function viewClaude() {
   const el = setMain(`<h1>Claude skills</h1><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any Claude chat, then bring the note back here.</p>
     <div class="skills">${SKILLS.map(s => `<div class="card"><h2>${ICON[s.icon]}${esc(s.title)}</h2><p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${s.max > 1 ? 'choose papers' : 'choose a paper'}">${s.max > 1 ? 'Choose papers' : 'Choose a paper'}</button></div>`).join('')}
-      <div class="card"><h2>${ICON.claude}Write a research note</h2><p class="sub">You talked something through with Claude and want to keep it. Paste this at the end of that chat.</p><button class="btn" id="rn">Copy message</button></div></div>
+      <div class="card"><h2>${ICON.claude}Save a chat as a note</h2><p class="sub">Keeps what you worked out with Claude. Paste it at the end of that chat.</p><button class="btn" id="rn">Copy message</button></div></div>
     <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>Every message includes the research-note format, so it works in any Claude chat.</p>`);
   wireClaude(el, []);
   noteFormat().catch(() => {});  // ready before the click, so copying works in every browser

@@ -101,6 +101,7 @@ export function addPapers(done, { tab, files, book = false, folder = '' } = {}) 
     files = files.filter(f => /pdf$/i.test(f.type || f.name)); if (!files.length) return toast('Those are not PDFs.');
     const say = table(files.map(f => f.name));
     for (let i = 0; i < files.length; i++) { say(i, 'reading…'); try { const x = await identify(files[i]); const r = await put({ meta: x.meta, upload: x.upload }); if (x.bad && !r.duplicate) await api('pdf-trouble?key=' + r.key, { why: x.bad }, 'PUT'); const c = say(i, `${esc(x.meta.title)}<br>${added(r, x.note)}`);
+      if (book && r.duplicate && c) { await refresh(); if (!S.paper.get(r.key)?.book) { c.insertAdjacentHTML('beforeend', '<div class="isbook">It\'s in Papers now. <button class="btn sm">Move to Books</button></div>'); $('.isbook button', c).addEventListener('click', guard(async () => { await api('shelf', { keys: [r.key], shelf: 'book', folder }, 'PUT'); await refresh(); $('.isbook', c).textContent = 'Moved to Books.'; })); } }
       if (!book && !r.duplicate && x.pages >= LONG && c) { c.insertAdjacentHTML('beforeend', `<div class="isbook">It has ${x.pages} pages. Is it a book? <button class="btn sm">Move to Books</button></div>`); $('.isbook button', c).addEventListener('click', guard(async () => { await refresh(); if (await toBooks([r.key])) $('.isbook', c).textContent = 'Moved to Books.'; })); } } catch (e) { say(i, `<span class="err">${esc(e.message)}</span>`); } }
     toast('Done');
   };

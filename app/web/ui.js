@@ -32,7 +32,7 @@ export async function refresh() {
 }
 export const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '') || 'untitled';
 export const paperUrl = (key, page, y, tab) => { const q = new URLSearchParams(); if (page) q.set('page', page); if (y) q.set('y', y); if (tab) q.set('tab', tab); const s = q.toString(); return `#/paper/${key}${s ? '?' + s : ''}`; };
-export const md = makeRenderer({ paper: k => S.paper?.get(k) || S.paper?.get(String(k).toLowerCase()) || null, href: (k, loc) => paperUrl(k, (/p(?:p|age)?\.?\s*(\d+)/i.exec(loc || '') || [])[1]) });
+export const md = makeRenderer({ paper: k => S.paper?.get(k) || S.paper?.get(String(k).toLowerCase()) || null, href: (k, loc) => paperUrl(k, (/p(?:p|age)?\.?\s*(\d+)/i.exec(loc || '') || [])[1]), tag: n => S.tag?.has(slug(n)) ? tagUrl(n) : '' });
 export function wireMd(el) { $$('pre .copy', el).forEach(b => b.addEventListener('click', () => copy(b.previousElementSibling.textContent))); }
 export async function copy(t, msg = 'Copied') { try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt('Copy this:', t); } }
 export function toast(msg) {
