@@ -10,7 +10,7 @@ read, searched, backed up and edited without this app:
   tags/<id>.md                 your note on a tag, and whether you know it already
   terms/<id>.md                a word or abbreviation, what it means and where you met it
   claude-notes/<id>.md         a pasted note: Claude's words, then your own words
-  skills/<id>.md               a Claude skill you wrote, changed or hid
+  skills/<id>.md               a Claude prompt you wrote, changed or hid
   videos/<id>.md               a YouTube link, its category and your note
   code/<id>.md                 a script or a GitHub link, its category and your note
   code/files/                  the scripts, animations and simulations themselves
@@ -944,7 +944,7 @@ class Desk:
                         return " ".join(got).strip(" ,")
         return ""
 
-    # ----- Claude skills -----
+    # ----- Claude prompts -----
     # The ones that come with the app live in app/web/claude.js.  A file here with the same id
     # is the person's version of it, or only says that it's hidden when it has no text.
     def skill(self, i) -> dict:
@@ -956,7 +956,7 @@ class Desk:
         line = lambda k, n: re.sub(r"\s+", " ", str(b.get(k) or "")).strip()[:n]
         title, text = line("title", 80), str(b.get("text") or "").strip()
         if not title:
-            raise ValueError("Give the skill a name first.")
+            raise ValueError("Give the prompt a name first.")
         if not text:
             raise ValueError("Write the message for Claude first.")
         if b.get("papers") not in ("none", "one", "several"):

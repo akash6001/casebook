@@ -1,6 +1,6 @@
-// The Claude skills menu: messages to copy into a Claude chat, filled in with
+// The Claude prompts menu: messages to copy into a Claude chat, filled in with
 // the chosen papers. Those that ask for a note end with the
-// research-note skill, so they work in any chat, whether or not the skill is saved there.
+// research-note skill, so they work in any chat, whether or not the prompt is saved there.
 import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sure, toast } from './ui.js';
 
 const NOTE = 'Follow the note format below.';
@@ -103,18 +103,18 @@ export const askClaude = guard(async (id, keys = []) => {
   draw(); (on.length >= s.min ? $('#cc', d) : $('#cf', d)).focus();
 });
 
-/** Write a new skill, or change one. */
+/** Write a new prompt, or change one. */
 function editSkill(s) {
   const now = s || { title: '', when: '', papers: 'one', note: true, text: '' };
-  const d = dialog(s ? 'Edit skill' : 'New skill', `<div class="form"><label for="kt">Name</label><input id="kt" maxlength="80" placeholder="Explain it simply" autocomplete="off"><label for="kw">When to use it</label><input id="kw" maxlength="200" placeholder="Optional" autocomplete="off">
+  const d = dialog(s ? 'Edit prompt' : 'New prompt', `<div class="form"><label for="kt">Name</label><input id="kt" maxlength="80" placeholder="Explain it simply" autocomplete="off"><label for="kw">When to use it</label><input id="kw" maxlength="200" placeholder="Optional" autocomplete="off">
     <label for="kp">Papers</label><select id="kp"><option value="one">One paper</option><option value="several">Several papers</option><option value="none">No paper</option></select></div>
     <label class="f" for="kx">Message for Claude</label><textarea class="big" id="kx" style="min-height:210px" placeholder="Explain {papers} to me as if I'm new to the field. Use one everyday example."></textarea>
     <p class="sub" style="margin:6px 0 12px"><code>{papers}</code> is where the papers you choose go. Without it, they're added at the end. <code>{library}</code> lists your other papers.</p>
-    <label class="chk"><input type="checkbox" id="kn"> <span>Ask for a research note, so you can bring the answer back here</span></label>`, '<button class="btn" data-no>Cancel</button><button class="btn pri" id="ks">Save skill</button>');
+    <label class="chk"><input type="checkbox" id="kn"> <span>Ask for a research note, so you can bring the answer back here</span></label>`, '<button class="btn" data-no>Cancel</button><button class="btn pri" id="ks">Save prompt</button>');
   const F = { title: $('#kt', d), when: $('#kw', d), papers: $('#kp', d), text: $('#kx', d) }; for (const k in F) F[k].value = now[k]; $('#kn', d).checked = now.note;
   const changed = () => Object.keys(F).some(k => F[k].value.trim() !== now[k].trim()) || $('#kn', d).checked !== now.note, stay = () => changed() && !confirm('Discard what you wrote?');
   d.addEventListener('cancel', e => { if (stay()) e.preventDefault(); }); $('[data-x]', d).addEventListener('click', e => { if (stay()) e.stopImmediatePropagation(); }, true); $('[data-no]', d).addEventListener('click', () => { if (!stay()) d.close(); });
-  $('#ks', d).addEventListener('click', guard(async () => { for (const [k, t] of [['title', 'Give the skill a name first.'], ['text', 'Write the message for Claude first.']]) if (!F[k].value.trim()) { F[k].focus(); return toast(t); }
+  $('#ks', d).addEventListener('click', guard(async () => { for (const [k, t] of [['title', 'Give the prompt a name first.'], ['text', 'Write the message for Claude first.']]) if (!F[k].value.trim()) { F[k].focus(); return toast(t); }
     await api('skill', { id: s?.id || '', title: F.title.value, when: F.when.value, papers: F.papers.value, note: $('#kn', d).checked, text: F.text.value }, 'PUT'); d.close(); await again('Saved'); }));
   F[s ? 'text' : 'title'].focus();
 }
@@ -123,8 +123,8 @@ const again = async said => { await refresh(); if (location.hash.startsWith('#/c
 export function viewClaude() {
   const all = skills(), shown = all.filter(s => !s.hidden), hidden = all.filter(s => s.hidden), say = { none: 'Copy message', one: 'Choose a paper', several: 'Choose papers' };
   const more = s => menu(ICON.more, `<button data-ed="${s.id}">Edit</button><button data-hide="${s.id}">Hide</button>${s.edited ? `<button data-back="${s.id}">Go back to the original</button>` : ''}${s.own ? `<button data-del="${s.id}" class="danger">Delete</button>` : ''}`, 'right');
-  const el = setMain(`<div class="pagehead"><h1>Claude skills</h1><button class="btn pri" id="knew">New skill</button></div><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any Claude chat, then bring what it writes back here.</p>
-    <div class="skills">${shown.map(s => `<div class="card"><h2>${ICON[s.icon]}<span>${esc(s.title)}</span></h2>${more(s)}<p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${say[s.papers].toLowerCase()}">${say[s.papers]}</button></div>`).join('')}</div>${shown.length ? '' : '<p class="sub">Every skill is hidden.</p>'}
+  const el = setMain(`<div class="pagehead"><h1>Claude prompts</h1><button class="btn pri" id="knew">New prompt</button></div><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any Claude chat, then bring what it writes back here.</p>
+    <div class="skills">${shown.map(s => `<div class="card"><h2>${ICON[s.icon]}<span>${esc(s.title)}</span></h2>${more(s)}<p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${say[s.papers].toLowerCase()}">${say[s.papers]}</button></div>`).join('')}</div>${shown.length ? '' : '<p class="sub">Every prompt is hidden.</p>'}
     ${hidden.length ? `<details class="hid"><summary>Hidden (${hidden.length})</summary><div class="card">${hidden.map(s => `<div class="row"><b class="grow">${esc(s.title)}</b><button class="btn sm" data-show="${s.id}" aria-label="Show ${esc(s.title)}">Show</button></div>`).join('')}</div></details>` : ''}
     <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>Each message carries its own instructions, so it works in any Claude chat.</p>`);
   wireClaude(el, []); $$('.skills .menu summary', el).forEach(m => m.setAttribute('aria-label', 'More for ' + $('h2', m.closest('.card')).textContent));

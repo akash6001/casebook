@@ -15,7 +15,7 @@ const command = c => { if (!c.file || c.missing || c.kind === 'folder') return '
 /** What a link is called: owner/repository on GitHub, or the last part of the address. */
 const linkName = l => { try { const u = new URL(/^https?:/i.test(l) ? l : 'https://' + l), p = u.pathname.split('/').filter(Boolean).map(decodeURIComponent); return /^(www\.)?github\.com$/i.test(u.hostname) && p[1] ? p.length > 4 && /^(blob|tree)$/.test(p[2]) ? p.at(-1) : `${p[0]}/${p[1].replace(/\.git$/, '')}` : p.at(-1) || u.hostname; } catch { return ''; } };
 
-/** What the lines at the top of a script from the Claude skill say about it. */
+/** What the lines at the top of a script from the Claude prompt say about it. */
 const scriptHead = t => {
   const m = /^\s*(?:(?:`{3,}|~{3,})\w*\s*\n)?(?:#[^\n]*\n)*\s*(?:"""|''')([\s\S]*?)(?:"""|''')/.exec(t); if (!m) return {};
   const line = n => (new RegExp('^' + n + ':[ \\t]*(.+)$', 'mi').exec(m[1]) || [])[1]?.trim() || '', paper = line('Paper'), from = line('Data from'); if (!paper || !from) return {};

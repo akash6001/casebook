@@ -23,13 +23,13 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference. Click it to go there, or to a figure, table or equation, then press **Back to page 4** to return to the same line. This works in PDFs that have these links. |
 | To find the papers around this one | A paper's **Related** tab lists what it cites, what has cited it since, and similar papers. The ones you have come first and open in one click, and the rest have an **Add** button. |
 | A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
-| Claude's help ready to use inside the app | **Claude skills** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any Claude chat. You can add your own skills, and edit or hide any of them. |
+| Claude's help ready to use inside the app | **Claude prompts** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any Claude chat. You can add your own prompts, and edit or hide any of them. |
 | To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag as a **prerequisite** on a paper, and the Tags page lists what comes up as prerequisite knowledge, starting with what the most papers need. |
 | All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms, videos, code and notes together. |
 | Textbooks and manuals kept apart from papers | **Books** holds them in a folder for each subject. A paper can move to Books and back with its highlights, questions and notes, and Casebook asks about very long PDFs when you add them. Files dropped on the Books page, or on one of its folders, go there. |
 | Videos that explained something well | **Videos** keeps YouTube links in categories that open and close. The title fills itself in, a link that starts at a certain moment keeps it, and each one can have a note. |
-| Scripts and simulations worth keeping | **Code** keeps files and GitHub links in categories too, each with a note. Drop a file on the page to add it, then read it there or copy the command that runs it. A script written with the Claude skill fills in its own title, category and note. |
+| Scripts and simulations worth keeping | **Code** keeps files and GitHub links in categories too, each with a note. Drop a file on the page to add it, then read it there or copy the command that runs it. A script written with the Claude prompt fills in its own title, category and note. |
 | To see how long I spend reading | Statistics show time per day, per paper and on detours, with a square for each day of the last 26 weeks that gets darker the longer you read. The clock ignores a quick look at a paper and starts once you're actually reading. |
 
 ## A look around
@@ -44,7 +44,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 **Ready messages for Claude,** which you can edit, hide or add to.
 
-![The Claude skills page in Casebook](docs/skills.png)
+![The Claude prompts page in Casebook](docs/prompts.png)
 
 The open paper in these pictures is made up for them. There's a light theme too.
 
