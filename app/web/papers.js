@@ -1,5 +1,5 @@
 // All papers in one table, and every way of adding them.
-import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, today, when } from './ui.js';
+import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when } from './ui.js';
 import { toBooks } from './books.js';
 import { resetPapers } from './reset.js';
 import { statusSelect, wireStatus } from './paper.js';
@@ -9,16 +9,8 @@ import { askClaude } from './claude.js';
 import { guessTitle, joined } from './pdftext.js';
 
 const tagOptions = () => '<option value="">Any tag</option>' + tagNames().map(t => `<option>${esc(t)}</option>`).join('');
-const DATES = [['added', 'Date added'], ['opened', 'Last opened', 'Never opened'], ['annotated', 'Last annotated', 'Not annotated yet']];
-const dateOptions = () => '<option value="">Any date</option>' + DATES.map(([k, t, none]) => `<optgroup label="${t}">${[[0, 'any time'], [1, 'today'], [7, 'last 7 days'], [30, 'last 30 days']].filter(x => x[0] || k !== 'added').map(([n, l]) => `<option value="${k}:${n}">${t}: ${l}</option>`).join('')}${none ? `<option value="${k}:-">${none}</option>` : ''}</optgroup>`).join('');
-const dated = (p, f) => {
-  if (!f) return true;
-  const [k, n] = f.split(':'), v = String((k === 'added' ? p.meta.added : p[k]) || '').slice(0, 10);
-  if (n === '-') return !v;
-  if (n === '0') return !!v;
-  const d = new Date(today() + 'T12:00'); d.setDate(d.getDate() - n + 1);
-  return v >= new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
+// what the list can be sorted by, and whether the first pick runs upwards
+const SORTS = { added: ['Date added', -1, 'Added'], opened: ['Last opened', -1, 'Opened'], annotated: ['Last annotated', -1, 'Annotated'], title: ['Title', 1], status: ['Status', 1], open: ['Open questions', -1], secs: ['Reading time', -1] };
 const papersOnly = () => S.papers.filter(p => !p.book);
 export function viewPapers(params) {
   const st = JSON.parse(sessionStorage.getItem('pd.filter') || '{}'); if (params.get('tag')) st.tag = params.get('tag');
@@ -26,33 +18,36 @@ export function viewPapers(params) {
     <div class="libbar"><input id="fq" type="search" placeholder="Find by title, author or tag" aria-label="Find papers" value="${esc(st.q || '')}">
       <details class="menu stay" id="fm"><summary class="btn">Filter</summary><div class="pop"><div class="form"><label for="fs">Status</label><select id="fs"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <label for="ft">Tag</label><select id="ft">${tagOptions()}</select>
-      <label for="fr">Show</label><select id="fr"><option value="">Everything</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select><label for="fd">Date</label><select id="fd">${dateOptions()}</select></div></div></details><span class="chips" id="fa"></span><span class="sub" id="fc"></span></div>
+      <label for="fr">Show</label><select id="fr"><option value="">Everything</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select></div></div></details><select id="fo" aria-label="Sort by">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">Sort: ${t.toLowerCase()}</option>`).join('')}</select><span class="chips" id="fa"></span><span class="sub" id="fc"></span></div>
     <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> prerequisite</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with Claude</button><button class="btn" id="bs">Move to Books</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
-    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
-  $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || ''; $('#fd').value = st.date || '';
-  let sort = st.sort && st.sort !== 'first' ? st.sort : 'added', dir = st.dir || -1;
+    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added" id="lastd"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
+  $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || '';
+  let sort = SORTS[st.sort] ? st.sort : 'added', dir = st.dir || -1, last = SORTS[sort][2] ? sort : 'added';
+  // the last column shows the date that was sorted by most recently
+  const heads = () => { if (SORTS[sort][2]) last = sort; const h = $('#lastd'); h.dataset.s = last; $('button', h).textContent = SORTS[last][2]; $('#fo').value = sort; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x.dataset.s !== sort ? 'none' : dir > 0 ? 'ascending' : 'descending')); };
   const val = p => ({ title: p.meta.title.toLowerCase(), status: { reading: 0, 'to-read': 1, read: 2 }[p.meta.status], open: p.open, secs: p.secs, opened: p.opened || '', annotated: p.annotated || '', added: String(p.meta.added || '') + p.id })[sort];
-  const ticked = new Set();
+  const day = p => last === 'added' ? p.meta.added : p[last], ticked = new Set();
   const bar = () => { $('#bb').hidden = !ticked.size; $('#bn').textContent = plural(ticked.size, 'paper'); $('#all').checked = !!ticked.size && $$('[data-k]', el).every(c => c.checked); };
   const rows = () => {
-    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, date: $('#fd').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
-    const l = papersOnly().filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'open' ? p.open : f.show === 'fix' ? p.trouble.length : !p.hasPdf)) && dated(p, f.date) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
+    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
+    const l = papersOnly().filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'open' ? p.open : f.show === 'fix' ? p.trouble.length : !p.hasPdf)) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
       .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     // what is filtered shows beside the button, and one click takes it off
-    const set = ['fs', 'ft', 'fr', 'fd'].map(i => $('#' + i)).filter(x => x.value), label = x => x.selectedOptions[0].textContent;
+    const set = ['fs', 'ft', 'fr'].map(i => $('#' + i)).filter(x => x.value), label = x => x.selectedOptions[0].textContent;
     $('#fa').innerHTML = set.map(x => `<button class="pill" data-off="${x.id}" aria-label="Remove the filter ${esc(label(x))}">${esc(label(x))} ×</button>`).join('');
     $$('[data-off]', el).forEach(b => b.addEventListener('click', () => { const x = $('#' + b.dataset.off); x.value = ''; x.dispatchEvent(new Event('input')); $('#fm summary').focus(); }));
     $('#fc').textContent = `${l.length} of ${papersOnly().length}`;
     $('#bib').href = '/api/bibtex?download=1&keys=' + l.map(p => p.id).join(',');
-    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${[esc(byline(p)), !p.hasPdf && 'no PDF', p.linked && 'code', ...p.trouble.map(x => `<a class="fix${x === 'details' ? '' : ' bad'}" href="${paperUrl(p.id)}${x === 'details' ? '?fix=1' : ''}">${{ damaged: 'PDF is damaged, fix it', locked: 'PDF needs a password', details: 'details missing, fill in' }[x]}</a>`)].filter(Boolean).join(' · ')}</small>${p.meta.tags.length || p.first.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.filter(t => !p.first.includes(t)).slice(0, 3).map(t => tagPill(t)).join('')}${p.first.slice(0, 2).map(t => `<a class="pill weak" href="${tagUrl(t)}">${esc(t)} · prerequisite</a>`).join('')}${p.first.length > 2 ? `<span class="sub">+${plural(p.first.length - 2, 'more prerequisite')}</span>` : ''}</div>` : ''}</td>
+    $('#tb').innerHTML = l.map(p => { const done = Object.values(p.pages).filter(s => s >= 20).length; return `<tr class="st-${esc(p.meta.status)}"><td><input type="checkbox" data-k="${p.id}" aria-label="Tick ${esc(p.meta.title)}"${ticked.has(p.id) ? ' checked' : ''}></td><td><a href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${[esc(byline(p)), !p.hasPdf && 'no PDF', p.linked && 'code', ...p.trouble.map(x => `<a class="fix${x === 'details' ? '' : ' bad'}" href="${paperUrl(p.id)}${x === 'details' ? '?fix=1' : ''}">${{ damaged: 'PDF is damaged, fix it', locked: 'PDF needs a password', details: 'details missing, fill in' }[x]}</a>`)].filter(Boolean).join(' · ')}</small>${p.meta.tags.length || p.first.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.filter(t => !p.first.includes(t)).slice(0, 3).map(t => tagPill(t)).join('')}${p.first.slice(0, 2).map(t => `<a class="pill weak" href="${tagUrl(t)}">${esc(t)} · prerequisite</a>`).join('')}${p.first.length > 2 ? `<span class="sub">+${plural(p.first.length - 2, 'more prerequisite')}</span>` : ''}</div>` : ''}</td>
       <td>${statusSelect(p)}</td><td>${p.open ? `<a class="pill open" href="${paperUrl(p.id, 0, 0, 'questions')}">${p.open} open</a>` : S.questions.some(q => q.paper === p.id) ? '<span class="pill answered">all answered</span>' : ''}</td>
-      <td style="white-space:nowrap">${p.secs ? dur(p.secs) : ''}${p.place?.of ? `<div class="pbar" title="${done} of ${p.place.of} pages read"><i style="width:${Math.min(100, done / p.place.of * 100)}%"></i></div>` : ''}</td><td class="sub" style="white-space:nowrap" title="${esc(p.meta.added || '')}">${esc(when(p.meta.added))}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty">${papersOnly().length ? 'No matches.' : 'No papers yet. “Add papers” takes a whole folder of PDFs at once.'}</td></tr>`;
+      <td style="white-space:nowrap">${p.secs ? dur(p.secs) : ''}${p.place?.of ? `<div class="pbar" title="${done} of ${p.place.of} pages read"><i style="width:${Math.min(100, done / p.place.of * 100)}%"></i></div>` : ''}</td><td class="sub" style="white-space:nowrap" title="${esc(String(day(p) || '').replace('T', ' ').slice(0, 16))}">${esc(when(day(p)))}</td></tr>`; }).join('') || `<tr><td colspan="7" class="empty">${papersOnly().length ? 'No matches.' : 'No papers yet. “Add papers” takes a whole folder of PDFs at once.'}</td></tr>`;
     wireStatus($('#tb'), rows); bar();
     $$('[data-k]', el).forEach(c => c.addEventListener('change', () => { c.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k); bar(); }));
   };
   ['#fq', '#fs', '#ft', '#fr'].forEach(s => $(s).addEventListener('input', rows));
-  $('#fd').addEventListener('input', () => { sort = $('#fd').value.split(':')[0] || 'added'; dir = -1; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x.dataset.s === sort ? 'descending' : 'none')); rows(); });  // newest first by that date
-  $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => { dir = sort === h.dataset.s ? -dir : h.dataset.s === 'title' ? 1 : -1; sort = h.dataset.s; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x !== h ? 'none' : dir > 0 ? 'ascending' : 'descending')); rows(); }));
+  const sortBy = (k, d) => { sort = k; dir = d; heads(); rows(); };
+  $('#fo').addEventListener('input', e => sortBy(e.target.value, SORTS[e.target.value][1]));
+  $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => sortBy(h.dataset.s, sort === h.dataset.s ? -dir : SORTS[h.dataset.s][1])));
   $('#all').addEventListener('change', e => { $$('[data-k]', el).forEach(c => e.target.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k)); rows(); });
   $('#bc').addEventListener('click', () => ticked.size > 8 ? toast('Tick 8 papers or fewer to compare them.') : askClaude('compare', [...ticked]));
   $('#bs').addEventListener('click', guard(async () => { if (await toBooks([...ticked])) { ticked.clear(); rows(); } }));
@@ -60,7 +55,7 @@ export function viewPapers(params) {
   $('#bx').addEventListener('click', () => { ticked.clear(); rows(); });
   const tagAll = guard(async () => { const n = $('#bt').value.trim(); if (!n) return $('#bt').focus(); for (const t of n.split(',').map(s => s.trim()).filter(Boolean)) await api('tag/papers', { name: t, keys: [...ticked], first: $('#bf').checked }); await refresh(); const f = $('#ft').value; $('#ft').innerHTML = tagOptions(); $('#ft').value = f; toast(`Tagged ${plural(ticked.size, 'paper')}`); $('#bt').value = ''; rows(); });
   $('#ba').addEventListener('click', tagAll); $('#bt').addEventListener('keydown', e => e.key === 'Enter' && tagAll());
-  $('#add').addEventListener('click', () => addPapers(rows)); rows();
+  $('#add').addEventListener('click', () => addPapers(rows)); heads(); rows();
   if (params.get('add')) addPapers(rows);
 }
 

@@ -2,6 +2,8 @@
 
 A small app for reading research papers without losing your place. It runs on your own computer, keeps everything as plain files, and needs no account or subscription.
 
+![A paper open in Casebook, with a highlighted passage and two numbered questions beside it](docs/reading.png)
+
 ## Why I built this
 
 I struggled with reading literature at the start of my undergraduate research on drone swarms. Four things kept getting in the way:
@@ -27,6 +29,43 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | Videos that explained something well | **Videos** keeps YouTube links in categories that open and close. The title fills itself in, a link that starts at a certain moment keeps it, and each one can have a note. |
 | Scripts, animations and simulations of a paper's results, kept with the paper | Every paper gets a code folder, split into mine and the authors'. A file can be linked to the figure it reproduces, and all of them sit in one working directory. Scripts written with the Claude skill use the authors' data, the paper's tables or a simulation, say which at the top, and mark every guess. |
 | To see how long I spend reading | Statistics show time per day, per paper and on detours. The clock ignores a quick look at a paper and starts once you're actually reading. |
+
+## A look around
+
+**One question, start to finish:** the passage that raised it, places to look it up, what you learned, and its follow-ups.
+
+![A question's page in Casebook](docs/question.png)
+
+**All your papers in one list,** tinted by status: blue while you're reading, green when you've finished.
+
+![The Papers page in Casebook](docs/papers.png)
+
+**Ready messages for Claude,** which you can edit, hide or add to.
+
+![The Claude skills page in Casebook](docs/skills.png)
+
+The open paper in these pictures is made up for them. There's a light theme too.
+
+## Other apps, and what this one does differently
+
+These are good at things Casebook doesn't try to do. What they do is taken from their own sites, in December 2026.
+
+| App | Choose it when you want to |
+|---|---|
+| [Zotero](https://www.zotero.org/support/quick_start_guide) | Save references from the browser, cite them in Word, LibreOffice or Google Docs, and share a library with a group. It's free, and has a PDF reader with highlights and notes. |
+| [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) (NotebookLM) | Ask an AI questions inside the app and get answers from the sources you uploaded. |
+| [LiquidText](https://www.liquidtext.net/features) | Pull excerpts into a workspace beside the document, each a tap away from where it came from. |
+| [Readwise Reader](https://readwise.io/read) | Read articles, newsletters, PDFs, EPUBs and videos in one paid app, on any device. |
+
+Casebook is built around the questions a paper raises, more than the library or the AI:
+
+- **A question is something you follow and finish.** It has a place in the paper, numbered follow-ups, a way back to the line you left, and a spot for what you learned.
+- **Time spent on detours is counted** apart from time spent reading.
+- **Your words and Claude's stay apart**, and Claude's notes all come in one format. Claude itself isn't built in: you copy a message into a chat and paste the note back.
+- **Scripts sit with the paper**, linked to the figure they reproduce.
+- **It's small and local.** There's no account, and everything is a plain file on your computer.
+
+It doesn't sync between devices, share a library or insert citations into Word. It can work beside Zotero, since it reads and exports BibTeX.
 
 ## Get started
 
