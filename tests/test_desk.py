@@ -631,29 +631,70 @@ class Clock(DeskCase):
 
 
 class Code(DeskCase):
+    def codes(self):
+        return {c["id"]: c for c in self.call("state")["codes"]}
+
+    def add(self, name, title=None, raw=b"print(1)", **k):
+        f = self.call(f"code/file?name={name}", raw=raw)["file"]
+        return self.call("code", {"file": f, "title": title or name, **k})["id"]
+
     def test_files_and_links(self):
-        k = self.paper()
-        self.call(f"code/file?key={k}&by=mine&name=plot.py", raw=b"print(1)")
-        r = self.call(f"code/file?key={k}&by=mine&name=plot.py", raw=b"print(2)")
-        self.assertEqual(r["path"], "mine/plot-2.py")
-        self.call(f"code/file?key={k}&by=authors&name=..%2F..%2Fdemo.html", raw=b"<script>1</script>")
-        self.call("code/link", {"key": k, "path": "mine/plot.py", "result": "Fig. 5", "page": 6, "state": "matches"}, "PUT")
-        f = {x["path"]: x for x in self.call("code?key=" + k)["files"]}
-        self.assertEqual(set(f), {"mine/plot.py", "mine/plot-2.py", "authors/demo.html"})
-        self.assertEqual((f["mine/plot.py"]["result"], f["mine/plot.py"]["by"]), ("Fig. 5", "mine"))
-        (self.d.code_dir(k) / "mine/plot.py").unlink()
-        self.assertTrue(next(x for x in self.call("code?key=" + k)["files"] if x["path"] == "mine/plot.py")["missing"])
-        resp, _ = self.call(f"/code/{k}/authors/demo.html", full=True)
+        a, b = self.add("plot.py", "Plot", category="Planning"), self.add("plot.py", "Plot again", b"print(2)", category="planning ")
+        self.assertEqual([(self.codes()[i]["file"], self.codes()[i]["kind"], self.codes()[i]["category"]) for i in (a, b)], [("files/plot.py", "script", "Planning"), ("files/plot-2.py", "script", "Planning")])
+        g = self.call("code", {"link": "github.com/some/robot.git/", "title": "Robot", "text": "A good planner"})["id"]
+        self.assertEqual((self.codes()[g]["link"], self.codes()[g]["kind"]), ("https://github.com/some/robot", "link"))
+        self.assertIn("already", self.fails(400, "code", {"link": "https://github.com/Some/robot", "title": "again"}))
+        for bad in ({"link": "javascript:alert(1)", "title": "x"}, {"link": "", "title": "x"}, {"link": "https://github.com/a/b", "title": " "}, {"file": "../papers", "title": "x"}, {"file": "files/none.py", "title": "x"}):
+            self.fails(400, "code", bad)
+        self.call("code", {"id": a, "title": "Plot it", "category": "Drawing", "text": "Fast", "file": "files/plot-2.py"}, "PUT")
+        c = self.codes()[a]
+        self.assertEqual((c["title"], c["file"], c["category"], c["text"]), ("Plot it", "files/plot.py", "Drawing", "Fast"))  # an edit can't swap the file
+        self.call("code/category", {"from": "Planning", "to": "drawing"})
+        self.assertEqual({self.codes()[i]["category"] for i in (a, b)}, {"Drawing"})
+        self.assertEqual([h["id"] for h in self.call("search?q=planner") if h["kind"] == "code"], [g])
+        name = self.call("backups", {})["name"]
+        self.call(f"item?kind=code&id={a}", method="DELETE")
+        self.assertFalse((self.d.root / "code/files/plot.py").exists())
+        self.assertEqual(next((self.d.root / ".trash").glob("*plot.py")).read_bytes(), b"print(1)")
+        self.call("restore", {"name": name})
+        self.assertEqual((len(self.codes()), self.call("/code/files/plot.py")), (3, b"print(1)"))
+        (self.d.root / "code/files/plot.py").unlink()
+        self.assertTrue(self.codes()[a]["missing"])
+
+    def test_pages_are_walled_off(self):
+        self.add("..%2F..%2Fdemo.html", raw=b"<script>1</script>")
+        resp, _ = self.call("/code/files/demo.html", full=True)
+        self.assertRegex(resp.url, r"/code/~[\w\-]{20,}/files/demo.html$")  # so that it can load what's beside it
         self.assertTrue(resp.headers["Content-Security-Policy"].startswith("sandbox"))
         self.assertNotIn("allow-same-origin", resp.headers["Content-Security-Policy"])
 
     def test_nothing_outside_the_folder(self):
         k = self.paper()
-        self.d.setup_code(k)
-        self.fails(400, f"/code/{k}/..%2F..%2Fpapers%2F{k}%2Fpaper.md")
-        (self.d.code_dir(k) / "authors/link").symlink_to("/etc")
-        self.fails(400, f"/code/{k}/authors/link/hostname")
-        self.assertEqual(self.call("code?key=" + k)["files"], [])
+        self.fails(400, f"/code/..%2Fpapers%2F{k}%2Fpaper.md")
+        (self.d.root / "code/files/link").symlink_to("/etc")
+        self.fails(400, "/code/files/link/hostname")
+        self.fails(400, "code", {"file": "files/link", "title": "x"})
+
+    def test_code_kept_with_papers_moves_over(self):
+        """Earlier versions had code/<paper>/mine and authors, with links.json."""
+        k, long = self.paper(title="Mapping: a study"), self.paper(title="Swarms in the dark: " + "how they find their way " * 4)
+        old = self.d.root / "code" / k
+        for f in (f"{k}/mine/plot.py", f"{k}/authors/repo/src/main.py", f"{k}/authors/.DS_Store", f"{long}/mine/a.py", "gone2020paper/mine/b.py"):
+            p = self.d.root / "code" / f
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("print(3)")
+        (old / "links.json").write_text(json.dumps({"mine/plot.py": {"result": "Fig. 5", "page": 6, "state": "matches", "run": "python3 plot.py --fast", "source": "Table 1", "note": "Mine"}, "authors/repo/src/main.py": {"result": "Fig. 6"}, "mine/lost.py": {"result": "Fig. 7"}}))
+        for _ in range(2):  # opening it again changes nothing
+            self.d.gather_code()
+        c = {x["title"]: x for x in self.codes().values()}
+        self.assertEqual(set(c), {"Fig. 5", "Fig. 6", "repo", "a.py", "b.py"})
+        self.assertEqual({t: x["category"] for t, x in c.items()}, {"Fig. 5": "Mapping: a study", "Fig. 6": "Mapping: a study", "repo": "Mapping: a study", "a.py": "Swarms in the dark", "b.py": "gone2020paper"})
+        self.assertEqual((c["Fig. 5"]["run"], c["Fig. 5"]["text"]), ("python3 plot.py --fast", "Mine\nFrom p. 6 of the paper.\nMatches the paper.\nData from: Table 1"))
+        self.assertEqual((c["repo"]["kind"], c["repo"]["text"]), ("folder", "The authors' file."))
+        self.assertEqual(self.call(f"/code/{k}/mine/plot.py"), b"print(3)")  # the files stay where they were
+        self.call(f"item?kind=code&id={c['Fig. 5']['id']}", method="DELETE")
+        self.d.gather_code()
+        self.assertNotIn("Fig. 5", {x["title"] for x in self.codes().values()})  # deleted stays deleted
 
 
 class Papers(DeskCase):

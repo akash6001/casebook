@@ -12,8 +12,8 @@ read, searched, backed up and edited without this app:
   claude-notes/<id>.md         a pasted note: Claude's words, then your own words
   skills/<id>.md               a Claude skill you wrote, changed or hid
   videos/<id>.md               a YouTube link, its category and your note
-  code/<key>/mine|authors/     scripts, animations, simulations
-  code/<key>/links.json        which result each file reproduces
+  code/<id>.md                 a script or a GitHub link, its category and your note
+  code/files/                  the scripts, animations and simulations themselves
   reading/log-YYYY-MM.json     active reading time
   .trash/                      whatever you deleted
 """
@@ -187,6 +187,15 @@ CODE_KINDS = {"animation": "gif mp4 webm mov apng".split(), "picture": "png jpg 
               "data": "csv npz npy mat json yaml yml txt bag mcap pkl h5".split()}
 
 
+def short_name(title: str) -> str:
+    """A paper's title, short enough to name a category."""
+    title = re.sub(r"\s+", " ", title).strip()
+    if len(title) <= 60:
+        return title
+    head = title.split(":")[0].strip()
+    return head if 3 <= len(head) <= 60 else title[:59].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+
+
 def code_kind(name: str) -> str:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     return next((k for k, v in CODE_KINDS.items() if ext in v), "file")
@@ -238,11 +247,7 @@ class Desk:
             (self.root / f).mkdir(parents=True, exist_ok=True)
         (self.root / ".cache" / "words").mkdir(parents=True, exist_ok=True)
         self.convert_concepts()
-        rd = self.root / "code" / "README.md"
-        if not rd.exists():
-            rd.write_text("# Paper code\n\nOne folder per paper, named by its key. `mine/` is what you wrote, `authors/` is what "
-                          "came with the paper.\n`links.json` records which result each file reproduces; Casebook writes it.\n"
-                          "Casebook never runs anything in here.\n", encoding="utf-8")
+        self.gather_code()
 
     # ----- files -----
     def write(self, p: Path, text: str):
@@ -275,7 +280,7 @@ class Desk:
         return {"paper": self.root / "papers" / i / "paper.md", "question": self.root / "questions" / f"{i}.md",
                 "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md",
                 "term": self.root / "terms" / f"{i}.md", "skill": self.root / "skills" / f"{i}.md",
-                "video": self.root / "videos" / f"{i}.md"}[kind]
+                "video": self.root / "videos" / f"{i}.md", "code": self.root / "code" / f"{i}.md"}[kind]
 
     def need(self, kind, i) -> Path:
         p = self.path(kind, i)
@@ -286,7 +291,7 @@ class Desk:
     def ids(self, kind):
         if kind == "paper":
             return sorted(p.parent.name for p in (self.root / "papers").glob("*/paper.md"))
-        return sorted(p.stem for p in self.path(kind, "x").parent.glob("*.md") if not p.name.startswith("."))
+        return sorted(p.stem for p in self.path(kind, "x").parent.glob("*.md") if not p.name.startswith(".") and (kind, p.stem) != ("code", "README"))
 
     def free_id(self, kind, base):
         i, n = base, 2
@@ -314,6 +319,10 @@ class Desk:
         dst = self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}-{src.name}"
         dst.parent.mkdir(exist_ok=True)
         with self.lock:
+            code = self.code(i) if kind == "code" else {}
+            if code.get("file") and not code["missing"] and not any(c["file"] == code["file"] and c["id"] != i for c in self.codes()):
+                f = self.code_path(code["file"])
+                shutil.move(str(f), str(dst.with_name(f"{dst.stem}-{f.name}")))
             shutil.move(str(src), str(dst))
         return dst
 
@@ -755,75 +764,107 @@ class Desk:
             self.write(p, raw[:m.end()] + join_own(claude, own))
 
     # ----- code -----
-    def code_dir(self, key) -> Path:
-        return self.root / "code" / self.check_id(key)
-
-    def code_path(self, key, rel) -> Path:
-        base = self.code_dir(key).resolve()
-        p = (base / rel).resolve()
+    def code_path(self, rel) -> Path:
+        base = (self.root / "code").resolve()
+        p = (base / str(rel)).resolve()
         if base not in p.parents:
-            raise ValueError("that path is outside the paper's code folder")
+            raise ValueError("that path is outside the code folder")
         return p
 
-    def setup_code(self, key) -> Path:
-        self.need("paper", key)
-        d = self.code_dir(key)
-        for s in ("mine", "authors"):
-            (d / s).mkdir(parents=True, exist_ok=True)
-        return d
+    def code(self, i) -> dict:
+        m, body, _ = self.read(self.need("code", i))
+        link, rel = str(m.get("link") or ""), str(m.get("file") or "")
+        out = {"id": i, "title": str(m.get("title") or i), "link": link if re.match(r"https?://", link) else "", "file": rel, "run": str(m.get("run") or ""),
+               "category": str(m.get("category") or ""), "added": str(m.get("added") or ""), "text": body.strip(), "kind": "link", "size": 0, "missing": False}
+        if rel:
+            try:
+                p = self.code_path(rel)
+                out.update(kind="folder" if p.is_dir() else code_kind(p.name), size=0 if p.is_dir() else p.stat().st_size)
+            except (OSError, ValueError):
+                out.update(kind=code_kind(rel), missing=True)
+        return out
 
-    def code(self, key, limit=400) -> dict:
-        d = self.code_dir(key)
-        links = self.json(d / "links.json", {}) if d.exists() else {}
-        files, more = [], False
-        for side in ("mine", "authors"):
-            for dp, dn, fn in os.walk(d / side):  # does not follow links out of the folder
-                dn[:] = sorted(x for x in dn if x not in CODE_SKIP and not x.startswith("."))
-                for f in sorted(fn):
-                    if f in CODE_SKIP or f.startswith("."):
-                        continue
-                    p = Path(dp) / f
-                    rel = p.relative_to(d).as_posix()
-                    if len(files) >= limit and rel not in links:
-                        more = True
-                        continue
-                    try:
-                        st = p.stat()
-                    except OSError:
-                        continue
-                    files.append({"path": rel, "by": side, "kind": code_kind(f), "size": st.st_size, "mtime": st.st_mtime,
-                                  **links.get(rel, {})})
-        have = {f["path"] for f in files}
-        missing = [{"path": r, "by": r.split("/")[0], "kind": code_kind(r), "missing": True, **l} for r, l in links.items() if r not in have]
-        return {"dir": str(d), "exists": d.exists(), "files": files + missing, "more": more}
+    def codes(self) -> list:
+        return sorted((c for c in map(self.code, self.ids("code")) if c["link"] or c["file"]), key=lambda c: fold(c["title"]))
 
-    def link_code(self, key, b):
-        rel = str(b.get("path") or "")
-        if rel.split("/")[0] not in ("mine", "authors"):
-            raise ValueError("Files live in mine/ or authors/.")
-        self.code_path(key, rel)
+    @staticmethod
+    def code_link(link) -> str:
+        link = str(link or "").strip()
+        if re.match(r"(www\.)?(gist\.)?github\.com/", link, re.I):
+            link = "https://" + link
+        if not re.fullmatch(r"https?://[^\s/]+\.[^\s/]+(/\S*)?", link):
+            raise ValueError("Paste a link such as https://github.com/owner/repository.")
+        return link.split("#")[0].rstrip("/").removesuffix(".git") if "github.com/" in link.lower() and "#" not in link else link
+
+    def save_code(self, b) -> str:
+        line = lambda k: re.sub(r"\s+", " ", str(b.get(k) or "")).strip()[:200]
+        if not line("title"):
+            raise ValueError("Give it a title first.")
         with self.lock:
-            p = self.code_dir(key) / "links.json"
-            links = self.json(p, {})
-            it = {k: b[k] for k in ("result", "page", "state", "run", "note", "source") if b.get(k)}
-            if it:
-                links[rel] = it
+            i = b.get("id") or ""
+            old = self.code(i) if i else {}
+            if old.get("file"):
+                where = {"file": old["file"], **({"run": old["run"]} if old["run"] else {})}
+            elif b.get("file") and not i:
+                if not self.code_path(b["file"]).exists():
+                    raise ValueError("The file is gone. Add it again.")
+                where = {"file": str(b["file"])}
             else:
-                links.pop(rel, None)
-            self.dump(p, links)
+                where = {"link": self.code_link(b.get("link"))}
+                if any(c["link"].lower() == where["link"].lower() and c["id"] != i for c in self.codes()):
+                    raise ValueError("You already have this link.")
+            meta = {"title": line("title"), **where, "category": self.category_name(b.get("category"), "code"), "added": old.get("added") or time.strftime("%Y-%m-%d")}
+            i = i or self.free_id("code", slugify(meta["title"])[:50].strip("-"))
+            self.write(self.path("code", i), dump_md(meta, "\n" + str(b.get("text") or "").strip() + "\n"))
+        return i
 
-    def add_code(self, key, by, name, data: bytes) -> str:
-        if by not in ("mine", "authors"):
-            raise ValueError("Say whether the file is yours or the authors'.")
-        self.setup_code(key)
+    def add_code(self, name, data: bytes) -> str:
         name = re.sub(r"[^\w.\- ]", "_", Path(name.replace("\\", "/")).name).strip(". ") or "file"
         stem, dot, ext = name.rpartition(".") if "." in name else (name, "", "")
-        n, rel = 2, f"{by}/{name}"
+        n, rel = 2, f"files/{name}"
         with self.lock:
-            while self.code_path(key, rel).exists():
-                rel, n = f"{by}/{stem}-{n}{dot}{ext}", n + 1
-            self.code_path(key, rel).write_bytes(data)
+            while self.code_path(rel).exists():
+                rel, n = f"files/{stem}-{n}{dot}{ext}", n + 1
+            p = self.code_path(rel)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(data)
         return rel
+
+    def gather_code(self):
+        """Earlier versions kept code with each paper, in code/<key>/mine and authors. The files stay where they are,
+        so nothing that uses them breaks, and each one gets a place on the Code page."""
+        (self.root / "code" / "files").mkdir(parents=True, exist_ok=True)
+        rd = self.root / "code" / "README.md"
+        if not rd.exists() or rd.read_text(encoding="utf-8", errors="replace").startswith("# Paper code"):
+            rd.write_text("# Code\n\nYour scripts, animations and simulations are in `files/`. Each `.md` file here holds one entry of the Code page:\n"
+                          "its title, category and note, with the file or link it is for. Folders named after a paper are from an earlier version.\n"
+                          "Casebook never runs anything in here.\n", encoding="utf-8")
+        have = None
+        for d in sorted(p for p in (self.root / "code").iterdir() if p.is_dir() and not p.name.startswith(".") and any((p / s).is_dir() for s in ("mine", "authors"))):
+            links = self.json(d / "links.json", {})
+            found = [r for r in links if r.split("/")[0] in ("mine", "authors")]
+            for side in ("mine", "authors"):
+                found += [f"{side}/{p.name}" for p in (sorted((d / side).iterdir()) if (d / side).is_dir() else []) if p.name not in CODE_SKIP and not p.name.startswith(".")]
+            have = {c["file"] for c in self.codes()} if have is None else have
+            for rel in dict.fromkeys(found):
+                full = f"{d.name}/{rel}"
+                try:
+                    p = self.code_path(full)
+                    if full in have or not p.exists() or p.is_dir() and not any(p.iterdir()):
+                        continue
+                except (OSError, ValueError):
+                    continue
+                x = links.get(rel) if isinstance(links.get(rel), dict) else {}
+                try:
+                    paper = str(self.read(self.path("paper", d.name))[0].get("title") or d.name)
+                except (OSError, ValueError):
+                    paper = d.name
+                said = [x.get("note"), x.get("page") and f"From p. {x['page']} of the paper.", {"matches": "Matches the paper.", "partly": "Partly matches the paper.", "differs": "Doesn't match the paper."}.get(x.get("state")),
+                        x.get("source") and f"Data from: {x['source']}", rel.startswith("authors/") and "The authors' file."]
+                name = short_name(paper)
+                meta = {"title": str(x.get("result") or p.name)[:200], "file": full, **({"run": x["run"]} if x.get("run") else {}), "category": self.category_name(name, "code"), "added": time.strftime("%Y-%m-%d")}
+                self.write(self.path("code", self.free_id("code", slugify(meta["title"])[:50].strip("-"))), dump_md(meta, "\n" + "\n".join(str(s) for s in said if s) + "\n"))
+                have.add(full)
 
     # ----- glossary -----
     def term(self, i) -> dict:
@@ -926,10 +967,13 @@ class Desk:
     def have_video(self, link, start, but="") -> str:
         return next((v["id"] for v in self.videos() if (v["link"], v["start"]) == (link, start) and v["id"] != but), "")
 
-    def category_name(self, name) -> str:
+    def category_name(self, name, kind="video") -> str:
         """The category as it's already written, or a tidy new name."""
         name = re.sub(r"\s+", " ", str(name or "")).strip()[:60].strip()
-        return next((v["category"] for v in self.videos() if v["category"].lower() == name.lower()), name)
+        return next((v["category"] for v in self.shelf(kind) if v["category"].lower() == name.lower()), name)
+
+    def shelf(self, kind) -> list:
+        return self.videos() if kind == "video" else self.codes()
 
     def save_video(self, b) -> str:
         link, start = biblio.youtube_link(b.get("link"))
@@ -948,14 +992,14 @@ class Desk:
             self.write(self.path("video", i), dump_md(meta, "\n" + str(b.get("text") or "").strip() + "\n"))
         return i
 
-    def rename_category(self, old, new):
-        """Rename a category, merge it into another, or remove it (new = ""). Its videos always stay."""
+    def rename_category(self, old, new, kind="video"):
+        """Rename a category, merge it into another, or remove it (new = ""). What's in it always stays."""
         with self.lock:
             into = re.sub(r"\s+", " ", str(new or "")).strip()[:60].strip()
-            into = next((v["category"] for v in self.videos() if v["category"].lower() == into.lower() and v["category"] != old), into)
-            for v in self.videos():
+            into = next((v["category"] for v in self.shelf(kind) if v["category"].lower() == into.lower() and v["category"] != old), into)
+            for v in self.shelf(kind):
                 if old and v["category"] == old:
-                    self.edit("video", v["id"], {"category": into})
+                    self.edit(kind, v["id"], {"category": into})
 
     # ----- when things were last touched -----
     @staticmethod
@@ -1013,7 +1057,7 @@ class Desk:
     RESETS = {"time", "progress", "highlights", "questions", "notes", "claude"}
 
     def reset(self, keys, what) -> str:
-        """Start papers over. The PDF, details, tags and code stay, and what is cleared is kept in .trash.
+        """Start papers over. The PDF, details and tags stay, and what is cleared is kept in .trash.
         "time" is the reading time and the page you were on, so the paper no longer counts as started.
         "progress" is that, when it was opened, and any status. keys=None clears the time of everything."""
         what = set(what)
@@ -1103,16 +1147,14 @@ class Desk:
         papers = []
         for k in self.ids("paper"):
             p = self.paper(k)
-            d = self.code_dir(k)
-            links = self.json(d / "links.json", {}) if d.exists() else {}
             p.pop("body")
             p.update(secs=secs.get(k, 0), pages=pages.get(k, {}), place=places.get(k), opened=opened.get(k) or (places.get(k) or {}).get("at", ""), annotated=self.annotated(k), trouble=self.trouble(k, p["meta"], seen), first=list(p["meta"]["prereqs"]),
-                     open=sum(q["paper"] == k and q["status"] == "open" for q in questions), hasCode=d.exists(), linked=len(links))
+                     open=sum(q["paper"] == k and q["status"] == "open" for q in questions))
             papers.append(p)
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
         return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim,
                 "folders": self.folders(papers),
-                "videos": self.videos(),
+                "videos": self.videos(), "codes": self.codes(),
                 "skills": [self.skill(i) for i in self.ids("skill")],
                 "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: fold(t["title"]))}
 
@@ -1206,6 +1248,8 @@ class Desk:
             consider("term", i, x["title"], x["aka"] + " " + x["text"])
         for x in self.videos():
             consider("video", x["id"], x["title"], x["text"], extra=x["channel"] + " " + x["category"])
+        for x in self.codes():
+            consider("code", x["id"], x["title"], x["text"], extra=" ".join([x["category"], x["file"].split("/")[-1], x["link"]]))
         for i in self.ids("note"):
             x = self.note(i)
             consider("note", i, x["title"], x["claude"] + " " + x["own"])

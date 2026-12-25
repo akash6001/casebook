@@ -1,4 +1,4 @@
-// The PDF reader: highlights, margin notes, question pins, code pins.
+// The PDF reader: highlights, margin notes, question pins, links.
 import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
 import { guessTitle, joined, oldGuess } from './pdftext.js';
 import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
@@ -72,7 +72,7 @@ export async function openReader(d, params, hooks) {
   }
   function marks(n) {
     const div = divs[n - 1]; if (!div || !done.has(n)) return;
-    $$('.hl,.ql1,.qpin,.cpin', div).forEach(x => x.remove());
+    $$('.hl,.ql1,.qpin', div).forEach(x => x.remove());
     const put = (tag, cls, css, text = '') => { const e = document.createElement(tag); e.className = cls; Object.assign(e.style, css); e.textContent = text; div.append(e); return e; };
     for (const a of ann.items.filter(a => a.page === n)) {
       const bg = COLORS[a.color] || COLORS.yellow;
@@ -86,8 +86,6 @@ export async function openReader(d, params, hooks) {
       const p = put('a', 'qpin ' + q.status, { top: y * 100 + '%' }, num.get(q.id) + (q.status === 'answered' ? ' ✓' : ''));
       p.href = '#/question/' + q.id; p.dataset.q = q.id; p.title = q.title; p.setAttribute('aria-label', `Question ${num.get(q.id)}: ${q.title}`); p.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); questionBox(q.id, p.getBoundingClientRect()); });
     }
-    const cs = hooks.code().filter(f => +f.page === n);
-    if (cs.length) { const p = put('a', 'cpin', {}, '▶ ' + cs.length); p.href = paperUrl(d.id, 0, 0, 'code'); p.title = 'Code for this page: ' + cs.map(f => f.result || f.path).join(', '); p.addEventListener('click', e => { e.preventDefault(); hooks.side(); hooks.tab('code'); }); }
   }
   function list() {
     $('#annc').textContent = ann.items.length ? `(${ann.items.length})` : '';

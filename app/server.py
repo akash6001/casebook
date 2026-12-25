@@ -5,6 +5,7 @@ import json
 import mimetypes
 import os
 import re
+import secrets
 import sys
 import shlex
 import time
@@ -27,6 +28,7 @@ TEXTY = re.compile(r"\.(py|m|jl|r|js|mjs|ts|c|cc|cpp|h|hpp|rs|sh|java|lua|xml|ur
 
 
 # how to start this app again, shown when a page loses it
+PASS = secrets.token_urlsafe(16)
 START = f"cd {shlex.quote(str(Path(__file__).resolve().parent.parent))} && python3 desk.py" + "".join(" " + shlex.quote(a) for a in sys.argv[1:] if a != "--no-browser")
 
 
@@ -103,8 +105,9 @@ def make_handler(desk: Desk):
             if host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
                 return False
             origin = self.headers.get("Origin")
-            # an authors' page runs walled off, so its own scripts and pictures count as cross-site
-            if re.match(r"/code/[\w\-]+/authors/", self.path) and not write:
+            # A page from the code folder runs walled off, so its own scripts and pictures count as cross-site.
+            # Its address holds a password for this run, which other websites can't guess.
+            if self.path.startswith(f"/code/~{PASS}/") and not write:
                 return True
             if self.headers.get("Sec-Fetch-Site") == "cross-site" and (write or self.headers.get("Sec-Fetch-Mode") != "navigate"):
                 return False
@@ -136,16 +139,16 @@ def make_handler(desk: Desk):
                     p = desk.pdf(desk.check_id(path[5:]))
                     return self.file(p, ctype="application/pdf") if p else self.ok({"error": "no PDF"}, 404)
                 if path.startswith("/code/"):
-                    key, _, rel = path[6:].partition("/")
-                    rel = urllib.parse.unquote(rel)
-                    p = desk.code_path(key, rel)
+                    rel = path[6:].removeprefix(f"~{PASS}/")
+                    p = desk.code_path(urllib.parse.unquote(rel))
                     if q.get("source"):
                         if not TEXTY.search(p.name) or p.stat().st_size > 2_000_000:
                             raise ValueError("This file can't be shown as text here. Open it in your editor.")
                         return self.file(p, ctype="text/plain; charset=utf-8")
-                    # A page from someone else's code runs walled off: it can't read or change anything here.
-                    wall = {} if rel.startswith("mine/") else {"Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock"}
-                    return self.file(p, wall)
+                    if rel == path[6:] and p.is_file() and re.search(r"\.html?$", p.name, re.I):
+                        return self.reply(b"", "text/plain", 302, {"Location": f"/code/~{PASS}/{rel}"})
+                    # A page runs walled off, because it may be someone else's: it can't read or change anything here.
+                    return self.file(p, {"Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock"})
                 rel = urllib.parse.unquote(path.lstrip("/")) or "index.html"
                 p = (WEB / rel).resolve()
                 if WEB not in p.parents:
@@ -179,7 +182,7 @@ def make_handler(desk: Desk):
         def get_paper(self, q):
             p = desk.paper(q["key"])
             ann = desk.json(desk.path("paper", q["key"]).parent / "annotations.json", {"items": []})
-            self.ok({**p, "annotations": ann, "needText": desk.needs_text(q["key"]), "code": desk.code(q["key"])})
+            self.ok({**p, "annotations": ann, "needText": desk.needs_text(q["key"])})
 
         def put_paper(self, b, q):
             m = {k: v for k, v in (b.get("meta") or {}).items() if re.fullmatch(r"[a-z]+", k) and k not in ("key", "pdf")}
@@ -284,7 +287,7 @@ def make_handler(desk: Desk):
             self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
 
         def delete_item(self, b, q):
-            if q.get("kind") not in ("paper", "question", "note", "term", "skill", "video"):
+            if q.get("kind") not in ("paper", "question", "note", "term", "skill", "video", "code"):
                 raise ValueError("unknown kind")
             self.ok({"trash": str(desk.trash(q["kind"], q["id"]))})
 
@@ -352,19 +355,18 @@ def make_handler(desk: Desk):
             desk.edit_note(b["id"], str(b.get("own") or ""), b.get("base"))
             self.ok()
 
-        def get_code(self, q):
-            self.ok(desk.code(q["key"]))
-
-        def post_code_setup(self, b, q):
-            desk.setup_code(b["key"])
-            self.ok(desk.code(b["key"]))
-
         def post_code_file(self, q, data):
-            self.ok({"path": desk.add_code(q["key"], q.get("by"), q.get("name", "file"), data)})
+            self.ok({"file": desk.add_code(q.get("name", "file"), data)})
 
-        def put_code_link(self, b, q):
-            desk.link_code(b["key"], b)
-            self.ok(desk.code(b["key"]))
+        def post_code(self, b, q):
+            self.ok({"id": desk.save_code({**b, "id": ""})})
+
+        def put_code(self, b, q):
+            self.ok({"id": desk.save_code({**b, "id": desk.check_id(b.get("id"))})})
+
+        def post_code_category(self, b, q):
+            desk.rename_category(str(b.get("from") or ""), b.get("to"), "code")
+            self.ok()
 
         def get_ping(self, q):
             self.ok()

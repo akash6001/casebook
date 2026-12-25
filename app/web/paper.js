@@ -1,4 +1,4 @@
-// One paper: overview, prerequisites, questions, Claude's notes and code,
+// One paper: overview, prerequisites, questions, and Claude's notes,
 // beside the PDF.
 import { toBooks, toPapers } from './books.js';
 import { resetPapers, resetTime } from './reset.js';
@@ -7,7 +7,6 @@ import { openReader, readerHtml } from './reader.js';
 import { ask } from './trail.js';
 import { questionBox, questionList } from './qbox.js';
 import { noteCard, pasteNote } from './notes.js';
-import { codePanel } from './code.js';
 import { paperTags } from './tags.js';
 import { claudeMenu, wireClaude } from './claude.js';
 
@@ -17,7 +16,7 @@ export async function viewPaper(key, params) {
   const d = await api('paper?key=' + encodeURIComponent(key)), m = d.meta;
   const before = S.paper.get(key)?.opened || '';  // the visit before this one
   api('opened?key=' + encodeURIComponent(key), {}, 'PUT').then(r => { const p = S.paper.get(key); if (p) p.opened = r.opened; }).catch(() => {});
-  let code = d.code, reader = null, tab = { first: 'tags' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
+  let reader = null, tab = { first: 'tags', code: 'about' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
   const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
      <h1>${esc(m.title)}</h1><p class="sub" style="margin:0 0 10px" title="${esc((m.authors || []).join('; '))}">${esc([authors(m.authors), m.year, m.venue].filter(Boolean).join(' · '))}${ext ? ' · ' + ext : ''}</p>
@@ -29,12 +28,12 @@ export async function viewPaper(key, params) {
   const notes = () => S.notes.filter(n => n.on === 'paper:' + key).sort((a, b) => b.id.startsWith('hub-') - a.id.startsWith('hub-') ? a.id.startsWith('hub-') - b.id.startsWith('hub-') : b.id.localeCompare(a.id)), qs = () => S.questions.filter(q => q.paper === key);
   const drawTabs = () => {
     const open = qs().filter(q => q.status === 'open').length;
-    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || ''], ['code', 'Code', code.files.length || '']]
+    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || '']]
       .map(([k, t, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     $$('#tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
   };
   const show = t => { if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words here. Leave them?')) return; S.dirty = false; tab = t; drawTabs(); draw(); };
-  const draw = () => ({ about, first: tags, tags, questions, claude, code: codeTab }[tab] || about)();
+  const draw = () => ({ about, first: tags, tags, questions, claude }[tab] || about)();
 
   const annotated = () => d.annotations.changed || (d.annotations.items || []).map(a => a.created || '').sort().pop() || '';
   function about() {
@@ -61,7 +60,6 @@ export async function viewPaper(key, params) {
     panel.innerHTML = `${notes().length ? '' : '<p class="sub">Copy a message for Claude, then paste the note it writes here. It stays apart from your own words.</p>'}<div class="toolbar" style="margin:0 0 12px">${claudeMenu()}<button class="btn" id="paste">Paste a Claude note</button></div>`; wireClaude(panel, [key]); $('#paste').addEventListener('click', paste);
     for (const n of notes()) { const box = document.createElement('div'); panel.append(box); await noteCard(box, n.id, { open: fresh ? n.id === fresh : notes().length === 1, changed: () => show('claude') }); }
   }
-  function codeTab() { codePanel(panel, key, code, { page: () => reader?.pos().page || 0, goPage: n => reader?.go(n), changed: c => { code = c; drawTabs(); reader?.redraw(); } }); }
 
   $('#bib').addEventListener('click', guard(async () => copy(await api('bibtex?keys=' + key), 'BibTeX copied')));
   $('#cite').addEventListener('click', () => copy(`[@${key}]`, `Copied [@${key}]. Paste it into any note to link here.`));
@@ -77,7 +75,7 @@ export async function viewPaper(key, params) {
   drawTabs(); draw();
   if (params.get('fix')) editDetails(key, m, () => { history.replaceState(null, '', paperUrl(key)); viewPaper(key, new URLSearchParams()); });
   if (d.hasPdf) reader = await openReader(d, params, {
-    code: () => code.files, tab: show, asked: () => { if (!(typeof S.dirty === 'function' && S.dirty())) show('questions'); },
+    tab: show, asked: () => { if (!(typeof S.dirty === 'function' && S.dirty())) show('questions'); },
     toNotes: async q => { const body = d.body.trimEnd() + (/^## My notes/m.test(d.body) ? '' : '\n\n## My notes') + '\n\n' + q + '\n'; const r = await api('paper', { key, body, base: d.body }, 'PUT'); d.body = r.body; if (tab === 'about') draw(); toast('Added to your notes'); }
   });
   else {

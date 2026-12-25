@@ -1,86 +1,95 @@
-// Scripts, animations and simulations that go with a paper.  Nothing is ever
-// run from here: it shows files, and gives you the command to copy.
-import { $, $$, S, ICON, menu, api, copy, dialog, esc, guard, paperUrl, plural, refresh, setMain, sure, toast } from './ui.js';
+// Code: scripts, animations, simulations and GitHub links worth keeping, in
+// categories.  Nothing is ever run from here: it shows files, and gives you
+// the command to copy.
+import { $, S, api, copy, dialog, esc, guard, md, plural, refresh, setMain, short, toast, wireMd } from './ui.js';
+import { shelf, shelfFields } from './shelf.js';
 
-const STATE = { '': 'Not checked yet', matches: 'Matches the paper', partly: 'Partly matches', differs: 'Doesn\'t match' };
-const url = (key, f) => `/code/${key}/${f.path.split('/').map(encodeURIComponent).join('/')}`;
+export const codeUrl = id => '#/code?code=' + encodeURIComponent(id);
+const url = c => '/code/' + c.file.split('/').map(encodeURIComponent).join('/'), name = c => c.file.split('/').pop(), ext = c => name(c).split('.').pop().toLowerCase();
 const size = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : n > 1000 ? Math.round(n / 1000) + ' KB' : n + ' B';
+const disk = c => `${S.root}/code${c ? '/' + c.file : ''}`;
 const editor = p => 'vscode://file' + (p.startsWith('/') ? '' : '/') + p.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/').replace(/%3A/gi, ':');
+const q = s => /^[\w.:/\-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 const RUN = { py: f => `python3 ${q(f)}`, ipynb: f => `jupyter notebook ${q(f)}`, m: f => `matlab -batch "run('${f}')"`, jl: f => `julia ${q(f)}`, sh: f => `bash ${q(f)}`, js: f => `node ${q(f)}` };
-const q = s => /^[\w./\-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
-export const command = (dir, f) => { const i = f.path.lastIndexOf('/'), name = f.path.slice(i + 1), ext = name.split('.').pop().toLowerCase(); const run = f.run || RUN[ext]?.(name); return run ? `cd ${q(dir + '/' + f.path.slice(0, i))} && ${run}` : ''; };
+const command = c => { if (!c.file || c.missing || c.kind === 'folder') return ''; const run = c.run || RUN[ext(c)]?.(name(c)); return run ? `cd ${q(disk(c).slice(0, -name(c).length - 1))} && ${run}` : ''; };
+/** What a link is called: owner/repository on GitHub, or the last part of the address. */
+const linkName = l => { try { const u = new URL(/^https?:/i.test(l) ? l : 'https://' + l), p = u.pathname.split('/').filter(Boolean).map(decodeURIComponent); return /^(www\.)?github\.com$/i.test(u.hostname) && p[1] ? p.length > 4 && /^(blob|tree)$/.test(p[2]) ? p.at(-1) : `${p[0]}/${p[1].replace(/\.git$/, '')}` : p.at(-1) || u.hostname; } catch { return ''; } };
 
 /** What the lines at the top of a script from the Claude skill say about it. */
-export const scriptHead = t => {
+const scriptHead = t => {
   const m = /^\s*(?:(?:`{3,}|~{3,})\w*\s*\n)?(?:#[^\n]*\n)*\s*(?:"""|''')([\s\S]*?)(?:"""|''')/.exec(t); if (!m) return {};
-  const line = n => (new RegExp('^' + n + ':[ \\t]*(.+)$', 'mi').exec(m[1]) || [])[1]?.trim() || '', key = line('Paper key'); if (!key) return {};
-  return { result: m[1].trim().split('\n')[0].trim().slice(0, 120), key: key.split(/[\s,]/)[0], page: +(/\d+/.exec(line('Page')) || [0])[0], source: line('Data from').slice(0, 200), guesses: line('Guesses').replace(/^none\.?$/i, '').slice(0, 400) };
+  const line = n => (new RegExp('^' + n + ':[ \\t]*(.+)$', 'mi').exec(m[1]) || [])[1]?.trim() || '', paper = line('Paper'), from = line('Data from'); if (!paper || !from) return {};
+  const page = (/\d+/.exec(line('Page')) || [])[0], guess = line('Guesses').replace(/^none\.?$/i, ''), head = paper.split(':')[0].trim();
+  return { title: m[1].trim().split('\n')[0].trim().slice(0, 200), category: paper.length <= 60 ? paper : head.length <= 60 ? head : short(paper, 59), text: [page && `From p. ${page} of the paper.`, `Data from: ${from}`, guess && `Guessed: ${guess}`].filter(Boolean).join('\n').slice(0, 900) };
 };
+const about = async f => /\.py$/i.test(f.name) && f.size < 2e6 ? scriptHead(await f.text()) : {};
+const upload = async f => { let data; try { data = await f.arrayBuffer(); } catch { throw new Error(`${f.name} can't be read. For a folder, add its GitHub link instead.`); } return (await api('code/file?name=' + encodeURIComponent(f.name), data)).file; };
 
-export function codePanel(el, key, code, hooks) {
-  const linked = code.files.filter(f => f.result || f.page || f.state), rest = code.files.filter(f => !linked.includes(f));
-  const mineRest = rest.filter(f => f.by === 'mine'), auRest = rest.filter(f => f.by === 'authors');
-  el.innerHTML = `${code.files.length ? '' : '<p class="sub">Keep the scripts, animations and simulations for this paper here, and link each one to the result it reproduces.</p>'}
-    ${code.exists ? `<div class="toolbar"><a class="btn" href="${esc(editor(code.dir))}">Open in VS Code</a>${menu(ICON.more, '<button id="cp">Copy folder path</button><button id="re">Check for new files</button><button id="cl">Copy a git clone command</button>', 'right')}</div>` : ''}
-    <div class="two" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">${[['mine', 'Add my files'], ['authors', 'Add the authors\' files']].map(([k, t]) => `<label class="drop" data-by="${k}" tabindex="0" style="cursor:pointer;padding:12px 8px;font-size:14px"><b style="color:var(--ink)">${t}</b><br>drop or choose<input type="file" multiple hidden></label>`).join('')}</div>
-    <div id="fl"></div>${code.more ? '<p class="sub">There are more files than fit here. All of them are in the folder.</p>' : ''}`;
-  const change = async (c) => { await refresh(); hooks.changed(c); codePanel(el, key, c, hooks); };
-  const reload = async () => change(await api('code?key=' + key));
-  const fl = $('#fl', el);
-  const group = (t, l, open) => { if (!l.length) return; const d = document.createElement('details'); d.open = open; d.innerHTML = `<summary class="sub" style="cursor:pointer;margin:8px 0;font-weight:600">${t} (${l.length})</summary>`; l.forEach(f => d.append(card(f))); fl.append(d); };
-  group('Linked to a result', linked, true); group('Mine, not linked yet', mineRest, true); group('The authors\', not linked yet', auRest, auRest.length < 8);
-  function card(f) {
-    const c = document.createElement('div'); c.className = 'file ' + f.by; const cmd = f.missing ? '' : command(code.dir, f);
-    c.innerHTML = `<div class="chips"><b style="overflow-wrap:anywhere">${esc(f.result || f.path.split('/').pop())}</b><span class="pill">${f.by === 'mine' ? 'mine' : 'authors\''}</span><span class="pill">${f.kind}</span>${f.state ? `<span class="pill ${f.state}">${STATE[f.state]}</span>` : ''}${f.page ? `<a class="pill" href="${paperUrl(key, f.page)}" data-go>p. ${esc(f.page)}</a>` : ''}</div>
-      <div class="sub" style="overflow-wrap:anywhere">${esc(f.path)}${f.size ? ' · ' + size(f.size) : ''}${f.source ? ' · from ' + esc(f.source) : ''}</div>${f.missing ? '<p class="err" style="margin:4px 0">This file was moved or deleted.</p>' : ''}${f.note ? `<p style="margin:6px 0;font-size:14.5px">${esc(f.note)}</p>` : ''}
-      <div class="toolbar" style="margin:8px 0 0">${f.missing ? '' : `<button class="btn sm" data-v>${f.kind === 'page' ? 'Open the page' : 'View'}</button>${f.kind === 'page' ? '<button class="btn sm" data-s>Source</button>' : ''}`}<button class="btn sm" data-l>${f.result || f.page ? 'Edit' : 'Link to a result'}</button>${cmd ? '<button class="btn sm" data-r>Copy run command</button>' : ''}</div><div class="prev"></div>`;
-    $('[data-go]', c)?.addEventListener('click', e => { e.preventDefault(); hooks.goPage(+f.page); });
-    const prev = $('.prev', c), u = url(key, f);
-    const source = guard(async () => { if (prev.innerHTML) { prev.innerHTML = ''; return; } const t = await (async () => { const r = await fetch(u + '?source=1'); if (!r.ok) throw new Error((await r.json()).error); return r.text(); })(); prev.innerHTML = `<pre>${esc(t.slice(0, 60000))}</pre>`; });
-    $('[data-v]', c)?.addEventListener('click', () => {
-      if (f.kind === 'page') return void open(u, '_blank', 'noopener');
-      if (/^(animation|picture)$/.test(f.kind)) { prev.innerHTML = prev.innerHTML ? '' : /\.(mp4|webm|mov)$/i.test(f.path) ? `<video src="${u}" controls loop></video>` : `<img src="${u}" alt="${esc(f.result || f.path)}">`; return; }
-      source();
-    });
-    $('[data-s]', c)?.addEventListener('click', source);
-    $('[data-r]', c)?.addEventListener('click', () => copy(cmd, 'Command copied. Read the script before you run it.'));
-    $('[data-l]', c).addEventListener('click', () => tie(f));
-    return c;
-  }
-  function tie(f) {
-    const d = dialog('Which result does it reproduce?', `<p class="sub">${esc(f.path)}</p><div class="form"><label for="lr">Result</label><input id="lr" value="${esc(f.result || '')}" placeholder="Fig. 5, coverage over time"><label for="lp">Page</label><input id="lp" type="number" min="1" value="${esc(f.page || hooks.page() || '')}">
-      <label for="ls">Does it match?</label><select id="ls">${Object.entries(STATE).map(([k, t]) => `<option value="${k}"${k === (f.state || '') ? ' selected' : ''}>${t}</option>`).join('')}</select><label for="lc">Run command</label><input id="lc" value="${esc(f.run || '')}" placeholder="${esc(command('', f).split(' && ')[1] || 'optional')}"><label for="lo">Came from</label><input id="lo" value="${esc(f.source || '')}" placeholder="repository, supplement, optional"><label for="ln">Notes</label><textarea id="ln" placeholder="Settings you used, what differs">${esc(f.note || '')}</textarea></div>`, `${f.result || f.page ? '<button class="btn" id="lx">Remove the link</button>' : ''}<button class="btn pri" id="lk">Save</button>`);
-    const put = b => guard(async () => { const c = await api('code/link', { key, path: f.path, ...b() }, 'PUT'); d.close(); await change(c); })();
-    $('#lk', d).addEventListener('click', () => put(() => ({ result: $('#lr', d).value.trim(), page: +$('#lp', d).value || 0, state: $('#ls', d).value, run: $('#lc', d).value.trim(), source: $('#lo', d).value.trim(), note: $('#ln', d).value.trim() })));
-    $('#lx', d)?.addEventListener('click', () => put(() => ({})));
-  }
-  $('#cp', el)?.addEventListener('click', () => copy(code.dir, 'Folder path copied'));
-  $('#cl', el)?.addEventListener('click', () => copy(`git clone --depth 1 ADDRESS ${q(code.dir + '/authors/repo')}`, 'Copied. Replace ADDRESS with the repository\'s address and run it in a terminal.'));
-  $('#re', el)?.addEventListener('click', guard(reload));
-  $$('[data-by]', el).forEach(z => {
-    z.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('input', z).click(); } });
-    const take = guard(async files => {
-      let n = 0;
-      for (const f of files) {
-        // a script from the Claude skill says at its top what it reproduces, so it is linked straight away
-        const head = z.dataset.by === 'mine' && /\.py$/i.test(f.name) && f.size < 2e6 ? scriptHead(await f.text()) : {}, other = head.key && head.key !== key;
-        if (other && !await sure('Is this script for another paper?', `${f.name} says it is for ${S.paper.get(head.key) ? '“' + S.paper.get(head.key).meta.title + '”' : 'another paper'}.`, 'Add it here')) continue;
-        const { path } = await api(`code/file?key=${key}&by=${z.dataset.by}&name=${encodeURIComponent(f.name)}`, await f.arrayBuffer()); n++;
-        if (head.key && !other) await api('code/link', { key, path, result: head.result, page: head.page, source: head.source, note: head.guesses ? 'Guessed: ' + head.guesses : '' }, 'PUT');
-      }
-      if (n) { toast(plural(n, 'file') + ' added'); await reload(); }
-    });
-    z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); }); z.addEventListener('dragleave', () => z.classList.remove('over'));
-    z.addEventListener('drop', e => { e.preventDefault(); take([...e.dataTransfer.files]); }); $('input', z).addEventListener('change', e => take([...e.target.files]));
+/** Add one entry, or change one. */
+function codeBox({ code = null, category = '', done } = {}) {
+  const d = dialog(code ? 'Edit code' : 'Add code', `${code?.file ? `<p class="sub" style="margin:0;overflow-wrap:anywhere">${esc(name(code))}</p>` : `<label class="f" for="xl" style="margin-top:0">GitHub link</label><input class="inp" id="xl" style="width:100%" placeholder="https://github.com/owner/repository" autocomplete="off" spellcheck="false">`}
+    ${code ? '' : '<p class="sub" style="margin:8px 0 0">or <label class="btn sm" id="xf" tabindex="0" style="cursor:pointer">Choose a file<input type="file" hidden></label> <span id="xs" role="status"></span></p>'}
+    <label class="f" for="xt">Title</label><input class="inp" id="xt" style="width:100%" maxlength="200" autocomplete="off">
+    ${shelfFields(S.codes, 'Path planning', 'What it does, or how you ran it')}`, '<button class="btn pri" data-ok>Save</button>');
+  const link = $('#xl', d), title = $('#xt', d), cat = $('#xc', d), note = $('#xn', d), ok = $('[data-ok]', d); let file = null, filled = '';
+  if (code) { if (link) link.value = code.link; title.value = code.title; cat.value = code.category; note.value = code.text; } else cat.value = category;
+  const ready = () => { ok.disabled = !title.value.trim() || !(code?.file || file || link.value.trim()); };
+  const call = t => { if (t && (!title.value.trim() || title.value === filled)) title.value = filled = t; ready(); };
+  title.addEventListener('input', ready);
+  link?.addEventListener('input', () => { if (link.value.trim() && file) { file = null; $('#xs', d).textContent = ''; } call(linkName(link.value.trim())); });
+  $('#xf', d)?.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#xf input', d).click(); } });
+  $('#xf input', d)?.addEventListener('change', guard(async e => {
+    const f = e.target.files[0]; if (!f) return; file = f; link.value = ''; $('#xs', d).textContent = f.name;
+    const h = await about(f); call(h.title || f.name); if (h.title && !cat.value.trim()) cat.value = h.category; if (h.title && !note.value.trim()) note.value = h.text;
+  }));
+  ready();
+  const save = guard(async () => {
+    if (ok.disabled) return; ok.disabled = true;
+    try {
+      const b = { title: title.value, category: cat.value, text: note.value, ...(link?.value.trim() ? { link: link.value } : {}), ...(file ? { file: await upload(file) } : {}) };
+      const r = await api('code', code ? { ...b, id: code.id } : b, code ? 'PUT' : 'POST'); await refresh(); d.close(); toast(code ? 'Saved' : 'Code added'); done?.(r.id);
+    } catch (e) { ready(); throw e; }
   });
+  ok.addEventListener('click', save);
+  d.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && (e.target !== note || e.ctrlKey || e.metaKey) && e.target.matches('input:not([type=file]),textarea')) { e.preventDefault(); save(); } });
+  (link || title).focus();
 }
+const shown = id => { if (location.hash.startsWith('#/code')) viewCode(new URLSearchParams({ code: id })); else location.hash = codeUrl(id); };
+/** Add from anywhere, then show it on the Code page. */
+export const addCode = (category = '') => codeBox({ category, done: shown });
+/** Files dropped on the page go straight in, each as its own entry. */
+export const dropCode = guard(async (files, category = '') => {
+  let id = '', n = 0;
+  try { for (const f of files) { const file = await upload(f), h = await about(f); id = (await api('code', { file, title: h.title || f.name, category: category || h.category || '', text: h.text || '' })).id; n++; } }
+  finally { if (id) { await refresh(); shown(id); } }
+  toast(plural(n, 'file') + ' added');
+});
 
-export async function viewCode() {
-  const ps = S.papers.filter(p => p.hasCode), root = S.root + '/code';
-  const el = setMain(`<h1>Code</h1><p class="lede">Every paper's scripts, animations and simulations in one folder. Casebook never runs any of them.</p>
-    <div class="toolbar"><a class="btn pri" href="${esc(editor(root))}">Open the folder in VS Code</a><button class="btn" id="cp">Copy folder path</button></div><p class="sub"><code>${esc(root)}</code></p><div id="cl"></div>`);
-  $('#cp', el).addEventListener('click', () => copy(root, 'Folder path copied'));
-  const box = $('#cl', el); if (!ps.length) box.innerHTML = '<p class="sub">Nothing here yet. Open a paper and choose its Code tab to add a script or animation.</p>';
-  for (const p of ps) { const c = await api('code?key=' + p.id), n = b => c.files.filter(f => f.by === b).length, r = c.files.filter(f => f.result); if (!box.isConnected) return;
-    box.insertAdjacentHTML('beforeend', `<div class="card" style="margin-bottom:12px"><h3><a href="${paperUrl(p.id, 0, 0, 'code')}" style="text-decoration:none">${esc(p.meta.title)}</a></h3><p class="sub" style="margin:0 0 6px">${n('mine')} yours, ${n('authors')}${c.more ? '+' : ''} the authors'</p>${r.map(f => `<div class="row"><div class="grow"><b>${esc(f.result)}</b><small>${esc(f.path)}</small></div>${f.state ? `<span class="pill ${f.state}">${STATE[f.state]}</span>` : ''}${f.page ? `<a class="pill" href="${paperUrl(p.id, f.page)}">p. ${esc(f.page)}</a>` : ''}</div>`).join('')}</div>`); }
+export function viewCode(params = new URLSearchParams()) {
+  const el = setMain(`<div class="pagehead"><h1>Code</h1><button class="btn pri" id="cadd">Add code</button></div><p class="lede">Scripts, simulations and GitHub links worth keeping, by category. Casebook never runs them.</p>
+    ${S.codes.length ? '<div id="cs"></div>' : '<div class="card"><h3>No code yet</h3><p class="sub" style="margin:0">Drop files anywhere on this page, or choose “Add code” and paste a GitHub link.</p></div>'}`);
+  $('#cadd', el).addEventListener('click', () => addCode()); if (!S.codes.length) return;
+  const where = c => c.link ? c.link.replace(/^https?:\/\/(www\.)?/i, '') : name(c);
+  shelf($('#cs', el), params.get('code') || '', {
+    kind: 'code', noun: 'code', nouns: 'item', items: () => S.codes, words: c => where(c) + ' ' + c.kind, add: addCode, edit: (code, done) => codeBox({ code, done }), empty: () => viewCode(),
+    row: c => `${c.missing ? `<b>${esc(c.title)}</b>` : `<a class="t" href="${esc(c.link || (c.kind === 'folder' ? editor(disk(c)) : url(c)))}"${c.link ? ' target="_blank" rel="noopener noreferrer"' : ' data-v'}>${esc(c.title)}</a>`}<small>${[c.kind === 'page' ? 'web page' : c.kind === 'link' ? '' : c.kind, where(c) !== c.title && esc(where(c)), c.size && size(c.size)].filter(Boolean).join(' · ')}</small>${c.missing ? '<p class="err" style="margin:4px 0">This file was moved or deleted.</p>' : ''}<div class="prev"></div>`,
+    extra: c => c.link ? /^https:\/\/(www\.)?github\.com\/[^/]+\/[^/]+$/i.test(c.link) ? '<button data-clone>Copy git clone command</button>' : '' : c.missing ? '' : `${c.kind === 'page' ? '<button data-src>Show its source</button>' : ''}${command(c) ? '<button data-run>Copy run command</button>' : ''}<button data-code>Open in VS Code</button><button data-path>Copy its path</button>`,
+    wired: (r, c) => {
+      const prev = $('.prev', r), on = (k, f) => $(`[data-${k}]`, r)?.addEventListener('click', f);
+      const source = guard(async () => {
+        if (prev.innerHTML) { prev.innerHTML = ''; return; }
+        const x = await fetch(url(c) + '?source=1'); if (!x.ok) throw new Error((await x.json()).error);
+        const t = (await x.text()).slice(0, 60000), fence = '~'.repeat(Math.max(3, ...(t.match(/~+/g) || []).map(s => s.length + 1))), lang = { m: 'matlab', h: 'cpp', hpp: 'cpp', jl: 'julia', ipynb: 'json', htm: 'html' };
+        prev.innerHTML = `<div class="md">${md(`${fence}${lang[ext(c)] || ext(c)}\n${t}\n${fence}`)}</div>`; wireMd(prev);
+      });
+      on('v', e => {
+        if (e.metaKey || e.ctrlKey || c.kind === 'folder') return; e.preventDefault();
+        if (c.kind === 'page') return void open(url(c), '_blank', 'noopener');
+        if (!/^(animation|picture)$/.test(c.kind)) return void source();
+        prev.innerHTML = prev.innerHTML ? '' : /\.(mp4|webm|mov)$/i.test(c.file) ? `<video src="${esc(url(c))}" controls loop></video>` : `<img src="${esc(url(c))}" alt="${esc(c.title)}">`;
+      });
+      on('src', source); on('run', () => copy(command(c), 'Command copied. Read the script before you run it.')); on('path', () => copy(disk(c), 'Path copied'));
+      on('code', () => { location.href = editor(disk(c)); }); on('clone', () => copy(`git clone ${q(c.link)}`, 'Command copied'));
+    },
+  });
 }

@@ -178,5 +178,6 @@ class Backups:
                     raise ValueError(f"Restoring didn't work, so nothing was changed: {e.strerror or e}.")
                 d._cache.clear()
                 d.cleared["*"] = time.time()
+                d.gather_code()  # a backup may be from before the Code page
             shutil.rmtree(new, ignore_errors=True)
         return str(keep)

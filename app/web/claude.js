@@ -11,7 +11,7 @@ export const withFormat = (text, format) => `${text.trim()}\n\n---\n\n${format}`
 const RULE = 'Give the page or section for every claim from the paper. If you can\'t find something in it, say so and don\'t guess.';
 const cite = p => `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + authors(p.meta.authors) : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${p.meta.arxiv ? ', arXiv:' + p.meta.arxiv : p.meta.doi ? ', doi:' + p.meta.doi : ''}`;
 
-// {papers} becomes the chosen papers, {library} a list of the others, {result} what was typed for it, {title} and {key} the paper's own.
+// {papers} becomes the chosen papers, {library} a list of the others, {result} what was typed for it, {title} the paper's own.
 const LIMITS = { none: [0, 0], one: [1, 1], several: [2, 8] };
 const BUILT_IN = [
   { id: 'summary', icon: 'papers', title: 'Summarise a paper', when: 'What it says, how it was tested, and what you need to know before reading it.', papers: 'one', note: true,
@@ -43,7 +43,6 @@ Start the script with exactly these lines, filled in, and leave What came out em
 
 """Result, such as Fig. 5, coverage over time
 Paper: {title}
-Paper key: {key}
 Page: the page number in the PDF
 Data from: authors, tables or simulation, with the page or address
 Guesses: each setting you had to guess, or none
@@ -100,7 +99,7 @@ export const askClaude = guard(async (id, keys = []) => {
     list();
   };
   $('#cf', d).addEventListener('input', list); $('#cr', d)?.addEventListener('input', draw);
-  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into a Claude chat, then drop the script in the paper\'s Code tab.' : 'Copied. Paste it into a Claude chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
+  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into a Claude chat, then drop the script on the Code page.' : 'Copied. Paste it into a Claude chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
   draw(); (on.length >= s.min ? $('#cc', d) : $('#cf', d)).focus();
 });
 

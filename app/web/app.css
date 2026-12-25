@@ -222,9 +222,8 @@ details.claude>summary{cursor:pointer;list-style:none}details.claude>summary::-w
 body.trailing .reader{height:calc(100vh - 100px)}body.trailing .toast{bottom:74px}
 .clock{font:600 13px "Geist Mono",monospace;padding:3px 9px;border-radius:7px;border:1px solid var(--line);white-space:nowrap}
 .clock.on{color:var(--teal);border-color:currentColor}.clock.off{color:var(--mut);border-style:dashed}
-.pg .qpin,.pg .cpin{position:absolute;z-index:4;left:4px;min-width:24px;height:24px;border-radius:8px;background:#bd3f0b;color:#fff;border:2px solid #fff;font:700 12px/20px Geist,sans-serif;text-align:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);padding:0 5px;text-decoration:none}
+.pg .qpin{position:absolute;z-index:4;left:4px;min-width:24px;height:24px;border-radius:8px;background:#bd3f0b;color:#fff;border:2px solid #fff;font:700 12px/20px Geist,sans-serif;text-align:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.4);padding:0 5px;text-decoration:none}
 .pg .qpin.answered{background:#29702f}.pg .qpin.dropped{background:#666b73}
-.pg .cpin{left:auto;right:4px;top:4px;background:#1d5cc9}
 .pg .spot{position:absolute;left:0;right:0;height:34px;background:#e6b422;opacity:.35;z-index:3;pointer-events:none;animation:fade 2.6s forwards}
 @keyframes fade{60%{opacity:.35}to{opacity:0}}
 @media (prefers-reduced-motion:reduce){.pg .spot{animation-duration:6s}}
@@ -237,10 +236,7 @@ body.trailing .reader{height:calc(100vh - 100px)}body.trailing .toast{bottom:74p
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
 .nums .card{padding:13px 16px}.nums b{display:block;font-size:26px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.nums span{font-size:13px;color:var(--mut)}
 .key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 5px 0 12px;vertical-align:-1px}
-.file{border:1px solid var(--line);border-radius:10px;padding:10px 13px;margin-bottom:9px;background:var(--panel)}
-.file.authors{border-left:4px solid var(--gold)}.file.mine{border-left:4px solid var(--teal)}
-.file .prev{margin-top:9px}.file .prev img,.file .prev video{max-width:100%;max-height:340px;border-radius:8px;background:#fff}
-.file pre{max-height:340px;overflow:auto;font:12.5px/1.5 "Geist Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0}
+.prev:not(:empty){margin-top:9px}.prev img,.prev video{max-width:100%;max-height:340px;border-radius:8px;background:#fff}.prev pre{max-height:340px;margin:0}
 .warnbox{border:1px solid var(--gold);border-radius:10px;padding:8px 14px;font-size:14px;margin:10px 0;background:color-mix(in srgb,var(--gold) 9%,transparent)}
 .warnbox ul{margin:4px 0;padding-left:18px}
 .tabs{flex-wrap:wrap}.tabs .n{font-size:12px;color:var(--mut);margin-left:4px;font-weight:600}
@@ -370,14 +366,14 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .fpick{display:flex;align-items:center;gap:10px}.fpick svg{flex:none;color:var(--acc)}.fpick[aria-current]{background:var(--soft)}#fold{gap:8px}#fold svg{width:18px;height:18px}.isbook{margin-top:6px}
 #bl .tps{display:flex;gap:6px;flex-wrap:wrap}
 /* Rounder corners than a plain radius, where the browser can draw them. */
-@supports (corner-shape:squircle){.pill,.clock,.tabs .n,.chips input,.callout>summary.ct::after,.pg .qpin,.pg .cpin{corner-shape:squircle;border-radius:10px}}
+@supports (corner-shape:squircle){.pill,.clock,.tabs .n,.chips input,.callout>summary.ct::after,.pg .qpin{corner-shape:squircle;border-radius:10px}}
 .nhead{margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}.nhead p{margin:0}.nhead .chips{margin:8px 0 0;gap:5px}.nhead .chips .sub{width:92px;flex:none}.md .nhead .pill{color:var(--mut);text-decoration:none}.nhead+h2,.nhead+h1{margin-top:0}
 .skills .card{position:relative}.skills .card>.menu{position:absolute;top:10px;right:10px}.skills .card>.menu>summary{border-color:transparent;background:none}.skills h2{padding-right:36px}.hid{max-width:760px;margin:0 0 18px}.hid summary{cursor:pointer;color:var(--mut);font-weight:600;font-size:14px;margin-bottom:8px}.hid .card{padding:6px 18px}
 .tg{padding:0;gap:0;font-size:13px}.pill.tg button{padding:4px 4px 4px 9px;color:inherit;font:inherit}.pill.tg button[data-x]{padding:4px 8px 4px 4px;opacity:.7}.pill.tg button:hover{color:var(--ink);opacity:1}.pill.tg:has([aria-pressed=true]){color:var(--acc)}.tgh{font-size:14px;margin:16px 0 8px}
 .ltable td{vertical-align:baseline}.ltable td input[type=checkbox]{vertical-align:-3px}
 #fm .pop{padding:12px;width:300px}#fm .pop>.form{display:grid;grid-template-columns:56px minmax(0,1fr);padding:0;background:none;cursor:default}#fm select{max-width:none}#fa .pill{cursor:pointer;border:0;font-family:inherit;min-height:26px}#fa:empty{display:none}
 .vcat{position:relative;margin:0 0 14px}.vcat>details[data-c]>summary{display:flex;align-items:center;gap:9px;cursor:pointer;padding:9px 44px 9px 4px;font-size:16px;list-style:none;border-radius:8px}.vcat>details[data-c]>summary::-webkit-details-marker{display:none}.vcat>details[data-c]>summary::before{content:"";flex:none;width:7px;height:7px;margin:0 3px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .12s}.vcat>details[data-c][open]>summary::before{transform:rotate(45deg)}.vcat>details[data-c]>summary:hover b{color:var(--acc)}
-.vcat>.menu{position:absolute;right:4px;top:3px}.vcat>.menu>summary{border-color:transparent;background:none}.vcat .card{padding:4px 18px}.vnote{margin:4px 0 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}.vcat .row.here{background:var(--soft);border-radius:8px;box-shadow:0 0 0 8px var(--soft)}
+.vcat>.menu{position:absolute;right:4px;top:3px}.vcat>.menu>summary{border-color:transparent;background:none}.vcat .card{padding:4px 18px}.vnote{margin:4px 0 0;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}.vcat .row.here{background:var(--soft);border-radius:8px;box-shadow:0 0 0 4px var(--soft)}
 .ltable tr.st-reading td{background:color-mix(in srgb,var(--blue) 9%,var(--bg))}.ltable tr.st-read td{background:color-mix(in srgb,var(--green) 9%,var(--bg))}.ltable tr.st-reading:hover td{background:color-mix(in srgb,var(--blue) 15%,var(--bg))}.ltable tr.st-read:hover td{background:color-mix(in srgb,var(--green) 15%,var(--bg))}.ltable .pbar{background:color-mix(in srgb,var(--ink) 13%,transparent)}
 /* links inside a PDF: citations, figures and sections */
 .pg .lk{position:absolute;z-index:3;pointer-events:none;border-radius:3px;outline-offset:1px}.pg .lk.on{background:rgba(29,92,201,.16);box-shadow:0 0 0 2px rgba(29,92,201,.16)}

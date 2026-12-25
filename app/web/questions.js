@@ -5,6 +5,7 @@ import { noteCard, pasteNote, targetName } from './notes.js';
 import { termUrl } from './glossary.js';
 import { noteFormat, withFormat } from './claude.js';
 import { videoUrl } from './videos.js';
+import { codeUrl } from './code.js';
 import { passage } from './reader.js';
 import { addFollowUp, family, inOrder, numbers, numbersFor, questionList } from './qbox.js';
 
@@ -104,16 +105,16 @@ export async function keyWords(title, quote, brief, count) {
   return w;
 }
 const bookOr = h => S.paper.get(h.id)?.book ? 'Book' : 'Paper';
-export const hitUrl = h => h.kind === 'paper' ? paperUrl(h.id, h.page) : h.kind === 'question' ? '#/question/' + h.id : h.kind === 'tag' ? '#/tag/' + h.id : h.kind === 'term' ? termUrl(h.id) : h.kind === 'video' ? videoUrl(h.id) : '#/note/' + h.id;
+export const hitUrl = h => h.kind === 'paper' ? paperUrl(h.id, h.page) : h.kind === 'question' ? '#/question/' + h.id : h.kind === 'tag' ? '#/tag/' + h.id : h.kind === 'term' ? termUrl(h.id) : h.kind === 'video' ? videoUrl(h.id) : h.kind === 'code' ? codeUrl(h.id) : '#/note/' + h.id;
 /** A search result in two short lines, with the words found in bold. */
 const hitLine = (h, words) => {
   const n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
   const ws = words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2).map(w => w.replace(/i[sz](e[ds]?|ing|ations?)$/, 'i')), s = (h.snippet || '').replace(/^…\s*/, '');
   const at = Math.min(...ws.map(w => s.toLowerCase().indexOf(w)).filter(i => i >= 0), s.length), from = at > 24 && at < s.length ? s.indexOf(' ', at - 24) + 1 : 0;
   const line = s.slice(from).split(/(\s+)/).map(x => ws.some(w => x.toLowerCase().includes(w)) ? `<b>${esc(x)}</b>` : esc(x)).join('');
-  return `<a class="hitline" href="${hitUrl(h)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? h.page ? `p. ${h.page}` : bookOr(h) : { note: 'Claude note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
+  return `<a class="hitline" href="${hitUrl(h)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? h.page ? `p. ${h.page}` : bookOr(h) : { note: 'Claude note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
 };
 export const hit = h => {
-  const kind = { paper: bookOr(h) + (h.page ? `, page ${h.page}` : ''), note: 'Claude note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video' }[h.kind], n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
+  const kind = { paper: bookOr(h) + (h.page ? `, page ${h.page}` : ''), note: 'Claude note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind], n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
   return `<div class="row"><div class="grow"><a class="t" href="${hitUrl(h)}">${esc(title)}</a><small>${kind}${h.snippet ? ' · ' + esc(h.snippet) : ''}</small></div></div>`;
 };
