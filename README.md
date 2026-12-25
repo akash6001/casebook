@@ -56,7 +56,7 @@ Casebook is built around the questions a paper raises: you ask one on the page, 
 | **Highlights and notes on the PDF** | Yes | Yes | – | Yes | Yes | Yes |
 | **Questions kept on a passage** | Yes, until answered | – | – | AI chats about the whole paper | Yes, until answered | As AI chats |
 | **Follow-ups** | Numbered under the question | – | In the chat | In the chat | – | As branches |
-| **Takes you back to your line** | After a question or a citation | – | – | After a citation | – | – |
+| **Takes you back to your line** | After a question or a citation | After a citation | – | After a citation | – | – |
 | **Shows a reference when you hover** | Yes | Yes | – | Yes | – | – |
 | **AI answers inside the app** | No, it writes messages to paste into Claude | – | Yes, citing your sources | Yes, citing the page | – | Yes |
 | **Keeps AI's words apart from yours** | Yes | – | – | Yes | – | – |
@@ -69,7 +69,7 @@ Casebook is built around the questions a paper raises: you ask one on the page, 
 | **Where your papers stay** | Plain files on your computer | Your computer, and Zotero's servers if you sync | Your Google Account | A database on your computer | Your computer | Your browser |
 | **What it needs** | Python | Its own app | A Google Account | Docker | Nothing else | Node.js |
 
-Checked on each app's own pages in December 2026. A – means I didn't find it there. Gemini Notebook used to be called NotebookLM.
+Checked on each app's own pages, and its public code where there is some, in December 2026. A – means I didn't find it there. Gemini Notebook used to be called NotebookLM.
 
 ## Get started
 
