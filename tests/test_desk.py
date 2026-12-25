@@ -466,6 +466,41 @@ class Clock(DeskCase):
         self.assertEqual((len(left), "mine.zip" in left, "evil.zip" in left), (9, True, True))  # ours: 7, theirs: untouched
         self.assertEqual([p for p in os.listdir(d) if p.startswith(".")], [])
 
+    def test_youtube_links(self):
+        v = "https://www.youtube.com/watch?v=abc-DEF_123"
+        for text, want in (("https://youtu.be/abc-DEF_123?si=xyz&t=95", (v, 95)), ("youtube.com/watch?app=desktop&v=abc-DEF_123&list=PLabcdefghijk", (v, 0)), ("https://m.youtube.com/shorts/abc-DEF_123", (v, 0)),
+                           ("https://www.youtube.com/live/abc-DEF_123?t=1h2m3s", (v, 3723)), (v + "#t=1m", (v, 60)), (v + "&t=soon", (v, 0)),
+                           ("https://www.youtube.com/playlist?list=PLabcdefghijk", ("https://www.youtube.com/playlist?list=PLabcdefghijk", 0))):
+            self.assertEqual(biblio.youtube_link(text), want, text)
+        for bad in ("", "hello", "https://vimeo.com/123", "https://youtube.com.evil.example/watch?v=abc-DEF_123", "https://notyoutube.com/watch?v=abc-DEF_123", "javascript:alert(1)//youtu.be/abc-DEF_123",
+                    "https://youtu.be/short", "https://www.youtube.com/@channel", "https://www.youtube.com/watch?v=\"><b>x</b>", "http://[bad"):
+            with self.assertRaises(ValueError, msg=bad):
+                biblio.youtube_link(bad)
+
+    def test_videos(self):
+        a = {"link": "https://youtu.be/aaaaaaaaaaa?t=65", "title": " PID  tuning ", "channel": "Some lab", "category": "Control", "text": "Good at 2:00"}
+        i = self.call("video", a)["id"]
+        get = lambda: {v["id"]: v for v in self.call("state")["videos"]}
+        self.assertEqual({k: get()[i][k] for k in ("title", "link", "start", "category", "text")}, {"title": "PID tuning", "link": "https://www.youtube.com/watch?v=aaaaaaaaaaa", "start": 65, "category": "Control", "text": "Good at 2:00"})
+        self.assertIn("already", self.fails(400, "video", {**a, "title": "again"}))
+        self.assertEqual(self.call("video-check?link=https://youtu.be/aaaaaaaaaaa?t=65")["have"], i)
+        j = self.call("video", {"link": "youtu.be/bbbbbbbbbbb", "title": "Kalman filter", "category": "control "})["id"]
+        self.assertEqual(get()[j]["category"], "Control")  # one category, however it is typed
+        self.call("video", {"id": i, **a, "category": "Tuning"}, "PUT")
+        self.call("video/category", {"from": "Control", "to": "tuning"})
+        self.assertEqual({v["category"] for v in get().values()}, {"Tuning"})
+        self.call("video/category", {"from": "Tuning", "to": "TUNING"})
+        self.assertEqual({v["category"] for v in get().values()}, {"TUNING"})
+        self.assertEqual([h["id"] for h in self.call("search?q=kalman") if h["kind"] == "video"], [j])
+        for bad in ({**a, "link": "https://example.com"}, {"link": "youtu.be/ccccccccccc", "title": " "}):
+            self.fails(400, "video", bad)
+        name = self.call("backups", {})["name"]
+        self.call("video/category", {"from": "TUNING", "to": ""})
+        self.call(f"item?kind=video&id={i}", method="DELETE")
+        self.assertEqual([(v["id"], v["category"]) for v in get().values()], [(j, "")])
+        self.call("restore", {"name": name})
+        self.assertEqual(len(get()), 2)
+
     def test_skills_are_saved_hidden_and_backed_up(self):
         mine = {"title": " Explain  it ", "when": "", "papers": "one", "note": False, "text": "---\nExplain {papers}: $x$\n"}
         i = self.call("skill", mine, "PUT")["id"]

@@ -75,6 +75,43 @@ def arxiv_lookup(aid: str):
     }
 
 
+def youtube_link(text: str):
+    """(tidy link, seconds it starts at) for a YouTube video or playlist."""
+    text = str(text or "").strip()
+    try:
+        u = urllib.parse.urlsplit(text if "://" in text else "https://" + text)
+        host = (u.hostname or "").lower()
+    except ValueError:
+        u, host = None, ""
+    q = dict(urllib.parse.parse_qsl(u.query)) if u else {}
+    part = [x for x in u.path.split("/") if x] if u else []
+    vid = ""
+    if host == "youtu.be":
+        vid = part[0] if part else ""
+    elif host in ("youtube.com", "youtube-nocookie.com") or host.endswith((".youtube.com", ".youtube-nocookie.com")):
+        if part[:1] == ["watch"]:
+            vid = q.get("v", "")
+        elif len(part) > 1 and part[0] in ("shorts", "live", "embed", "v"):
+            vid = part[1]
+        elif part[:1] == ["playlist"] and re.fullmatch(r"[\w-]{10,60}", q.get("list", ""), re.A):
+            return "https://www.youtube.com/playlist?list=" + q["list"], 0
+    if not re.fullmatch(r"[\w-]{11}", vid, re.A):
+        raise ValueError("That isn't a link to a YouTube video.")
+    t = q.get("t") or q.get("start") or (u.fragment[2:] if u.fragment.startswith("t=") else "")
+    m = re.fullmatch(r"(?:(\d{1,3})h)?(?:(\d{1,4})m)?(?:(\d{1,6})s?)?", t)
+    start = sum(int(x or 0) * k for x, k in zip(m.groups(), (3600, 60, 1))) if m else 0
+    return "https://www.youtube.com/watch?v=" + vid, start
+
+
+def youtube_lookup(link: str) -> dict:
+    """The title and channel, or empty ones when YouTube doesn't say."""
+    try:
+        d = json.loads(_get("https://www.youtube.com/oembed?format=json&url=" + urllib.parse.quote(link, safe=""), timeout=8))
+        return {"title": str(d.get("title") or "").strip(), "channel": str(d.get("author_name") or "").strip()}
+    except Exception:  # offline, private or gone: the person can type a title
+        return {"title": "", "channel": ""}
+
+
 def doi_lookup(doi: str):
     data = json.loads(_get("https://api.crossref.org/works/" + urllib.parse.quote(doi)))["message"]
     authors = []

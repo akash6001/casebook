@@ -11,6 +11,7 @@ read, searched, backed up and edited without this app:
   terms/<id>.md                a word or abbreviation, what it means and where you met it
   claude-notes/<id>.md         a pasted note: Claude's words, then your own words
   skills/<id>.md               a Claude skill you wrote, changed or hid
+  videos/<id>.md               a YouTube link, its category and your note
   code/<key>/mine|authors/     scripts, animations, simulations
   code/<key>/links.json        which result each file reproduces
   reading/log-YYYY-MM.json     active reading time
@@ -226,7 +227,7 @@ def data_folder(home=None) -> Path:
 
 
 class Desk:
-    FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "skills", "code", "reading")
+    FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "skills", "videos", "code", "reading")
 
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
@@ -273,7 +274,8 @@ class Desk:
         i = self.check_id(i)
         return {"paper": self.root / "papers" / i / "paper.md", "question": self.root / "questions" / f"{i}.md",
                 "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md",
-                "term": self.root / "terms" / f"{i}.md", "skill": self.root / "skills" / f"{i}.md"}[kind]
+                "term": self.root / "terms" / f"{i}.md", "skill": self.root / "skills" / f"{i}.md",
+                "video": self.root / "videos" / f"{i}.md"}[kind]
 
     def need(self, kind, i) -> Path:
         p = self.path(kind, i)
@@ -921,6 +923,53 @@ class Desk:
             else:
                 self.write(self.path("skill", i), dump_md({"hidden": bool(hidden)}, ""))
 
+    # ----- videos -----
+    def video(self, i) -> dict:
+        m, body, _ = self.read(self.need("video", i))
+        try:
+            link, start = biblio.youtube_link(m.get("link"))
+        except ValueError:  # the file was changed by hand
+            link, start = "", 0
+        return {"id": i, "title": str(m.get("title") or i), "link": link, "start": start, "playlist": "/playlist" in link, "channel": str(m.get("channel") or ""),
+                "category": str(m.get("category") or ""), "added": str(m.get("added") or ""), "text": body.strip()}
+
+    def videos(self) -> list:
+        return sorted((v for v in map(self.video, self.ids("video")) if v["link"]), key=lambda v: fold(v["title"]))
+
+    def have_video(self, link, start, but="") -> str:
+        return next((v["id"] for v in self.videos() if (v["link"], v["start"]) == (link, start) and v["id"] != but), "")
+
+    def category_name(self, name) -> str:
+        """The category as it's already written, or a tidy new name."""
+        name = re.sub(r"\s+", " ", str(name or "")).strip()[:60].strip()
+        return next((v["category"] for v in self.videos() if v["category"].lower() == name.lower()), name)
+
+    def save_video(self, b) -> str:
+        link, start = biblio.youtube_link(b.get("link"))
+        line = lambda k: re.sub(r"\s+", " ", str(b.get(k) or "")).strip()[:200]
+        if not line("title"):
+            raise ValueError("Give the video a title first.")
+        with self.lock:
+            i = b.get("id") or ""
+            if i:
+                self.need("video", i)
+            if self.have_video(link, start, i):
+                raise ValueError("You already have this video.")
+            meta = {"title": line("title"), "link": link + (f"&t={start}s" if start else ""), "channel": line("channel"), "category": self.category_name(b.get("category")),
+                    "added": self.video(i)["added"] if i else time.strftime("%Y-%m-%d")}
+            i = i or self.free_id("video", slugify(meta["title"])[:50].strip("-"))
+            self.write(self.path("video", i), dump_md(meta, "\n" + str(b.get("text") or "").strip() + "\n"))
+        return i
+
+    def rename_category(self, old, new):
+        """Rename a category, merge it into another, or remove it (new = ""). Its videos always stay."""
+        with self.lock:
+            into = re.sub(r"\s+", " ", str(new or "")).strip()[:60].strip()
+            into = next((v["category"] for v in self.videos() if v["category"].lower() == into.lower() and v["category"] != old), into)
+            for v in self.videos():
+                if old and v["category"] == old:
+                    self.edit("video", v["id"], {"category": into})
+
     # ----- when things were last touched -----
     @staticmethod
     def now() -> str:
@@ -1076,6 +1125,7 @@ class Desk:
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
         return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim,
                 "folders": self.folders(papers),
+                "videos": self.videos(),
                 "skills": [self.skill(i) for i in self.ids("skill")],
                 "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: fold(t["title"]))}
 
@@ -1167,6 +1217,8 @@ class Desk:
         for i in self.ids("term"):
             x = self.term(i)
             consider("term", i, x["title"], x["aka"] + " " + x["text"])
+        for x in self.videos():
+            consider("video", x["id"], x["title"], x["text"], extra=x["channel"] + " " + x["category"])
         for i in self.ids("note"):
             x = self.note(i)
             consider("note", i, x["title"], x["claude"] + " " + x["own"])

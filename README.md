@@ -22,8 +22,9 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | Claude's help ready to use inside the app | **Claude skills** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any Claude chat. You can add your own skills, and edit or hide any of them. |
 | To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag as a **prerequisite** on a paper, and the Tags page lists what comes up as prerequisite knowledge, starting with what the most papers need. |
-| All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms and notes together. |
+| All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms, videos and notes together. |
 | Textbooks and manuals kept apart from papers | **Books** holds them in a folder for each subject. A paper can move to Books and back with its highlights, questions and notes, and Casebook asks about very long PDFs when you add them. Files dropped on the Books page, or on one of its folders, go there. |
+| Videos that explained something well | **Videos** keeps YouTube links in categories that open and close. The title fills itself in, a link that starts at a certain moment keeps it, and each one can have a note. |
 | Scripts, animations and simulations of a paper's results, kept with the paper | Every paper gets a code folder, split into mine and the authors'. A file can be linked to the figure it reproduces, and all of them sit in one working directory. Scripts written with the Claude skill use the authors' data, the paper's tables or a simulation, say which at the top, and mark every guess. |
 | To see how long I spend reading | Statistics show time per day, per paper and on detours. The clock ignores a quick look at a paper and starts once you're actually reading. |
 
@@ -45,7 +46,7 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
-- It goes online only to look up citations on arXiv and Crossref, and to download arXiv PDFs.
+- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, and to get a video's title from YouTube when you add one.
 - It never runs the files in a paper's code folder.
 - Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.
 

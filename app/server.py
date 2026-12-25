@@ -284,7 +284,7 @@ def make_handler(desk: Desk):
             self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
 
         def delete_item(self, b, q):
-            if q.get("kind") not in ("paper", "question", "note", "term", "skill"):
+            if q.get("kind") not in ("paper", "question", "note", "term", "skill", "video"):
                 raise ValueError("unknown kind")
             self.ok({"trash": str(desk.trash(q["kind"], q["id"]))})
 
@@ -293,6 +293,21 @@ def make_handler(desk: Desk):
 
         def put_question(self, b, q):
             desk.edit_question(b["id"], b)
+            self.ok()
+
+        def get_video_check(self, q):
+            link, start = biblio.youtube_link(q.get("link"))
+            have = desk.have_video(link, start)
+            self.ok({"link": link, "start": start, "have": have, **({} if have else biblio.youtube_lookup(link))})
+
+        def post_video(self, b, q):
+            self.ok({"id": desk.save_video({**b, "id": ""})})
+
+        def put_video(self, b, q):
+            self.ok({"id": desk.save_video({**b, "id": desk.check_id(b.get("id"))})})
+
+        def post_video_category(self, b, q):
+            desk.rename_category(str(b.get("from") or ""), b.get("to"))
             self.ok()
 
         def put_skill(self, b, q):
