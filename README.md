@@ -51,22 +51,22 @@ The open paper in these pictures is made up for them. There's a light theme too.
 
 | | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|
-| Highlight and note PDFs | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) |
-| Track open questions | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
+| Highlight and note PDFs | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) |
+| Track open questions | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
 | Ask follow-ups | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) |
-| Return after a question | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
-| Hover to read a citation | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
+| Return after a question | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
+| Hover to read a citation | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
 | AI answers in the app | ![No](docs/icons/no.svg) | ![Partly](docs/icons/partly.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) |
-| See your reading time | ![Yes](docs/icons/yes.svg) | ![Partly](docs/icons/partly.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
-| Keep a glossary | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
-| Link scripts to figures | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
-| Cite papers as you write | ![Partly](docs/icons/partly.svg) | ![Yes](docs/icons/yes.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
+| See your reading time | ![Yes](docs/icons/yes.svg) | ![Partly](docs/icons/partly.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
+| Keep a glossary | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Partly](docs/icons/partly.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
+| Link scripts to figures | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
+| Cite papers as you write | ![Partly](docs/icons/partly.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![No](docs/icons/no.svg) |
 | Use several devices | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![Partly](docs/icons/partly.svg) |
 | No account needed | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) |
 
-![Yes](docs/icons/yes.svg) yes &nbsp; ![Partly](docs/icons/partly.svg) partly &nbsp; ![No](docs/icons/no.svg) no &nbsp; ![Not mentioned](docs/icons/unknown.svg) not mentioned in the app's own pages (December 2026)
+![Yes](docs/icons/yes.svg) yes &nbsp; ![Partly](docs/icons/partly.svg) partly &nbsp; ![No](docs/icons/no.svg) no (December 2026)
 
-**Partly:** Zotero needs a plugin for AI and reading time, Casebook only exports BibTeX, and Research Tree's sync is untested.
+**Partly:** Zotero needs a plugin for AI and reading time, Gemini Notebook's glossary is written by AI in a study guide, Casebook only exports BibTeX, and Research Tree's sync is untested.
 
 ## Get started
 
