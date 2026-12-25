@@ -272,7 +272,7 @@ def make_handler(desk: Desk):
             self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
 
         def delete_item(self, b, q):
-            if q.get("kind") not in ("paper", "question", "note"):
+            if q.get("kind") not in ("paper", "question", "note", "term"):
                 raise ValueError("unknown kind")
             self.ok({"trash": str(desk.trash(q["kind"], q["id"]))})
 
@@ -282,6 +282,16 @@ def make_handler(desk: Desk):
         def put_question(self, b, q):
             desk.edit_question(b["id"], b)
             self.ok()
+
+        def post_term(self, b, q):
+            self.ok({"id": desk.save_term({**b, "id": ""})})
+
+        def put_term(self, b, q):
+            self.ok({"id": desk.save_term({**b, "id": desk.check_id(b.get("id"))})})
+
+        def get_stands_for(self, q):
+            desk.need("paper", q["key"])
+            self.ok({"text": desk.stands_for(q.get("term", ""), q["key"])})
 
         def put_tag(self, b, q):
             self.ok({"id": desk.edit_tag(b)})

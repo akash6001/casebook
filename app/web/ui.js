@@ -3,7 +3,7 @@ import { makeRenderer, esc } from './md.js';
 export { esc };
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-export const S = { papers: [], questions: [], tags: [], notes: [], root: '' };
+export const S = { papers: [], questions: [], tags: [], notes: [], terms: [], root: '' };
 
 export async function api(path, body, method) {
   const raw = body instanceof Blob || body instanceof ArrayBuffer;
@@ -26,6 +26,7 @@ export async function refresh() {
   Object.assign(S, await api('state'));
   S.paper = new Map(S.papers.map(p => [p.id, p]));
   S.question = new Map(S.questions.map(q => [q.id, q]));
+  S.term = new Map(S.terms.map(t => [t.id, t]));
   S.tag = new Map(S.tags.map(t => [t.id, t]));
   dispatchEvent(new Event('desk-state'));
 }
@@ -64,6 +65,7 @@ const I = d => `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stro
 export const ICON = {
   home: I('<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'), papers: I('<path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5M8 13h8M8 17h6"/>'),
   questions: I('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.6c-.8.4-1.1.9-1.1 1.7M12 17h.01"/>'), tags: I('<path d="M3 12V4h8l10 10-8 7z"/><path d="M7.5 8.5h.01"/>'),
+  glossary: I('<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12M9.500 12l2.500-5 2.500 5M10.300 10.500h3.400"/>'),
   code: I('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), stats: I('<path d="M5 21V11M12 21V4M19 21v-7"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'),
   claude: I('<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'), compare: I('<path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.500 8h2M15.500 8h2M6.500 12h2M15.500 12h2"/>'), check: I('<path d="M12 3l8 3v6c0 4.500-3.300 7.700-8 9-4.700-1.300-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
   gear: I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),

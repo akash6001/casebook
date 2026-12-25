@@ -81,7 +81,7 @@ export async function viewPaper(key, params) {
     const z = $('#drop'); z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); }); z.addEventListener('dragleave', () => z.classList.remove('over'));
     z.addEventListener('drop', e => { e.preventDefault(); take(e.dataTransfer.files[0]); }); $('#file').addEventListener('change', e => take(e.target.files[0]));
   }
-  return { ask: askHere };
+  return { ask: askHere, spot: () => { const s = reader?.pos(); return { paper: key, page: s?.page || 0, y: s?.y || 0 }; } };
 }
 const DETAILS = [['title', 'Title'], ['authors', 'Authors (Last, First; …)'], ['year', 'Year'], ['venue', 'Journal or conference'], ['volume', 'Volume'], ['number', 'Issue'], ['pages', 'Pages'], ['doi', 'DOI'], ['arxiv', 'arXiv id'], ['url', 'Web address'], ['kind', 'Kind'], ['bibtype', 'BibTeX type']];
 function editDetails(key, m, done) {

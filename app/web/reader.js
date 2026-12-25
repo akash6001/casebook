@@ -2,6 +2,7 @@
 import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
 import { guessTitle, joined, oldGuess } from './pdftext.js';
 import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
+import { findTerm, termBox } from './glossary.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
 const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
@@ -163,10 +164,14 @@ export async function openReader(d, params, hooks) {
     if (!rects.length) return;
     const last = range.getBoundingClientRect();
     pop = document.createElement('div'); pop.className = 'selpop';
-    pop.innerHTML = '<button class="btn sm acc" data-ask="1">Ask about this</button><button class="btn sm" data-c="yellow" data-note="1">Add a note</button>' + Object.entries(COLORS).map(([k, v]) => `<button class="c" data-c="${k}" title="Highlight in ${k}" aria-label="Highlight in ${k}" style="background:${v}"></button>`).join('') ;
-    pop.style.left = Math.max(8, Math.min(innerWidth - 390, last.left)) + 'px'; pop.style.top = Math.max(8, last.top - 48) + 'px'; document.body.append(pop);
+    pop.innerHTML = '<button class="btn sm acc" data-ask="1">Ask about this</button><button class="btn sm" data-c="yellow" data-note="1">Add a note</button>' + Object.entries(COLORS).map(([k, v]) => `<button class="c" data-c="${k}" title="Highlight in ${k}" aria-label="Highlight in ${k}" style="background:${v}"></button>`).join('');
+    const known = text.length < 120 && findTerm(text);  // a word they've met before shows its meaning straight away
+    if (known) pop.insertAdjacentHTML('beforeend', `<div class="def"><b>${esc(known.title)}</b>${known.aka ? ` <span class="sub">${esc(known.aka)}</span>` : ''}<p>${esc(short(known.text.replace(/[#*_`>]+/g, ''), 260)) || 'No meaning written yet.'}</p><button class="link" data-term="1">Edit</button></div>`);
+    else if (text.length < 120) $('[data-note]', pop).insertAdjacentHTML('afterend', '<button class="btn sm" data-term="1">Add to glossary</button>');
+    pop.style.left = Math.max(8, Math.min(innerWidth - 550, last.left)) + 'px'; document.body.append(pop); pop.style.top = (last.top - pop.offsetHeight - 8 > 8 ? last.top - pop.offsetHeight - 8 : last.bottom + 8) + 'px';
     $$('button', pop).forEach(b => b.addEventListener('mousedown', guard(async e => {
       e.preventDefault(); e.stopPropagation(); const page = +pg.dataset.n, merged = merge(rects); kill();
+      if (b.dataset.term) { sel.removeAllRanges(); return termBox(known ? { term: known } : { title: text, spot: { paper: d.id, page, y: merged[0][1] } }); }
       if (b.dataset.ask) { sel.removeAllRanges(); const g = document.createElement('div'); g.className = 'ql1 open'; g.innerHTML = merged.map(r => `<i style="left:${r[0] * 100}%;top:${r[1] * 100}%;width:${r[2] * 100}%;height:${r[3] * 100}%"></i>`).join(''); pg.append(g); return askBox(last, { paper: d.id, page, y: merged[0][1], quote: text, rects: merged }, { saved: hooks.asked, closed: () => g.remove() }); }
       const a = { id: Math.random().toString(36).slice(2, 10), page, rects: merged, text, note: '', color: b.dataset.c, created: today() };
       if (b.dataset.note) { sel.removeAllRanges(); return noteBox(a, last); }

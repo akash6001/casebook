@@ -8,6 +8,7 @@ import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
 import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
 import { viewCode } from './code.js';
+import { addTerm, viewGlossary } from './glossary.js';
 import { viewStats } from './stats.js';
 import { viewSettings } from './settings.js';
 import { flipTheme, isDark } from './theme.js';
@@ -17,29 +18,30 @@ addEventListener('desk-theme', () => { if (!document.body.dataset.ready) return;
 
 function nav() {
   const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'desk';
-  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.length || '', 'papers'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['code', 'Code', '', 'code'], ['claude', 'Claude skills', '', 'claude'], ['stats', 'Statistics', '', 'stats']], on = { paper: 'papers', question: 'questions', tag: 'tags' }[cur] || cur;
+  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.length || '', 'papers'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['glossary', 'Glossary', '', 'glossary'], ['code', 'Code', '', 'code'], ['claude', 'Claude skills', '', 'claude'], ['stats', 'Statistics', '', 'stats']], on = { paper: 'papers', question: 'questions', tag: 'tags' }[cur] || cur;
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
   $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
-    ${menu(ICON.plus + '<span>Add</span>', '<button data-m="papers">Papers</button><button data-m="note">A Claude note <kbd>v</kbd></button><button data-m="ask">A question <kbd>q</kbd></button>').replace('class="menu ', 'id="addm" class="menu ').replace('class="btn"', 'class="btn pri" style="width:100%"')}
+    ${menu(ICON.plus + '<span>Add</span>', '<button data-m="papers">Papers</button><button data-m="note">A Claude note <kbd>v</kbd></button><button data-m="ask">A question <kbd>q</kbd></button><button data-m="term">A term <kbd>t</kbd></button>').replace('class="menu ', 'id="addm" class="menu ').replace('class="btn"', 'class="btn pri" style="width:100%"')}
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
     <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
-  $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route), note: () => pasteNote(here()), ask: askHere })[b.dataset.m]()));
+  $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route), note: () => pasteNote(here()), ask: askHere, term: termHere })[b.dataset.m]()));
   $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme);
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
 }
 function help() {
-  const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Ask Claude</b><span class="sub">Claude skills has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or write what you learned. Purple is Claude's words, green is yours.</span></li></ol>
-    <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>v</kbd> paste a Claude note &nbsp; <kbd>?</kbd> this help</p>
+  const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what to know before reading.</span></li><li><b>Ask Claude</b><span class="sub">Claude skills has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or write what you learned. Purple is Claude's words, green is yours.</span></li></ol>
+    <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>t</kbd> add a term &nbsp; <kbd>v</kbd> paste a Claude note &nbsp; <kbd>?</kbd> this help</p>
     <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub"><a href="#/settings">Settings</a> has a backup button. Anything you delete goes to .trash inside it.</p>`);
   $('[data-c]', d).addEventListener('click', () => copy(S.root));
 }
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
 const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } : k === 'question' ? { question: i, paper: S.question.get(i)?.paper } : k === 'tag' ? { tag: S.tag.get(i)?.title } : {}; };
 let page = null;
+const termHere = () => { const s = page?.spot?.(); addTerm(s || {}); };
 const askHere = () => page?.ask ? page.ask() : ask();
 
 function firstRun() {
@@ -63,7 +65,7 @@ function viewDesk() {
     <div>${others.length ? `<div class="card" style="margin-bottom:12px"><h3>Also started</h3>${others.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${where(p)}</small></div></div>`).join('')}</div>` : ''}
       ${up.length ? `<div class="card"><h3>Read next</h3>${up.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}</small></div>${p.first.length ? `<a class="pill weak" href="${paperUrl(p.id, 0, 0, 'first')}">${p.first.length} to know first</a>` : p.meta.prereqs.length ? '<span class="pill solid">You\'re ready</span>' : ''}</div>`).join('')}</div>` : ''}</div></div>`);
 }
-const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags and notes.</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
+const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms and notes.</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
 
 let shown = location.hash, turn = 0, again = false;
 addEventListener('desk-back', async () => { await refresh().catch(() => {}); if (again) { again = false; route(); } });
@@ -83,14 +85,14 @@ async function route() {
   try {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
     else if (k === 'papers') viewPapers(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
-    else if (k === 'tags') viewTags(); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
+    else if (k === 'tags') viewTags(); else if (k === 'glossary') viewGlossary(params); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
     else if (k === 'code') await viewCode(); else if (k === 'claude') viewClaude(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'settings') viewSettings(); else if (k === 'search') await viewSearch(params); else viewDesk();
   } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
   nav(); drawTrail();
 }
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return;
-  if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); help(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
+  if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); help(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 't') { e.preventDefault(); termHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
 });
 addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
 addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav(); drawTrail(); } });

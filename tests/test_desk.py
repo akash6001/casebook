@@ -479,6 +479,35 @@ class Clock(DeskCase):
         self.assertIn("didn't work", self.fails(400, "backups", {}))
         self.assertIn("didn't work", self.call("backups")["error"])
 
+    def test_glossary(self):
+        k = self.paper()
+        i = self.call("term", {"title": " RSSI ", "aka": "Received signal strength", "text": "How strong it is, $P$.", "paper": k, "page": 3, "y": .25})["id"]
+        t = self.call("state")["terms"][0]
+        self.assertEqual((t["id"], t["title"], t["text"], t["paper"], t["page"], t["y"]), (i, "RSSI", "How strong it is, $P$.", k, 3, .25))
+        self.assertIn("already", self.fails(400, "term", {"title": "rssi"}))
+        self.fails(400, "term", {"title": "  "})
+        b = self.call("term", {"title": "β"})["id"]  # no letters a file name can use
+        g = self.call("term", {"title": "γ"})["id"]
+        self.assertEqual(len({i, b, g}), 3)
+        self.call("term", {"id": i, "title": "RSSI", "aka": "", "text": "Power.", "base": t["text"]}, "PUT")
+        self.fails(400, "term", {"id": i, "title": "RSSI", "text": "Mine", "base": "old"}, "PUT")
+        self.fails(400, "term", {"id": i, "title": "β", "base": "Power."}, "PUT")
+        t = next(x for x in self.call("state")["terms"] if x["id"] == i)
+        self.assertEqual((t["text"], t["aka"], t["page"]), ("Power.", "", 3))
+        self.assertEqual([(h["kind"], h["id"]) for h in self.call("search?q=power")], [("term", i)])
+        self.call(f"item?kind=paper&id={k}", method="DELETE")  # the term outlives its paper
+        self.call(f"item?kind=term&id={b}", method="DELETE")
+        self.assertEqual({x["id"] for x in self.call("state")["terms"]}, {i, g})
+
+    def test_what_an_abbreviation_stands_for(self):
+        k = self.paper()
+        text = ("We use the received signal strength indicator (RSSI) and ultra-\nwideband (UWB) radios.\nA Kalman filter (KF) is used; see particle swarm\n"
+                "optimization (PSO). It was tested in 2020 (ROS). Robots use time of flight (ToF).")
+        self.d.text_of = lambda key: text
+        for s, full in {"RSSI": "received signal strength indicator", "KF": "Kalman filter", "PSO": "particle swarm optimization", "ToF": "time of flight",
+                        "UWB": "ultrawideband", "ROS": "", "XYZ": "", "robots": "", "a(b": ""}.items():
+            self.assertEqual(self.d.stands_for(s, k), full, s)
+
     def test_last_opened_and_annotated(self):
         k = self.call("paper", {"meta": {"title": "Dates", "year": 2020}})["key"]
         me = lambda: next(p for p in self.call("state")["papers"] if p["id"] == k)

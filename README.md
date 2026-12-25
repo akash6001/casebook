@@ -20,8 +20,9 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, follow-ups are numbered under it (1, 1.1, 1.2), and a bar at the bottom takes you back to the line you left. Write down what you learned right there on the page. |
 | A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
 | Claude's help ready to use inside the app | **Claude skills** has ready messages to summarise a paper, compare several, find what to know first, check weak points and write a research note. They are filled in with the papers you pick and carry the note format, so they work in any Claude chat. |
+| To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag **know first** on a paper, and **I know this** once you do. The Papers page can then show what you're ready to read. |
-| All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions and notes together. |
+| All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms and notes together. |
 | Scripts, animations and simulations of a paper's results, kept with the paper | Every paper gets a code folder, split into mine and the authors'. A file can be linked to the figure it reproduces, and all of them sit in one working directory. |
 | To see how long I spend reading | Statistics show time per day, per paper and on detours. The clock ignores a quick look at a paper and starts once you're actually reading. |
 
@@ -37,7 +38,7 @@ python3 desk.py
 
 It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later, run `git pull`.
 
-**Keys:** `/` search, `q` ask a question, `v` paste a Claude note, `?` help.
+**Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste a Claude note, `?` help.
 
 ## Good to know
 

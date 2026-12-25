@@ -8,6 +8,7 @@ read, searched, backed up and edited without this app:
   papers/<key>/annotations.json  highlights
   questions/<id>.md            a question (detour), where it came from, your answer
   tags/<id>.md                 your note on a tag, and whether you know it already
+  terms/<id>.md                a word or abbreviation, what it means and where you met it
   claude-notes/<id>.md         a pasted note: Claude's words, then your own words
   code/<key>/mine|authors/     scripts, animations, simulations
   code/<key>/links.json        which result each file reproduces
@@ -224,7 +225,7 @@ def data_folder(home=None) -> Path:
 
 
 class Desk:
-    FOLDERS = ("papers", "questions", "tags", "claude-notes", "code", "reading")
+    FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "code", "reading")
 
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
@@ -270,7 +271,8 @@ class Desk:
     def path(self, kind: str, i: str) -> Path:
         i = self.check_id(i)
         return {"paper": self.root / "papers" / i / "paper.md", "question": self.root / "questions" / f"{i}.md",
-                "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md"}[kind]
+                "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md",
+                "term": self.root / "terms" / f"{i}.md"}[kind]
 
     def need(self, kind, i) -> Path:
         p = self.path(kind, i)
@@ -775,6 +777,61 @@ class Desk:
                f'Paper key: {key}{f", p. {page}" if page else ""}\nWhat should come out:\nWhat came out:\n"""\n'
         return self.add_code(key, "mine", name + ".py", head.encode())
 
+    # ----- glossary -----
+    def term(self, i) -> dict:
+        m, body, _ = self.read(self.need("term", i))
+        try:
+            y = max(0.0, min(1.0, float(m.get("y") or 0)))
+        except (TypeError, ValueError):
+            y = 0.0
+        return {"id": i, "title": str(m.get("title") or i), "aka": str(m.get("aka") or ""), "text": body.strip(), "paper": str(m.get("paper") or ""),
+                "page": m.get("page") if isinstance(m.get("page"), int) else 0, "y": y, "created": str(m.get("created") or "")}
+
+    def save_term(self, b: dict) -> str:
+        """Add a term, or change the one called b["id"]."""
+        line = lambda k: re.sub(r"\s+", " ", str(b.get(k) or "")).strip()
+        title, aka, i = line("title")[:120], line("aka")[:200], b.get("id")
+        same = lambda s: re.sub(r"[\W_]+", " ", s).strip().lower() or s.strip().lower()
+        with self.lock:
+            if i:
+                self.need("term", i)
+            if not title:
+                raise ValueError("Write the term first.")
+            for o in self.ids("term"):
+                if o != i and same(self.term(o)["title"]) == same(title):
+                    raise ValueError(f"“{self.term(o)['title']}” is already in your glossary.")
+            if i:
+                self.edit("term", i, {"title": title, "aka": aka}, str(b.get("text") or "").strip(), b.get("base"))
+                return i
+            if b.get("paper"):
+                self.need("paper", b["paper"])
+            i = self.free_id("term", slugify(title)[:50].strip("-"))
+            self.write(self.path("term", i), dump_md({"title": title, "aka": aka, "paper": b.get("paper") or "", "page": int(b.get("page") or 0),
+                                                      "y": str(round(float(b.get("y") or 0), 4)), "created": b.get("date") or time.strftime("%Y-%m-%d")},
+                                                     "\n" + str(b.get("text") or "").strip() + "\n"))
+        return i
+
+    def stands_for(self, short: str, key: str) -> str:
+        """What an abbreviation is short for, if the paper writes it out: "received signal strength (RSS)"."""
+        short = short.strip()
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9\-]{1,11}", short) or sum(c.isupper() for c in short) < 2:
+            return ""
+        letters = [c for c in short.lower().rstrip("s") if c.isalpha()] or [short[0].lower()]
+        text = re.sub(r"\s+", " ", re.sub(r"(\w)-\s*\n\s*(\w)", r"\1\2", self.text_of(key)))
+        for m in re.finditer(r"\(\s*" + re.escape(short) + r"s?\s*\)", text):
+            words = re.split(r"[.;:()]", text[max(0, m.start() - 160):m.start()])[-1].split()
+            for n in range(1, min(len(words), len(letters) + 4) + 1):
+                got = words[-n:]
+                at, full = 0, " ".join(got).lower()
+                for c in letters:  # its letters, in order
+                    at = full.find(c, at) + 1
+                    if not at:
+                        break
+                if at and got[0].lower().startswith(letters[0]) and sum(w[0].lower() in letters for w in got) * 2 >= min(len(letters), len(got) + 1):
+                    if len(got) > 1 or len(full) > 7:
+                        return " ".join(got).strip(" ,")
+        return ""
+
     # ----- when things were last touched -----
     @staticmethod
     def now() -> str:
@@ -929,7 +986,8 @@ class Desk:
                      open=sum(q["paper"] == k and q["status"] == "open" for q in questions), hasCode=d.exists(), linked=len(links))
             papers.append(p)
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
-        return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim}
+        return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim,
+                "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: fold(t["title"]))}
 
     @staticmethod
     def one_line(t):
@@ -1016,6 +1074,9 @@ class Desk:
         for i in self.ids("tag"):
             x = self.tag(i)
             consider("tag", i, x["title"], x["text"])
+        for i in self.ids("term"):
+            x = self.term(i)
+            consider("term", i, x["title"], x["aka"] + " " + x["text"])
         for i in self.ids("note"):
             x = self.note(i)
             consider("note", i, x["title"], x["claude"] + " " + x["own"])
