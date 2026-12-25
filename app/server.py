@@ -359,11 +359,6 @@ def make_handler(desk: Desk):
             desk.setup_code(b["key"])
             self.ok(desk.code(b["key"]))
 
-        def post_code_script(self, b, q):
-            rel = desk.new_script(b["key"], b.get("name"), b.get("result"), b.get("page"), str(b.get("text") or ""))
-            desk.link_code(b["key"], {"path": rel, "result": b.get("result"), "page": b.get("page"), "source": b.get("source"), "note": b.get("note")})
-            self.ok({"path": rel})
-
         def post_code_file(self, q, data):
             self.ok({"path": desk.add_code(q["key"], q.get("by"), q.get("name", "file"), data)})
 

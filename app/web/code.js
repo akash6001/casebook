@@ -1,6 +1,6 @@
 // Scripts, animations and simulations that go with a paper.  Nothing is ever
 // run from here: it shows files, and gives you the command to copy.
-import { $, $$, S, ICON, menu, api, copy, dialog, esc, guard, paperUrl, plural, refresh, setMain, toast } from './ui.js';
+import { $, $$, S, ICON, menu, api, copy, dialog, esc, guard, paperUrl, plural, refresh, setMain, sure, toast } from './ui.js';
 
 const STATE = { '': 'Not checked yet', matches: 'Matches the paper', partly: 'Partly matches', differs: 'Doesn\'t match' };
 const url = (key, f) => `/code/${key}/${f.path.split('/').map(encodeURIComponent).join('/')}`;
@@ -10,7 +10,7 @@ const RUN = { py: f => `python3 ${q(f)}`, ipynb: f => `jupyter notebook ${q(f)}`
 const q = s => /^[\w./\-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 export const command = (dir, f) => { const i = f.path.lastIndexOf('/'), name = f.path.slice(i + 1), ext = name.split('.').pop().toLowerCase(); const run = f.run || RUN[ext]?.(name); return run ? `cd ${q(dir + '/' + f.path.slice(0, i))} && ${run}` : ''; };
 
-/** What the lines at the top of a pasted script say about it. */
+/** What the lines at the top of a script from the Claude skill say about it. */
 export const scriptHead = t => {
   const m = /^\s*(?:(?:`{3,}|~{3,})\w*\s*\n)?(?:#[^\n]*\n)*\s*(?:"""|''')([\s\S]*?)(?:"""|''')/.exec(t); if (!m) return {};
   const line = n => (new RegExp('^' + n + ':[ \\t]*(.+)$', 'mi').exec(m[1]) || [])[1]?.trim() || '', key = line('Paper key'); if (!key) return {};
@@ -21,7 +21,7 @@ export function codePanel(el, key, code, hooks) {
   const linked = code.files.filter(f => f.result || f.page || f.state), rest = code.files.filter(f => !linked.includes(f));
   const mineRest = rest.filter(f => f.by === 'mine'), auRest = rest.filter(f => f.by === 'authors');
   el.innerHTML = `${code.files.length ? '' : '<p class="sub">Keep the scripts, animations and simulations for this paper here, and link each one to the result it reproduces.</p>'}
-    <div class="toolbar"><button class="btn${code.files.length ? '' : ' pri'}" id="ns">New script</button>${code.exists ? `<a class="btn" href="${esc(editor(code.dir))}">Open in VS Code</a>${menu(ICON.more, '<button id="cp">Copy folder path</button><button id="re">Check for new files</button><button id="cl">Copy a git clone command</button>', 'right')}` : ''}</div>
+    ${code.exists ? `<div class="toolbar"><a class="btn" href="${esc(editor(code.dir))}">Open in VS Code</a>${menu(ICON.more, '<button id="cp">Copy folder path</button><button id="re">Check for new files</button><button id="cl">Copy a git clone command</button>', 'right')}</div>` : ''}
     <div class="two" style="grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">${[['mine', 'Add my files'], ['authors', 'Add the authors\' files']].map(([k, t]) => `<label class="drop" data-by="${k}" tabindex="0" style="cursor:pointer;padding:12px 8px;font-size:14px"><b style="color:var(--ink)">${t}</b><br>drop or choose<input type="file" multiple hidden></label>`).join('')}</div>
     <div id="fl"></div>${code.more ? '<p class="sub">There are more files than fit here. All of them are in the folder.</p>' : ''}`;
   const change = async (c) => { await refresh(); hooks.changed(c); codePanel(el, key, c, hooks); };
@@ -57,21 +57,19 @@ export function codePanel(el, key, code, hooks) {
   $('#cp', el)?.addEventListener('click', () => copy(code.dir, 'Folder path copied'));
   $('#cl', el)?.addEventListener('click', () => copy(`git clone --depth 1 ADDRESS ${q(code.dir + '/authors/repo')}`, 'Copied. Replace ADDRESS with the repository\'s address and run it in a terminal.'));
   $('#re', el)?.addEventListener('click', guard(reload));
-  $('#ns', el)?.addEventListener('click', () => {
-    const d = dialog('New script', `<div class="form"><label for="sn">File name</label><input id="sn" placeholder="coverage_vs_time"><label for="sr">Result it reproduces</label><input id="sr" placeholder="Fig. 5, coverage over time"><label for="sp">Page</label><input id="sp" type="number" min="1" value="${hooks.page() || ''}"><label for="st">Script</label><textarea id="st" class="mono" style="min-height:130px" placeholder="Paste a script here, or leave this empty to start a blank one" spellcheck="false"></textarea></div><p class="sub" id="sw">Saved as a Python file in mine/. A blank one starts with the paper and result at the top.</p>`, '<button class="btn pri" id="sg">Make it</button>');
-    // a script from the Claude skill says at its top what it is, so the rest of the form fills itself in
-    const page0 = $('#sp', d).value; let head = {};
-    $('#st', d).addEventListener('input', () => {
-      head = scriptHead($('#st', d).value); const other = head.key && head.key !== key;
-      if (head.result && !$('#sr', d).value) $('#sr', d).value = head.result; if (head.page && $('#sp', d).value === page0) $('#sp', d).value = head.page;
-      if (head.result && !$('#sn', d).value) $('#sn', d).value = head.result.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
-      $('#sw', d).className = other ? 'err' : 'sub'; $('#sw', d).textContent = other ? `This script says it is for another paper${S.paper.get(head.key) ? ': ' + S.paper.get(head.key).meta.title : ''}. Check before you save it here.` : 'Saved as a Python file in mine/. Read it before you run it.';
-    });
-    $('#sg', d).addEventListener('click', guard(async () => { const r = await api('code/script', { key, name: $('#sn', d).value, result: $('#sr', d).value.trim(), page: +$('#sp', d).value || 0, text: $('#st', d).value, source: head.source || '', note: head.guesses ? 'Guessed: ' + head.guesses : '' }); d.close(); toast('Made ' + r.path); await reload(); }));
-  });
   $$('[data-by]', el).forEach(z => {
     z.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('input', z).click(); } });
-    const take = guard(async files => { for (const f of files) await api(`code/file?key=${key}&by=${z.dataset.by}&name=${encodeURIComponent(f.name)}`, await f.arrayBuffer()); if (files.length) { toast(plural(files.length, 'file') + ' added'); await reload(); } });
+    const take = guard(async files => {
+      let n = 0;
+      for (const f of files) {
+        // a script from the Claude skill says at its top what it reproduces, so it is linked straight away
+        const head = z.dataset.by === 'mine' && /\.py$/i.test(f.name) && f.size < 2e6 ? scriptHead(await f.text()) : {}, other = head.key && head.key !== key;
+        if (other && !await sure('Is this script for another paper?', `${f.name} says it is for ${S.paper.get(head.key) ? '“' + S.paper.get(head.key).meta.title + '”' : 'another paper'}.`, 'Add it here')) continue;
+        const { path } = await api(`code/file?key=${key}&by=${z.dataset.by}&name=${encodeURIComponent(f.name)}`, await f.arrayBuffer()); n++;
+        if (head.key && !other) await api('code/link', { key, path, result: head.result, page: head.page, source: head.source, note: head.guesses ? 'Guessed: ' + head.guesses : '' }, 'PUT');
+      }
+      if (n) { toast(plural(n, 'file') + ' added'); await reload(); }
+    });
     z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); }); z.addEventListener('dragleave', () => z.classList.remove('over'));
     z.addEventListener('drop', e => { e.preventDefault(); take([...e.dataTransfer.files]); }); $('input', z).addEventListener('change', e => take([...e.target.files]));
   });

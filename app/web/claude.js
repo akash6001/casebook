@@ -51,7 +51,7 @@ What should come out: what the paper reports
 What came out:
 """
 
-Give me the whole script in one code block. After it, list in a few lines what it can't reproduce and which guesses matter most.` },
+Give me the script as one .py file to download, named after the result, such as fig_5_coverage.py. After it, list in a few lines what it can't reproduce and which guesses matter most.` },
   { id: 'chat', icon: 'claude', title: 'Save a chat as a note', when: 'Keeps what you worked out with Claude. Paste it at the end of that chat.', papers: 'none', note: true,
     text: `Turn what we just discussed into one research note. ${NOTE}` },
 ];
@@ -96,11 +96,11 @@ export const askClaude = guard(async (id, keys = []) => {
     // words the person changed by hand stay
     if (!ta.value || ta.value === mine) ta.value = mine = ok ? fill(s, papers(), $('#cr', d)?.value.trim()) : '';
     ta.placeholder = many ? `Choose at least ${s.min} papers and the message appears here.` : 'Choose a paper and the message appears here.'; $('#cc', d).disabled = !ok;
-    $('#cp', d).innerHTML = ok ? `<p class="sub" style="margin:10px 0 0">${pdfs.length ? `Attach ${pdfs.length > 1 ? 'these PDFs' : 'the PDF'} in the chat, so Claude reads the paper itself:` : 'You have no PDF for this, so Claude may only find the abstract.'}</p>${pdfs.map(p => `<div class="row" style="font-size:14px"><span class="grow">${esc(p.meta.title)}</span><a class="btn sm" href="/pdf/${encodeURIComponent(p.id)}" download="${p.id}.pdf">Download</a></div>`).join('')}${pdfs.length && pdfs.length < on.length ? `<p class="sub">${plural(on.length - pdfs.length, 'paper')} here ${on.length - pdfs.length > 1 ? 'have' : 'has'} no PDF yet.</p>` : ''}${script ? '<p class="sub" style="margin:8px 0 0">If you have the authors\' code or data, attach that too. Then choose New script in the paper\'s Code tab and paste what Claude writes.</p>' : ''}` : '';
+    $('#cp', d).innerHTML = ok ? `<p class="sub" style="margin:10px 0 0">${pdfs.length ? `Attach ${pdfs.length > 1 ? 'these PDFs' : 'the PDF'} in the chat, so Claude reads the paper itself:` : 'You have no PDF for this, so Claude may only find the abstract.'}</p>${pdfs.map(p => `<div class="row" style="font-size:14px"><span class="grow">${esc(p.meta.title)}</span><a class="btn sm" href="/pdf/${encodeURIComponent(p.id)}" download="${p.id}.pdf">Download</a></div>`).join('')}${pdfs.length && pdfs.length < on.length ? `<p class="sub">${plural(on.length - pdfs.length, 'paper')} here ${on.length - pdfs.length > 1 ? 'have' : 'has'} no PDF yet.</p>` : ''}${script ? '<p class="sub" style="margin:8px 0 0">If you have the authors\' code or data, attach that too. Then download the script Claude makes and drop it in the paper\'s Code tab.</p>' : ''}` : '';
     list();
   };
   $('#cf', d).addEventListener('input', list); $('#cr', d)?.addEventListener('input', draw);
-  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into a Claude chat, then save the script in the paper\'s Code tab.' : 'Copied. Paste it into a Claude chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
+  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into a Claude chat, then drop the script in the paper\'s Code tab.' : 'Copied. Paste it into a Claude chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
   draw(); (on.length >= s.min ? $('#cc', d) : $('#cf', d)).focus();
 });
 
