@@ -49,27 +49,24 @@ The open paper in these pictures is made up for them. There's a light theme too.
 
 ## Casebook beside other apps for papers
 
-Casebook is built around the questions a paper raises: you ask one on the page, follow it, write down what you learned, and return to your line. Some of these apps do much more in other ways, such as PaperLab's systematic reviews and Zotero's citing.
+| | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Highlight and note PDFs | ✅ | ✅ |  | ✅ | ✅ | ✅ |
+| Track open questions | ✅ |  |  |  | ✅ |  |
+| Ask follow-ups | ✅ |  | ✅ | ✅ |  | ✅ |
+| Return after a question | ✅ |  |  |  |  |  |
+| Hover to read a citation | ✅ | ✅ |  | ✅ |  |  |
+| Get AI answers in the app |  | 🟡 | ✅ | ✅ |  | ✅ |
+| See your reading time | ✅ | 🟡 |  |  | ✅ |  |
+| Keep a glossary | ✅ |  |  |  | ✅ |  |
+| Link scripts to figures | ✅ |  |  |  |  |  |
+| Cite papers as you write | 🟡 | ✅ |  | ✅ |  |  |
+| Use it on several devices |  | ✅ | ✅ |  | ✅ | 🟡 |
+| Use it without an account | ✅ | ✅ |  | ✅ | ✅ | ✅ |
 
-| | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
-|---|---|---|---|---|---|---|
-| **Highlights and notes on the PDF** | Yes | Yes | Not mentioned | Yes | Yes | Yes |
-| **Questions kept on a passage** | Yes, until answered | As a comment on a highlight | In the chat | AI chats about the whole paper | Yes, until answered | As AI chats |
-| **Follow-ups** | Numbered under the question | No | In the chat | In the chat | No | As branches |
-| **Takes you back to your line** | After a question or a citation | After a citation | Not mentioned | After a citation | No | No |
-| **Shows a reference when you hover** | Yes | Yes | Only the quotes behind its answers | Yes | No | No |
-| **AI answers inside the app** | No, it writes messages to paste into Claude | Only with a plugin | Yes, citing your sources | Yes, citing the page | No | Yes |
-| **Keeps AI's words apart from yours** | Yes | No AI of its own | Not mentioned | Yes | No AI | Notes and answers are separate |
-| **Reading time** | Yes, with detours counted apart | Only with a plugin | Not mentioned | No | Yes | No |
-| **Terms** | Glossary | No | Flashcards made by AI | No | Vocabulary with flashcards | No |
-| **Scripts linked to a paper's figures** | Yes | No, but files can be attached | Not mentioned | No | No | No, but it can open a code repository |
-| **Citing in your own writing** | BibTeX export | Word, LibreOffice and Google Docs | Exports notes to Google Docs | LaTeX editor and BibTeX export | No | No |
-| **Several devices** | No | Syncs | Web and phone app | No | iPad or phone, over Wi-Fi | Sync through GitHub, untested so far |
-| **Sharing** | No | Group libraries | Shared notebooks | Workspace files | No | No |
-| **Where your papers stay** | Plain files on your computer | Your computer, and Zotero's servers if you sync | Your Google Account | A database on your computer | Your computer | Your browser |
-| **What it needs** | Python | Its own app | A Google Account | Docker | Nothing else | Node.js |
+✅ yes, 🟡 partly. An empty cell means no, or that the app's own pages don't mention it (December 2026).
 
-Checked in December 2026 on each app's own pages and, except for Gemini Notebook, in its public code. "Not mentioned" means Google's help pages don't say. Gemini Notebook used to be called NotebookLM.
+**Partly:** Zotero needs a plugin for AI and reading time, Casebook only exports BibTeX, and Research Tree's sync is untested.
 
 ## Get started
 
