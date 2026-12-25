@@ -73,7 +73,7 @@ export const ICON = {
   help: I('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
 };
 export const menu = (label, items, cls = '') => `<details class="menu ${cls}"><summary class="btn" aria-label="${label === ICON.more ? 'More' : ''}">${label}</summary><div class="pop">${items}</div></details>`;
-addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.pop')) m.open = false; }));
+addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || (e.target.closest('.pop') && !m.classList.contains('stay'))) m.open = false; }));
 addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.menu[open]').forEach(m => { m.open = false; $('summary', m).focus(); }); });
 
 // An open menu floats over the page, so the box it sits in can't cut it off. It opens upwards when there's no room below.
@@ -84,7 +84,7 @@ const place = m => {
   Object.assign(pop.style, { left: left - zero.left + 'px', top: top - zero.top + 'px' });
 };
 document.addEventListener('toggle', e => { if (e.target.matches?.('details.menu') && e.target.open) place(e.target); }, true);
-document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target === document) m.open = false; }), true);
+document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => { if (m.classList.contains('stay')) place(m); else if (!m.contains(e.target) || e.target === document) m.open = false; }), true);
 addEventListener('resize', () => $$('details.menu[open]').forEach(place));
 
 /** A short text from the person, or null if they close the box. */

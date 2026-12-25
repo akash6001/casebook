@@ -46,13 +46,14 @@ export async function viewTag(id) {
   if ($('#fr')) $('#fr').innerHTML = r.map(hit).join('') || '<p class="sub" style="margin:0">Nothing else.</p>';
 }
 
-/** The Tags tab of a paper: one line per tag. */
+/** The Tags tab of a paper: a label for each tag. A click moves it in or out of the prerequisites. */
 export function paperTags(el, key, changed) {
-  const p = S.paper.get(key), l = p.meta.tags, first = new Set(p.meta.prereqs.map(slug)), left = p.first;
-  el.innerHTML = `<div id="tadd"></div>${l.length ? `<p style="margin:12px 0 4px;font-size:14.5px">${left.length ? `<b>Prerequisite knowledge:</b> ${left.map(t => tagPill(t)).join(' ')}` : '<span class="sub">Tick “prerequisite” on anything this paper expects you to know.</span>'}</p>` : ''}
-    <div>${l.map((t, i) => `<div class="row tagrow"><a class="t grow" href="${tagUrl(t)}">${esc(t)}</a><label class="chk"><input type="checkbox" data-first="${i}"${first.has(slug(t)) ? ' checked' : ''}> prerequisite</label><button class="btn sm" data-x="${i}" aria-label="Remove ${esc(t)}">×</button></div>`).join('')}</div>`;
+  const p = S.paper.get(key), l = p.meta.tags, first = new Set(p.meta.prereqs.map(slug));
+  const chip = (t, i) => { const on = first.has(slug(t)); return `<span class="pill tg"><button data-first="${i}" aria-pressed="${on}" title="${on ? 'Not a prerequisite' : 'Mark as a prerequisite'}">${esc(t)}</button><button data-x="${i}" aria-label="Remove ${esc(t)}">×</button></span>`; };
+  const group = (title, on, none) => { const h = l.map((t, i) => first.has(slug(t)) === on ? chip(t, i) : '').join(''); return h || none ? `<h3 class="tgh">${title}</h3>${h ? `<div class="chips">${h}</div>` : `<p class="sub" style="margin:0">${none}</p>`}` : ''; };
+  el.innerHTML = `<div id="tadd"></div>${l.length ? group('Prerequisite knowledge', true, 'Click a tag below if this paper expects you to know it.') + group(first.size ? 'Other tags' : 'Tags', false, '') : ''}`;
   const put = async (tags, prereqs) => { await api('paper', { key, meta: { tags, prereqs } }, 'PUT'); await refresh(); changed(); };
   chipEditor($('#tadd', el), [], { draw: () => '', options: tagNames(), placeholder: 'Add tags, with commas between them', save: async n => { await put([...l, ...n], p.meta.prereqs); setTimeout(() => $('#tadd input')?.focus(), 0); } });
-  $$('[data-first]', el).forEach(c => c.addEventListener('change', guard(() => { const t = l[c.dataset.first]; return put(l, c.checked ? [...p.meta.prereqs, t] : p.meta.prereqs.filter(x => slug(x) !== slug(t))); })));
+  $$('[data-first]', el).forEach(c => c.addEventListener('click', guard(async () => { const t = l[c.dataset.first]; await put(l, first.has(slug(t)) ? p.meta.prereqs.filter(x => slug(x) !== slug(t)) : [...p.meta.prereqs, t]); $$('.tg [data-first]').find(x => x.textContent === t)?.focus(); })));
   $$('[data-x]', el).forEach(b => b.addEventListener('click', guard(() => { const t = slug(l[b.dataset.x]); return put(l.filter(x => slug(x) !== t), p.meta.prereqs.filter(x => slug(x) !== t)); })));
 }
