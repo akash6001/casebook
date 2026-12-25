@@ -284,7 +284,7 @@ def make_handler(desk: Desk):
             self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
 
         def delete_item(self, b, q):
-            if q.get("kind") not in ("paper", "question", "note", "term"):
+            if q.get("kind") not in ("paper", "question", "note", "term", "skill"):
                 raise ValueError("unknown kind")
             self.ok({"trash": str(desk.trash(q["kind"], q["id"]))})
 
@@ -293,6 +293,13 @@ def make_handler(desk: Desk):
 
         def put_question(self, b, q):
             desk.edit_question(b["id"], b)
+            self.ok()
+
+        def put_skill(self, b, q):
+            self.ok({"id": desk.save_skill(b)})
+
+        def put_skill_hide(self, b, q):
+            desk.hide_skill(b.get("id"), b.get("hidden"))
             self.ok()
 
         def post_term(self, b, q):

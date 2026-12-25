@@ -10,6 +10,7 @@ read, searched, backed up and edited without this app:
   tags/<id>.md                 your note on a tag, and whether you know it already
   terms/<id>.md                a word or abbreviation, what it means and where you met it
   claude-notes/<id>.md         a pasted note: Claude's words, then your own words
+  skills/<id>.md               a Claude skill you wrote, changed or hid
   code/<key>/mine|authors/     scripts, animations, simulations
   code/<key>/links.json        which result each file reproduces
   reading/log-YYYY-MM.json     active reading time
@@ -225,7 +226,7 @@ def data_folder(home=None) -> Path:
 
 
 class Desk:
-    FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "code", "reading")
+    FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "skills", "code", "reading")
 
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
@@ -272,7 +273,7 @@ class Desk:
         i = self.check_id(i)
         return {"paper": self.root / "papers" / i / "paper.md", "question": self.root / "questions" / f"{i}.md",
                 "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md",
-                "term": self.root / "terms" / f"{i}.md"}[kind]
+                "term": self.root / "terms" / f"{i}.md", "skill": self.root / "skills" / f"{i}.md"}[kind]
 
     def need(self, kind, i) -> Path:
         p = self.path(kind, i)
@@ -890,6 +891,36 @@ class Desk:
                         return " ".join(got).strip(" ,")
         return ""
 
+    # ----- Claude skills -----
+    # The ones that come with the app live in app/web/claude.js.  A file here with the same id
+    # is the person's version of it, or only says that it's hidden when it has no text.
+    def skill(self, i) -> dict:
+        m, body, _ = self.read(self.need("skill", i))
+        return {"id": i, "title": str(m.get("title") or i.replace("-", " ")), "when": str(m.get("when") or ""), "note": m.get("note") is True,
+                "papers": m.get("papers") if m.get("papers") in ("none", "one", "several") else "one", "hidden": m.get("hidden") is True, "text": body.strip()}
+
+    def save_skill(self, b) -> str:
+        line = lambda k, n: re.sub(r"\s+", " ", str(b.get(k) or "")).strip()[:n]
+        title, text = line("title", 80), str(b.get("text") or "").strip()
+        if not title:
+            raise ValueError("Give the skill a name first.")
+        if not text:
+            raise ValueError("Write the message for Claude first.")
+        if b.get("papers") not in ("none", "one", "several"):
+            raise ValueError("Say how many papers it takes.")
+        with self.lock:
+            i = b.get("id") or self.free_id("skill", "my-" + slugify(title)[:50].strip("-"))
+            hidden = self.path("skill", i).exists() and self.skill(i)["hidden"]
+            self.write(self.path("skill", i), dump_md({"title": title, "when": line("when", 200), "papers": b["papers"], "note": bool(b.get("note")), "hidden": hidden}, "\n" + text + "\n"))
+        return i
+
+    def hide_skill(self, i, hidden):
+        with self.lock:
+            if self.path("skill", i).exists():
+                self.edit("skill", i, {"hidden": bool(hidden)})
+            else:
+                self.write(self.path("skill", i), dump_md({"hidden": bool(hidden)}, ""))
+
     # ----- when things were last touched -----
     @staticmethod
     def now() -> str:
@@ -1045,6 +1076,7 @@ class Desk:
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
         return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim,
                 "folders": self.folders(papers),
+                "skills": [self.skill(i) for i in self.ids("skill")],
                 "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: fold(t["title"]))}
 
     @staticmethod

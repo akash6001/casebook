@@ -3,7 +3,7 @@ import { makeRenderer, esc } from './md.js';
 export { esc };
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-export const S = { papers: [], questions: [], tags: [], notes: [], terms: [], folders: [], root: '' };
+export const S = { papers: [], questions: [], tags: [], notes: [], terms: [], skills: [], folders: [], root: '' };
 
 export async function api(path, body, method) {
   const raw = body instanceof Blob || body instanceof ArrayBuffer;

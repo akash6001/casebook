@@ -372,3 +372,4 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 /* Rounder corners than a plain radius, where the browser can draw them. */
 @supports (corner-shape:squircle){.pill,.clock,.tabs .n,.chips input,.callout>summary.ct::after,.pg .qpin,.pg .cpin{corner-shape:squircle;border-radius:10px}}
 .nhead{margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}.nhead p{margin:0}.nhead .chips{margin:8px 0 0;gap:5px}.nhead .chips .sub{width:92px;flex:none}.md .nhead .pill{color:var(--mut);text-decoration:none}.nhead+h2,.nhead+h1{margin-top:0}
+.skills .card{position:relative}.skills .card>.menu{position:absolute;top:10px;right:10px}.skills .card>.menu>summary{border-color:transparent;background:none}.skills h2{padding-right:36px}.hid{max-width:760px;margin:0 0 18px}.hid summary{cursor:pointer;color:var(--mut);font-weight:600;font-size:14px;margin-bottom:8px}.hid .card{padding:6px 18px}

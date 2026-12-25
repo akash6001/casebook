@@ -466,6 +466,24 @@ class Clock(DeskCase):
         self.assertEqual((len(left), "mine.zip" in left, "evil.zip" in left), (9, True, True))  # ours: 7, theirs: untouched
         self.assertEqual([p for p in os.listdir(d) if p.startswith(".")], [])
 
+    def test_skills_are_saved_hidden_and_backed_up(self):
+        mine = {"title": " Explain  it ", "when": "", "papers": "one", "note": False, "text": "---\nExplain {papers}: $x$\n"}
+        i = self.call("skill", mine, "PUT")["id"]
+        self.assertEqual((i, self.call("skill", mine, "PUT")["id"]), ("my-explain-it", "my-explain-it-2"))
+        get = lambda: {s["id"]: s for s in self.call("state")["skills"]}
+        self.assertEqual({k: get()[i][k] for k in ("title", "papers", "note", "hidden", "text")}, {"title": "Explain it", "papers": "one", "note": False, "hidden": False, "text": mine["text"].strip()})
+        self.call("skill/hide", {"id": "compare", "hidden": True}, "PUT")
+        self.assertEqual((get()["compare"]["hidden"], get()["compare"]["text"]), (True, ""))
+        self.call("skill", {**mine, "id": "compare", "note": True}, "PUT")
+        self.assertEqual((get()["compare"]["hidden"], get()["compare"]["note"]), (True, True))  # editing doesn't show it again
+        for bad in ({**mine, "title": " "}, {**mine, "text": ""}, {**mine, "papers": "9"}, {**mine, "id": "../x"}):
+            self.fails(400, "skill", bad, "PUT")
+        name = self.call("backups", {})["name"]
+        self.call(f"item?kind=skill&id={i}", method="DELETE")
+        self.assertNotIn(i, get())
+        self.call("restore", {"name": name})
+        self.assertEqual((get()[i]["text"], get()["compare"]["hidden"]), (mine["text"].strip(), True))
+
     def test_backup_folder_must_be_safe(self):
         self.paper()
         for bad in ("", "here", str(self.d.root / "code"), str(ROOT / "backups")):
