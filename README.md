@@ -47,27 +47,29 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 The open paper in these pictures is made up for them. There's a light theme too.
 
-## Other apps, and what this one does differently
+## Casebook beside other apps for papers
 
-Other apps for research papers, and when to choose them. What they do is from their own pages, in December 2026.
+Casebook is built around the questions a paper raises: you ask one on the page, follow it, write down what you learned, and return to your line. Some of these apps do much more in other ways, such as PaperLab's systematic reviews and Zotero's citing.
 
-| App | Choose it when you want to |
-|---|---|
-| [Zotero](https://www.zotero.org/support/quick_start_guide) | Collect papers from the browser, cite them as you write, and share a library with a group. |
-| [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) (NotebookLM) | Ask an AI about your papers inside the app. |
-| [PaperLab](https://github.com/khannoussi-malek/PaperLab) | Get AI answers that cite the page, see how papers cite each other, or run a systematic review. It's open source and needs Docker. |
-| [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | Read on an iPad over Wi-Fi, and learn vocabulary with flashcards. It's open source. |
-| [Research Tree](https://github.com/thduynguyen/research-tree) | Branch AI chats from any passage or answer. It's open source and runs in the browser. |
+| | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
+|---|---|---|---|---|---|---|
+| **Highlights and notes on the PDF** | Yes | Yes | – | Yes | Yes | Yes |
+| **Questions kept on a passage** | Yes, until answered | – | – | AI chats about the whole paper | Yes, until answered | As AI chats |
+| **Follow-ups** | Numbered under the question | – | In the chat | In the chat | – | As branches |
+| **Takes you back to your line** | After a question or a citation | – | – | After a citation | – | – |
+| **Shows a reference when you hover** | Yes | Yes | – | Yes | – | – |
+| **AI answers inside the app** | No, it writes messages to paste into Claude | – | Yes, citing your sources | Yes, citing the page | – | Yes |
+| **Keeps AI's words apart from yours** | Yes | – | – | Yes | – | – |
+| **Reading time** | Yes, with detours counted apart | – | – | – | Yes | – |
+| **Terms** | Glossary | – | – | – | Vocabulary with flashcards | – |
+| **Scripts linked to a paper's figures** | Yes | – | – | – | – | – |
+| **Citing in your own writing** | BibTeX export | Word, LibreOffice and Google Docs | – | LaTeX editor and BibTeX export | – | – |
+| **Several devices** | No | Syncs | Web and phone app | No | iPad or phone, over Wi-Fi | – |
+| **Sharing** | No | Group libraries | Shared notebooks | Workspace files | – | – |
+| **Where your papers stay** | Plain files on your computer | Your computer, and Zotero's servers if you sync | Your Google Account | A database on your computer | Your computer | Your browser |
+| **What it needs** | Python | Its own app | A Google Account | Docker | Nothing else | Node.js |
 
-Casebook is built around the questions a paper raises:
-
-- **A question is something you follow and finish.** It has a place in the paper, numbered follow-ups, a way back to the line you left, and a spot for what you learned.
-- **Time spent on detours is counted** apart from time spent reading.
-- **Your words and Claude's stay apart.** Claude isn't built in: you copy a message into a chat and paste the note back.
-- **Scripts sit with the paper**, linked to the figure they reproduce.
-- **Everything is a plain file on your computer**, with no account and no syncing.
-
-It reads and exports BibTeX, so it works beside Zotero.
+Checked on each app's own pages in December 2026. A – means I didn't find it there. Gemini Notebook used to be called NotebookLM.
 
 ## Get started
 
