@@ -53,23 +53,23 @@ Casebook is built around the questions a paper raises: you ask one on the page, 
 
 | | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
 |---|---|---|---|---|---|---|
-| **Highlights and notes on the PDF** | Yes | Yes | – | Yes | Yes | Yes |
-| **Questions kept on a passage** | Yes, until answered | – | – | AI chats about the whole paper | Yes, until answered | As AI chats |
-| **Follow-ups** | Numbered under the question | – | In the chat | In the chat | – | As branches |
-| **Takes you back to your line** | After a question or a citation | After a citation | – | After a citation | – | – |
-| **Shows a reference when you hover** | Yes | Yes | – | Yes | – | – |
-| **AI answers inside the app** | No, it writes messages to paste into Claude | – | Yes, citing your sources | Yes, citing the page | – | Yes |
-| **Keeps AI's words apart from yours** | Yes | – | – | Yes | – | – |
-| **Reading time** | Yes, with detours counted apart | – | – | – | Yes | – |
-| **Terms** | Glossary | – | – | – | Vocabulary with flashcards | – |
-| **Scripts linked to a paper's figures** | Yes | – | – | – | – | – |
-| **Citing in your own writing** | BibTeX export | Word, LibreOffice and Google Docs | – | LaTeX editor and BibTeX export | – | – |
-| **Several devices** | No | Syncs | Web and phone app | No | iPad or phone, over Wi-Fi | – |
-| **Sharing** | No | Group libraries | Shared notebooks | Workspace files | – | – |
+| **Highlights and notes on the PDF** | Yes | Yes | Not mentioned | Yes | Yes | Yes |
+| **Questions kept on a passage** | Yes, until answered | As a comment on a highlight | In the chat | AI chats about the whole paper | Yes, until answered | As AI chats |
+| **Follow-ups** | Numbered under the question | No | In the chat | In the chat | No | As branches |
+| **Takes you back to your line** | After a question or a citation | After a citation | Not mentioned | After a citation | No | No |
+| **Shows a reference when you hover** | Yes | Yes | Only the quotes behind its answers | Yes | No | No |
+| **AI answers inside the app** | No, it writes messages to paste into Claude | Only with a plugin | Yes, citing your sources | Yes, citing the page | No | Yes |
+| **Keeps AI's words apart from yours** | Yes | No AI of its own | Not mentioned | Yes | No AI | Notes and answers are separate |
+| **Reading time** | Yes, with detours counted apart | Only with a plugin | Not mentioned | No | Yes | No |
+| **Terms** | Glossary | No | Flashcards made by AI | No | Vocabulary with flashcards | No |
+| **Scripts linked to a paper's figures** | Yes | No, but files can be attached | Not mentioned | No | No | No, but it can open a code repository |
+| **Citing in your own writing** | BibTeX export | Word, LibreOffice and Google Docs | Exports notes to Google Docs | LaTeX editor and BibTeX export | No | No |
+| **Several devices** | No | Syncs | Web and phone app | No | iPad or phone, over Wi-Fi | Sync through GitHub, untested so far |
+| **Sharing** | No | Group libraries | Shared notebooks | Workspace files | No | No |
 | **Where your papers stay** | Plain files on your computer | Your computer, and Zotero's servers if you sync | Your Google Account | A database on your computer | Your computer | Your browser |
 | **What it needs** | Python | Its own app | A Google Account | Docker | Nothing else | Node.js |
 
-Checked on each app's own pages, and its public code where there is some, in December 2026. A – means I didn't find it there. Gemini Notebook used to be called NotebookLM.
+Checked in December 2026 on each app's own pages and, except for Gemini Notebook, in its public code. "Not mentioned" means Google's help pages don't say. Gemini Notebook used to be called NotebookLM.
 
 ## Get started
 
