@@ -360,3 +360,7 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .gterm.here{background:var(--soft);border-radius:8px;box-shadow:0 0 0 8px var(--soft)}
 @media (max-width:700px){.gterm{grid-template-columns:minmax(0,1fr) auto}.gmean{grid-column:1;grid-row:2}}
 .selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}
+@media (min-width:1101px){body.reading main{padding-bottom:0}body.reading.trailing main{padding-bottom:68px}} /* a paper fills the window exactly */
+.hiddenCanvasElement{display:none;position:absolute;width:0;height:0} /* the PDF reader's own scratch space */
+@media (max-height:850px) and (min-width:861px){body.reading .navlink{padding-block:5px}body.reading .rail-foot{padding-top:8px}body.reading #nav{padding-block:8px}}
+#nav:has(details.menu[open]){z-index:46}

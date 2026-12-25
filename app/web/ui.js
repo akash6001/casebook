@@ -75,6 +75,17 @@ export const menu = (label, items, cls = '') => `<details class="menu ${cls}"><s
 addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target.closest('.pop')) m.open = false; }));
 addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.menu[open]').forEach(m => { m.open = false; $('summary', m).focus(); }); });
 
+// An open menu floats over the page, so the box it sits in can't cut it off. It opens upwards when there's no room below.
+const place = m => {
+  const s = $('summary', m).getBoundingClientRect(), pop = $('.pop', m); Object.assign(pop.style, { position: 'fixed', left: 0, top: 0, right: 'auto', maxHeight: innerHeight - 16 + 'px', overflow: 'auto' });
+  const zero = pop.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, below = s.bottom + 5;  // zero: where 0,0 lands, which isn't the corner of the window inside a moved box
+  const left = Math.max(8, Math.min(innerWidth - w - 8, m.classList.contains('right') ? s.right - w : s.left)), top = below + h <= innerHeight - 8 ? below : Math.max(8, s.top - h - 5);
+  Object.assign(pop.style, { left: left - zero.left + 'px', top: top - zero.top + 'px' });
+};
+document.addEventListener('toggle', e => { if (e.target.matches?.('details.menu') && e.target.open) place(e.target); }, true);
+document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || e.target === document) m.open = false; }), true);
+addEventListener('resize', () => $$('details.menu[open]').forEach(place));
+
 /** A short text from the person, or null if they close the box. */
 export const askText = (title, value = '', ok = 'Save') => new Promise(done => {
   const d = dialog(title, `<textarea class="big" aria-label="${esc(title)}"></textarea>`, `<button class="btn pri" data-ok>${ok}</button>`), t = $('textarea', d); t.value = value; t.focus();

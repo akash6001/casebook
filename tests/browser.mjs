@@ -170,6 +170,15 @@ await step('key words from a passage', async () => {
   await p.reload(); await go('#/question/' + id, '#fq'); await p.waitForFunction(() => document.querySelector('#fq').value); await p.waitForSelector('.hitline'); const v = await p.inputValue('#fq'); ok(v.startsWith('measure ') && await p.locator('.hitline').count() > 0, `in the app: "${v}" after ${Date.now() - t0} ms`); console.log(`  key words: "${v}" in ${Date.now() - t0} ms`); await shot('60-keywords');
   await fetch(BASE + '/api/item?kind=question&id=' + id, { method: 'DELETE' }); await go('#/desk', 'h1');
 });
+await step('menus are never cut off', async () => {
+  const whole = async () => (await p.waitForTimeout(120), p.evaluate(() => { const m = document.querySelector('details.menu[open] .pop'), b = m.getBoundingClientRect(); return b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && [...m.children].every(x => { const r = x.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e && x.contains(e); }); }));
+  await p.setViewportSize({ width: 1190, height: 773 }); await go(`#/paper/burgard2005coordinated?tab=claude`, '#paste'); await go(`#/paper/${B}?tab=claude`, '#paste'); await p.waitForSelector('.pg canvas'); await p.waitForTimeout(400);
+  ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'a paper fills the window without a second scroll bar'); ok(await p.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight <= n.clientHeight; }), 'the side menu fits');
+  await p.click('#panel .menu summary'); ok(await whole(), 'Ask Claude shows all its choices'); await shot('70-ask-menu'); await p.mouse.move(900, 400); await p.mouse.wheel(0, 300); await p.waitForTimeout(300); ok(!await p.$('details.menu[open]'), 'scrolling closes it'); await p.click('.side1 .menu.right summary'); ok(await whole(), 'so does the paper menu'); await p.keyboard.press('Escape');
+  await p.click('#addm summary'); ok(await whole(), 'and Add'); await p.keyboard.press('Escape');
+  await go('#/tags', '#tl .row'); const last = p.locator('#tl .menu summary').last(); await last.scrollIntoViewIfNeeded(); await last.click(); ok(await whole(), 'the last one on a page opens where there is room'); await p.keyboard.press('Escape');
+  await p.setViewportSize({ width: 600, height: 800 }); await go('#/desk', 'h1'); await p.click('#menu'); await p.waitForTimeout(350); await p.click('#addm summary'); ok(await whole(), 'and in the side menu of a narrow window'); await p.keyboard.press('Escape'); await p.setViewportSize({ width: 1440, height: 900 }); await go('#/desk', 'h1');
+});
 await step('glossary', async () => {
   await go('#/glossary', 'h1'); ok(/No terms yet/.test(await p.innerText('main')), 'empty glossary explains itself');
   await go(`#/paper/${A}?page=2`, '#clock'); await p.waitForSelector('.pg[data-n="2"] .textLayer span, .pg[data-n="2"] span'); await p.waitForTimeout(800);
