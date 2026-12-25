@@ -96,7 +96,7 @@ await step('broken paste', async () => {
   await p.selectOption('#nw', { index: await p.$$eval('#nw option', o => o.findIndex(x => x.value.startsWith('tag:'))) }); await p.click('#ns'); await p.waitForTimeout(600); ok((await state()).notes.filter(n => !n.id.startsWith('hub-')).length === 2, 'a damaged note can still be filed');
 });
 await step('claude skills', async () => {
-  await go('#/claude', '.skills'); ok(await p.locator('.skills .card').count() === 4, 'four cards'); await shot('23-skills'); await p.click('#rn'); await p.waitForTimeout(300); ok(/^Turn what we just discussed[\s\S]*## In one line/.test(await p.evaluate(() => navigator.clipboard.readText())), 'the note message is copied');
+  await go('#/claude', '.skills'); ok(await p.locator('.skills .card').count() === 5, 'five cards'); await shot('23-skills'); await p.click('#rn'); await p.waitForTimeout(300); ok(/^Turn what we just discussed[\s\S]*## In one line/.test(await p.evaluate(() => navigator.clipboard.readText())), 'the note message is copied');
   await p.click('.skills [data-skill=compare]'); await p.waitForSelector('.pick'); ok(await p.isDisabled('#cc'), 'nothing to copy before papers are chosen'); await p.fill('#cf', 'bug'); await p.click('.pick >> nth=0'); await p.click('.pick >> nth=0');
   const t = await p.inputValue('#ct'), names = await p.$$eval('#con .grow', e => e.map(x => x.textContent)); ok(names.length === 2 && names.every(n => t.includes(n)), 'both papers are in the message'); await shot('24-compare');
   await p.fill('#ct', t + '\nMine.'); await p.click('.pick >> nth=0'); ok((await p.inputValue('#ct')).endsWith('Mine.'), 'words typed by hand stay'); await p.keyboard.press('Escape');
@@ -143,6 +143,14 @@ await step('code', async () => {
   await p.locator('.file.authors', { hasText: '07-back' }).locator('[data-v]').click(); await p.waitForSelector('.prev img'); await p.waitForSelector('.cpin', { state: 'attached' }).catch(() => ok(false, 'code pin on the page'));
   await p.locator('.file.mine [data-r]').click(); const c = await p.evaluate(() => navigator.clipboard.readText()); ok(/^cd .*mine && python3 coverage\.py$/.test(c), 'run command: ' + c); await shot('15-code');
   const [pop] = await Promise.all([cx.waitForEvent('page'), p.locator('.file.authors', { hasText: 'anim.html' }).locator('[data-v]').click()]); await pop.waitForTimeout(700); ok(await pop.innerText('#o') === 'walled off' && await pop.title() === 'refused', "authors' page is walled off: " + await pop.innerText('#o') + ' / ' + await pop.title()); await pop.close();
+  // a script written with the Claude skill, copied out and pasted back
+  await go(`#/paper/${A}?tab=claude`, '#paste'); await p.click('#panel .menu summary'); await p.click('#panel [data-skill=script]'); await p.waitForSelector('#cr'); await p.fill('#cr', 'Fig. 7, success rate'); const m = await p.inputValue('#ct'); ok(/this result: Fig\. 7, success rate/.test(m) && m.includes('Paper key: ' + A) && /Don't estimate values from the paper's graphs/.test(m) && !/undefined|\$\{/.test(m), 'the script message names the result and its rules'); await shot('26-script-skill');
+  await p.click('#cc'); await p.waitForTimeout(200); ok((await p.evaluate(() => navigator.clipboard.readText())) === m.trim(), 'copied without the note format'); await p.keyboard.press('Escape');
+  const made = m.slice(m.indexOf('"""')).split('"""').slice(0, 2).join('"""') + '"""\nprint(1)';
+  await go(`#/paper/${A}?tab=code`, '#ns'); await p.click('#ns'); await p.fill('#st', '```python\n' + made.replace(/^""".*/, '"""Fig. 7, success rate').replace(/^Page:.*/m, 'Page: 6').replace(/^Data from:.*/m, 'Data from: simulation, settings on p. 5').replace(/^Guesses:.*/m, 'Guesses: wall gain') + '\n```');
+  ok((await p.inputValue('#sr')) === 'Fig. 7, success rate' && (await p.inputValue('#sp')) === '6' && (await p.inputValue('#sn')) === 'fig_7_success_rate', 'the form fills itself in'); await shot('27-paste-script');
+  await p.click('#sg'); await p.waitForFunction(() => /fig_7_success_rate/.test(document.querySelector('#fl').innerText)); const card = await p.locator('.file', { hasText: 'fig_7' }).innerText(); ok(/from simulation, settings on p\. 5/.test(card) && /Guessed: wall gain/.test(card), 'its card says where the data came from and what was guessed'); await shot('28-script-card');
+  await p.click('#ns'); await p.fill('#st', '"""X\nPaper key: someone2020else\n"""'); ok(/another paper/.test(await p.innerText('#sw')), 'a script for another paper is noticed'); await p.keyboard.press('Escape');
   await go('#/code', '.card'); await shot('16-code-all');
 });
 await step('a quick look is not counted', async () => {

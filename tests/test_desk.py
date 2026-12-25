@@ -607,6 +607,14 @@ class Code(DeskCase):
         r = self.call("code/script", {"key": k, "name": "fig 5.py", "result": "Fig. 5", "page": 3})
         compile((self.d.code_dir(k) / r["path"]).read_text(), "x", "exec")
 
+    def test_a_pasted_script_is_kept_as_it_is(self):
+        k, code = self.paper("P"), '"""Fig. 5"""\nx = """\n```\n"""\nprint(x)'
+        for text in (code, "```python\n" + code + "\n```\n", code.replace("\n", "\r\n")):
+            r = self.call("code/script", {"key": k, "name": "fig", "result": "Fig. 5", "page": 3, "text": text, "source": "tables, p. 4", "note": "Guessed: gain"})
+            self.assertEqual((self.d.code_dir(k) / r["path"]).read_text(), code + "\n")
+        f = next(x for x in self.call(f"code?key={k}")["files"] if x["path"] == r["path"])
+        self.assertEqual((f["result"], f["page"], f["source"], f["note"]), ("Fig. 5", 3, "tables, p. 4", "Guessed: gain"))
+
 
 class Papers(DeskCase):
     def test_duplicates_and_pdf_attach(self):

@@ -10,6 +10,13 @@ const RUN = { py: f => `python3 ${q(f)}`, ipynb: f => `jupyter notebook ${q(f)}`
 const q = s => /^[\w./\-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 export const command = (dir, f) => { const i = f.path.lastIndexOf('/'), name = f.path.slice(i + 1), ext = name.split('.').pop().toLowerCase(); const run = f.run || RUN[ext]?.(name); return run ? `cd ${q(dir + '/' + f.path.slice(0, i))} && ${run}` : ''; };
 
+/** What the lines at the top of a pasted script say about it. */
+export const scriptHead = t => {
+  const m = /^\s*(?:(?:`{3,}|~{3,})\w*\s*\n)?(?:#[^\n]*\n)*\s*(?:"""|''')([\s\S]*?)(?:"""|''')/.exec(t); if (!m) return {};
+  const line = n => (new RegExp('^' + n + ':[ \\t]*(.+)$', 'mi').exec(m[1]) || [])[1]?.trim() || '', key = line('Paper key'); if (!key) return {};
+  return { result: m[1].trim().split('\n')[0].trim().slice(0, 120), key: key.split(/[\s,]/)[0], page: +(/\d+/.exec(line('Page')) || [0])[0], source: line('Data from').slice(0, 200), guesses: line('Guesses').replace(/^none\.?$/i, '').slice(0, 400) };
+};
+
 export function codePanel(el, key, code, hooks) {
   const linked = code.files.filter(f => f.result || f.page || f.state), rest = code.files.filter(f => !linked.includes(f));
   const mineRest = rest.filter(f => f.by === 'mine'), auRest = rest.filter(f => f.by === 'authors');
@@ -51,8 +58,16 @@ export function codePanel(el, key, code, hooks) {
   $('#cl', el)?.addEventListener('click', () => copy(`git clone --depth 1 ADDRESS ${q(code.dir + '/authors/repo')}`, 'Copied. Replace ADDRESS with the repository\'s address and run it in a terminal.'));
   $('#re', el)?.addEventListener('click', guard(reload));
   $('#ns', el)?.addEventListener('click', () => {
-    const d = dialog('New script', `<div class="form"><label for="sn">File name</label><input id="sn" placeholder="coverage_vs_time"><label for="sr">Result it reproduces</label><input id="sr" placeholder="Fig. 5, coverage over time"><label for="sp">Page</label><input id="sp" type="number" min="1" value="${hooks.page() || ''}"></div><p class="sub">Makes an empty Python file in mine/, with the paper and result written at the top.</p>`, '<button class="btn pri" id="sg">Make it</button>');
-    $('#sg', d).addEventListener('click', guard(async () => { const r = await api('code/script', { key, name: $('#sn', d).value, result: $('#sr', d).value.trim(), page: +$('#sp', d).value || 0 }); d.close(); toast('Made ' + r.path); await reload(); }));
+    const d = dialog('New script', `<div class="form"><label for="sn">File name</label><input id="sn" placeholder="coverage_vs_time"><label for="sr">Result it reproduces</label><input id="sr" placeholder="Fig. 5, coverage over time"><label for="sp">Page</label><input id="sp" type="number" min="1" value="${hooks.page() || ''}"><label for="st">Script</label><textarea id="st" class="mono" style="min-height:130px" placeholder="Paste a script here, or leave this empty to start a blank one" spellcheck="false"></textarea></div><p class="sub" id="sw">Saved as a Python file in mine/. A blank one starts with the paper and result at the top.</p>`, '<button class="btn pri" id="sg">Make it</button>');
+    // a script from the Claude skill says at its top what it is, so the rest of the form fills itself in
+    const page0 = $('#sp', d).value; let head = {};
+    $('#st', d).addEventListener('input', () => {
+      head = scriptHead($('#st', d).value); const other = head.key && head.key !== key;
+      if (head.result && !$('#sr', d).value) $('#sr', d).value = head.result; if (head.page && $('#sp', d).value === page0) $('#sp', d).value = head.page;
+      if (head.result && !$('#sn', d).value) $('#sn', d).value = head.result.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+      $('#sw', d).className = other ? 'err' : 'sub'; $('#sw', d).textContent = other ? `This script says it is for another paper${S.paper.get(head.key) ? ': ' + S.paper.get(head.key).meta.title : ''}. Check before you save it here.` : 'Saved as a Python file in mine/. Read it before you run it.';
+    });
+    $('#sg', d).addEventListener('click', guard(async () => { const r = await api('code/script', { key, name: $('#sn', d).value, result: $('#sr', d).value.trim(), page: +$('#sp', d).value || 0, text: $('#st', d).value, source: head.source || '', note: head.guesses ? 'Guessed: ' + head.guesses : '' }); d.close(); toast('Made ' + r.path); await reload(); }));
   });
   $$('[data-by]', el).forEach(z => {
     z.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('input', z).click(); } });

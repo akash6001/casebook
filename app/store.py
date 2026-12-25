@@ -822,9 +822,14 @@ class Desk:
             self.code_path(key, rel).write_bytes(data)
         return rel
 
-    def new_script(self, key, name, result, page) -> str:
+    def new_script(self, key, name, result, page, text="") -> str:
+        """A script with the paper at its top, or the one that was pasted, out of the fence it was copied with."""
         m = self.paper(key)["meta"]
         name = re.sub(r"[^\w\-]", "_", re.sub(r"\.py$", "", str(name or "").strip())) or "script"
+        if text.strip():
+            t = text.replace("\r\n", "\n").replace("\u00a0", " ").strip("\n")
+            f = re.fullmatch(r"\s*(`{3,}|~{3,})[^\n]*\n(.*?)\n\1\s*", t, re.S)
+            return self.add_code(key, "mine", name + ".py", ((f.group(2) if f else t) + "\n").encode())
         clean = lambda s: str(s).replace("\\", "/").replace('"""', "'''")
         head = f'"""{clean(result) or "Result"} of {clean(m["title"])} ({clean(m.get("year") or "")}).\n\n' \
                f'Paper key: {key}{f", p. {page}" if page else ""}\nWhat should come out:\nWhat came out:\n"""\n'
