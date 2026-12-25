@@ -49,12 +49,15 @@ The open paper in these pictures is made up for them. There's a light theme too.
 
 ## Other apps, and what this one does differently
 
-Two apps people often use for research papers, and when to choose them, from their own sites in December 2026:
+Other apps for research papers, and when to choose them. What they do is from their own pages, in December 2026.
 
 | App | Choose it when you want to |
 |---|---|
 | [Zotero](https://www.zotero.org/support/quick_start_guide) | Collect papers from the browser, cite them as you write, and share a library with a group. |
 | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) (NotebookLM) | Ask an AI about your papers inside the app. |
+| [PaperLab](https://github.com/khannoussi-malek/PaperLab) | Get AI answers that cite the page, see how papers cite each other, or run a systematic review. It's open source and needs Docker. |
+| [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | Read on an iPad over Wi-Fi, and learn vocabulary with flashcards. It's open source. |
+| [Research Tree](https://github.com/thduynguyen/research-tree) | Branch AI chats from any passage or answer. It's open source and runs in the browser. |
 
 Casebook is built around the questions a paper raises:
 
