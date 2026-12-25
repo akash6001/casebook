@@ -4,6 +4,7 @@ import { guessTitle, joined, oldGuess } from './pdftext.js';
 import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
 import { findTerm, termBox } from './glossary.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
+import { citations } from './cites.js';
 const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
 
@@ -67,7 +68,7 @@ export async function openReader(d, params, hooks) {
     if (g !== gen) return;
     const tl = document.createElement('div'); tl.className = 'textLayer'; tl.style.setProperty('--scale-factor', scale); div.append(tl);
     try { await new lib.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp }).render(); } catch (e) { console.warn(e); }
-    marks(n);
+    marks(n); cites.draw(page, n, div).catch(e => console.warn('links not read', e));
   }
   function marks(n) {
     const div = divs[n - 1]; if (!div || !done.has(n)) return;
@@ -119,7 +120,7 @@ export async function openReader(d, params, hooks) {
   }
   // a plain click on a highlight opens it
   pagesEl.addEventListener('click', e => {
-    const pg = e.target.closest('.pg'); if (!pg || !getSelection().isCollapsed || e.target.closest('a')) return;
+    const pg = e.target.closest('.pg'); if (!pg || !getSelection().isCollapsed || e.target.closest('a') || cites.click(e)) return;
     const b = pg.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
     const inside = rs => rs.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]), q = S.questions.find(q => q.paper === d.id && q.page === +pg.dataset.n && !samePlace(q) && inside(q.rects));
     if (q) return questionBox(q.id, { left: e.clientX, top: e.clientY - 10, bottom: e.clientY + 10 });
@@ -182,8 +183,9 @@ export async function openReader(d, params, hooks) {
   document.addEventListener('mousedown', away);
   const redraw = () => divs.forEach((_, i) => marks(i + 1));
   addEventListener('desk-state', redraw);
-  addEventListener('hashchange', () => { closeBox(); kill(); closeNote(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy(); }, { once: true });
+  addEventListener('hashchange', () => { closeBox(); kill(); closeNote(); cites.close(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy(); }, { once: true });
 
+  const cites = citations(doc, pagesEl, { go, pos: () => pos });
   layout(); list();
   const pl = S.paper.get(d.id)?.place;
   if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0); else if (pl) go(pl.page, pl.y, false); else here();
