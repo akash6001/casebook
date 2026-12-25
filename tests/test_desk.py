@@ -479,6 +479,33 @@ class Clock(DeskCase):
         self.assertIn("didn't work", self.fails(400, "backups", {}))
         self.assertIn("didn't work", self.call("backups")["error"])
 
+    def test_books_and_folders(self):
+        a, b = self.paper(), self.call("paper", {"meta": {"title": "Probabilistic Robotics", "year": 2005, "kind": "book"}})["key"]
+        me = lambda k: next(p for p in self.call("state")["papers"] if p["id"] == k)
+        self.assertEqual((me(a)["book"], me(b)["book"], me(b)["folder"]), (False, True, ""))  # the citation already says it's a book
+        q = self.call("question", {"title": "Why?", "paper": a})["id"]
+        self.assertEqual(self.call("folder", {"name": " Control  theory "})["name"], "Control theory")
+        self.call("shelf", {"keys": [a, b], "shelf": "book", "folder": "control THEORY"}, "PUT")
+        self.assertEqual((me(a)["folder"], me(b)["folder"], self.call("state")["folders"]), ("Control theory", "Control theory", ["Control theory"]))
+        self.assertEqual(self.call("state")["questions"][0]["id"], q)
+        self.call("shelf", {"keys": [b], "shelf": "book", "folder": "Probability"}, "PUT")
+        self.call("folder/rename", {"from": "Control theory", "to": "Control"})
+        self.assertEqual((me(a)["folder"], self.call("state")["folders"]), ("Control", ["Control", "Probability"]))
+        self.call("folder/rename", {"from": "Control", "to": "control"})  # only the capitals
+        self.assertEqual((me(a)["folder"], self.call("state")["folders"]), ("control", ["control", "Probability"]))
+        self.call("folder/rename", {"from": "control", "to": "probability"})  # into the other one
+        self.assertEqual((me(a)["folder"], self.call("state")["folders"]), ("Probability", ["Probability"]))
+        self.call("folder/rename", {"from": "Probability", "to": ""})
+        self.assertEqual((me(a)["folder"], me(a)["book"], self.call("state")["folders"]), ("", True, []))
+        self.call("shelf", {"keys": [a, b], "shelf": "paper"}, "PUT")
+        self.assertEqual((me(a)["book"], me(b)["book"]), (False, False))  # their choice wins over the citation
+        c = self.call("paper", {"meta": {"title": "Handbook of something", "shelf": "book", "folder": "New one"}})["key"]
+        self.assertEqual((me(c)["folder"], self.call("state")["folders"]), ("New one", ["New one"]))
+        self.fails(400, "folder", {"name": "  "})
+        self.fails(400, "folder/rename", {"from": "Gone", "to": "x"})
+        self.fails(400, "shelf", {"keys": [a], "shelf": "bin"}, "PUT")
+        self.fails(404, "shelf", {"keys": ["nope"], "shelf": "book"}, "PUT")
+
     def test_glossary(self):
         k = self.paper()
         i = self.call("term", {"title": " RSSI ", "aka": "Received signal strength", "text": "How strong it is, $P$.", "paper": k, "page": 3, "y": .25})["id"]

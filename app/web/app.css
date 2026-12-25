@@ -362,5 +362,10 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}
 @media (min-width:1101px){body.reading main{padding-bottom:0}body.reading.trailing main{padding-bottom:68px}} /* a paper fills the window exactly */
 .hiddenCanvasElement{display:none;position:absolute;width:0;height:0} /* the PDF reader's own scratch space */
-@media (max-height:850px) and (min-width:861px){body.reading .navlink{padding-block:5px}body.reading .rail-foot{padding-top:8px}body.reading #nav{padding-block:8px}}
+@media (max-height:850px) and (min-width:861px){body.reading .navlink{padding-block:4px;gap:1px;line-height:1.2}body.reading .navlink svg{width:18px;height:18px}body.reading .rail-foot{padding-top:8px}body.reading #nav{padding-block:8px}}
 #nav:has(details.menu[open]){z-index:46}
+/* books */
+.folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.folder{display:flex;gap:14px;align-items:center;text-decoration:none;color:var(--ink);padding:16px}.folder:hover{border-color:var(--acc)}
+.folder svg{color:var(--acc);width:28px;height:28px;flex:none}.folder b{display:block;font-size:16px;overflow-wrap:anywhere}.folder small{color:var(--mut);font-size:13.5px}
+.fpick{display:flex;align-items:center;gap:10px}.fpick svg{flex:none;color:var(--acc)}.fpick[aria-current]{background:var(--soft)}#fold{gap:8px}#fold svg{width:18px;height:18px}.isbook{margin-top:6px}
+#bl .tps{display:flex;gap:6px;flex-wrap:wrap}

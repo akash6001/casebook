@@ -23,6 +23,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag **know first** on a paper, and **I know this** once you do. The Papers page can then show what you're ready to read. |
 | All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms and notes together. |
+| Textbooks and manuals kept apart from papers | **Books** holds them in a folder for each subject. A paper can move to Books and back with its highlights, questions and notes, and Casebook asks about very long PDFs when you add them. |
 | Scripts, animations and simulations of a paper's results, kept with the paper | Every paper gets a code folder, split into mine and the authors'. A file can be linked to the figure it reproduces, and all of them sit in one working directory. |
 | To see how long I spend reading | Statistics show time per day, per paper and on detours. The clock ignores a quick look at a paper and starts once you're actually reading. |
 

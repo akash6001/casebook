@@ -254,7 +254,19 @@ def make_handler(desk: Desk):
             url = meta.get("_pdf_url")
             if url and not re.match(r"https://(export\.)?arxiv\.org/pdf/", str(url)):
                 url = None
+            if meta.get("folder"):
+                meta["folder"] = desk.add_folder(meta["folder"])
             self.ok(desk.add_paper(meta, self.upload_path(b.get("upload")), url))
+
+        def put_shelf(self, b, q):
+            desk.set_shelf(as_list(b.get("keys")), b.get("shelf"), b.get("folder") or "")
+            self.ok()
+
+        def post_folder(self, b, q):
+            self.ok({"name": desk.add_folder(b.get("name"))})
+
+        def post_folder_rename(self, b, q):
+            self.ok({"name": desk.rename_folder(b.get("from"), b.get("to"))})
 
         def post_attach(self, b, q):
             desk.attach_pdf(b["key"], self.upload_path(b["upload"]), bool(b.get("replace")))

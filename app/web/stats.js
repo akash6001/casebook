@@ -17,7 +17,7 @@ export function summarize(sessions, day) {
 export async function viewStats() {
   const { sessions } = await api('stats'), t = today(), s = summarize(sessions, t);
   const range = Array.from({ length: 30 }, (_, i) => shift(t, i - 29)), of = d => s.days[d] || { paper: 0, detour: 0, other: 0 }, max = Math.max(600, ...range.map(d => of(d).paper + of(d).detour + of(d).other));
-  const read = S.papers.filter(p => p.meta.status === 'read'), month = read.filter(p => String(p.meta.finished || '').startsWith(t.slice(0, 7))).length;
+  const read = S.papers.filter(p => !p.book && p.meta.status === 'read'), month = read.filter(p => String(p.meta.finished || '').startsWith(t.slice(0, 7))).length;
   const answered = S.questions.filter(q => q.status === 'answered'), open = S.questions.filter(q => q.status === 'open').sort((a, b) => a.created.localeCompare(b.created));
   const waits = answered.filter(q => q.closed && q.created).map(q => (Date.parse(q.closed) - Date.parse(q.created)) / 864e5).sort((a, b) => a - b), med = waits.length ? waits[waits.length >> 1] : null;
   const pages = S.papers.reduce((n, p) => n + Object.values(p.pages).filter(x => x >= 20).length, 0);

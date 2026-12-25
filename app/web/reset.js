@@ -22,10 +22,10 @@ export const resetPapers = guard(async keys => {
   const one = keys.length === 1, d1 = one ? await api('paper?key=' + encodeURIComponent(keys[0])) : null, marks = d1?.annotations.items?.length;
   const L = [['progress', 'Reading progress', `${secs ? dur(secs) + ' of reading time, ' : ''}the page you're on, and the status`], ['highlights', 'Highlights', one ? (marks ? plural(marks, 'highlight') + ', with their notes' : 'none') : 'with their notes'],
     ['questions', 'Questions', qs.length ? plural(qs.length, 'question') + ', with what you learned' : 'none'], ['notes', 'My notes', one ? 'what you wrote on the Notes tab' : 'what you wrote on their Notes tabs'], ['claude', "Claude's notes", notes.length ? `${plural(notes.length, 'note')}, on the ${one ? 'paper' : 'papers'} and the questions` : 'none']];
-  const d = dialog(one ? 'Reset this paper?' : `Reset ${keys.length} papers?`, `<p style="margin:0 0 12px">${one ? `“${esc(short(S.paper.get(keys[0]).meta.title, 120))}”. ` : ''}Choose what to clear. The PDF, details, tags and code stay.</p>
+  const d = dialog(one ? `Reset this ${S.paper.get(keys[0]).book ? 'book' : 'paper'}?` : `Reset ${keys.length} papers?`, `<p style="margin:0 0 12px">${one ? `“${esc(short(S.paper.get(keys[0]).meta.title, 120))}”. ` : ''}Choose what to clear. The PDF, details, tags and code stay.</p>
     ${L.map(([k, t, s]) => `<label class="pickrow"><input type="checkbox" value="${k}"${s === 'none' ? ' disabled' : ' checked'}><span><b>${t}</b><span class="sub">${s}</span></span></label>`).join('')}
     <p class="sub" style="margin:12px 0 0">What you clear is kept in the .trash folder.</p>`, '<button class="btn" data-no>Cancel</button><button class="btn danger" data-ok>Reset</button>');
   const picked = () => $$('input:checked', d).map(i => i.value); d.addEventListener('change', () => { $('[data-ok]', d).disabled = !picked().length; });
   $('[data-no]', d).addEventListener('click', () => d.close());
-  $('[data-ok]', d).addEventListener('click', guard(async e => { const what = picked(); e.target.disabled = true; d.close(); await run({ keys, what }, one ? 'Paper reset' : `Reset ${plural(keys.length, 'paper')}`); }));
+  $('[data-ok]', d).addEventListener('click', guard(async e => { const what = picked(); e.target.disabled = true; d.close(); await run({ keys, what }, one ? (S.paper.get(keys[0]).book ? 'Book reset' : 'Paper reset') : `Reset ${plural(keys.length, 'paper')}`); }));
 });

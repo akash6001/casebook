@@ -332,7 +332,60 @@ class Desk:
         m["authors"] = [str(x) for x in a] if isinstance(a, list) else [x.strip() for x in str(a or "").split(";") if x.strip()]
         m["status"] = m.get("status") if m.get("status") in STATUS else "to-read"
         m["title"] = str(m.get("title") or key)
-        return {"id": key, "meta": m, "body": body, "hasPdf": bool(self.pdf(key))}
+        shelf = str(m.get("shelf") or "")  # what the person chose wins over what the citation says
+        book = shelf == "book" or (shelf != "paper" and "book" in (str(m.get("kind") or "").lower(), str(m.get("bibtype") or "").lower()))
+        return {"id": key, "meta": m, "body": body, "hasPdf": bool(self.pdf(key)), "book": book, "folder": str(m.get("folder") or "") if book else ""}
+
+    # ----- books, in one folder each -----
+    def folder_file(self) -> Path:
+        return self.root / "papers" / "book-folders.json"
+
+    def folders(self, papers=None) -> list:
+        """Folder names by the alphabet, the empty ones too."""
+        saved = self.json(self.folder_file(), [])
+        names = [x for x in saved if isinstance(x, str)] if isinstance(saved, list) else []
+        names += [p["folder"] for p in papers or (self.paper(k) for k in self.ids("paper")) if p["folder"]]
+        return sorted({n.lower(): n for n in reversed(names)}.values(), key=str.lower)
+
+    def folder_name(self, name, new=True) -> str:
+        """The folder as it's already written, or a tidy new name."""
+        name = re.sub(r"\s+", " ", str(name or "")).strip()[:60].strip()
+        have = {n.lower(): n for n in self.folders()}
+        if name and not new and name.lower() not in have:
+            raise ValueError("That folder isn't there any more.")
+        return have.get(name.lower(), name)
+
+    def add_folder(self, name) -> str:
+        with self.lock:
+            name = self.folder_name(name)
+            if not name:
+                raise ValueError("Write a name for the folder first.")
+            self.dump(self.folder_file(), sorted({*self.folders(), name}, key=str.lower))
+        return name
+
+    def set_shelf(self, keys, shelf, folder=""):
+        if shelf not in ("book", "paper"):
+            raise ValueError("Say whether it's a book or a paper.")
+        for k in keys:
+            self.need("paper", k)
+        with self.lock:
+            folder = self.add_folder(folder) if shelf == "book" and str(folder or "").strip() else ""
+            for k in keys:
+                self.edit("paper", k, {"shelf": shelf, "folder": folder})
+
+    def rename_folder(self, old, new) -> str:
+        """Rename a folder, merge it into another, or remove it (new = ""). The books in it always stay."""
+        with self.lock:
+            old, was = self.folder_name(old, new=False), self.folders()
+            if not old:
+                raise ValueError("Which folder?")
+            new = re.sub(r"\s+", " ", str(new or "")).strip()[:60].strip()
+            new = next((n for n in was if n.lower() == new.lower() and n != old), new)
+            for k in self.ids("paper"):
+                if self.paper(k)["folder"].lower() == old.lower():
+                    self.edit("paper", k, {"folder": new})
+            self.dump(self.folder_file(), sorted({n for n in was if n != old} | ({new} if new else set()), key=str.lower))
+        return new
 
     def find_paper(self, doi="", arxiv="", title=""):
         doi, arxiv, title = str(doi).lower().strip(), re.sub(r"v\d+$", "", str(arxiv).strip()), biblio.norm_title(title)
@@ -987,6 +1040,7 @@ class Desk:
             papers.append(p)
         slim = [{k: v for k, v in n.items() if k != "claude"} | {"summary": self.one_line(n["claude"])} for n in notes]
         return {"root": str(self.root), "papers": papers, "questions": questions, "tags": self.all_tags(papers, questions, slim), "notes": slim,
+                "folders": self.folders(papers),
                 "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: fold(t["title"]))}
 
     @staticmethod

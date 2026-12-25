@@ -37,7 +37,7 @@ export function viewSettings() {
       ${row('<label for="idle">Pause after</label>', 'Time without scrolling, typing or moving the mouse.', `<select class="inp" id="idle">${opts([60, 120, 180, 300, 600], idleLimit(), span)}</select>`)}</section>
     <section class="card set"><h3>Your files</h3>${row('Folder', `<code>${esc(S.root)}</code>`, '<button class="btn" id="cp">Copy path</button>')}</section>
     <section class="card set"><h3>Backups</h3><div id="baks"><p class="sub">Looking…</p></div></section>
-    <section class="card set"><h3>Reset</h3>${row('Reading time', 'Every paper goes back to zero and no longer counts as started. Papers marked Read stay Read.', '<button class="btn danger" id="rt">Reset all reading time</button>')}
+    <section class="card set"><h3>Reset</h3>${row('Reading time', 'Every paper and book goes back to zero and no longer counts as started. Papers marked Read stay Read.', '<button class="btn danger" id="rt">Reset all reading time</button>')}
       ${row('Papers', 'Choose what to clear from all of them. To reset one, open it and use its … menu.', '<button class="btn danger" id="rp">Reset all papers</button>')}</section>`);
   $$('[name=mode]', el).forEach(r => r.addEventListener('change', () => setTheme(r.value)));
   $('#settle').addEventListener('change', e => setSettle(e.target.value)); $('#idle').addEventListener('change', e => setIdle(e.target.value));
