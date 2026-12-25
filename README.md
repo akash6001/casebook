@@ -49,7 +49,7 @@ The open paper in these pictures is made up for them. There's a light theme too.
 
 ## Casebook beside other apps for papers
 
-| | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
+| | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Highlight and note PDFs | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) | ![Yes](docs/icons/yes.svg) |
 | Track open questions | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) | ![Not mentioned](docs/icons/unknown.svg) | ![No](docs/icons/no.svg) | ![Yes](docs/icons/yes.svg) | ![No](docs/icons/no.svg) |
