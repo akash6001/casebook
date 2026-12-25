@@ -1,6 +1,7 @@
 // One paper: overview, prerequisites, questions, and Claude's notes,
 // beside the PDF.
 import { toBooks, toPapers } from './books.js';
+import { relatedPanel } from './related.js';
 import { resetPapers, resetTime } from './reset.js';
 import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, tagPill, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, slug } from './ui.js';
 import { openReader, readerHtml } from './reader.js';
@@ -28,12 +29,12 @@ export async function viewPaper(key, params) {
   const notes = () => S.notes.filter(n => n.on === 'paper:' + key).sort((a, b) => b.id.startsWith('hub-') - a.id.startsWith('hub-') ? a.id.startsWith('hub-') - b.id.startsWith('hub-') : b.id.localeCompare(a.id)), qs = () => S.questions.filter(q => q.paper === key);
   const drawTabs = () => {
     const open = qs().filter(q => q.status === 'open').length;
-    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || '']]
+    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || ''], ...(d.book ? [] : [['related', 'Related', '']])]
       .map(([k, t, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     $$('#tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
   };
   const show = t => { if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words here. Leave them?')) return; S.dirty = false; tab = t; drawTabs(); draw(); };
-  const draw = () => ({ about, first: tags, tags, questions, claude }[tab] || about)();
+  const draw = () => ({ about, first: tags, tags, questions, claude, related: () => relatedPanel(panel, key) }[tab] || about)();
 
   const annotated = () => d.annotations.changed || (d.annotations.items || []).map(a => a.created || '').sort().pop() || '';
   function about() {

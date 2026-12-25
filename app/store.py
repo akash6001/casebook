@@ -29,7 +29,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import biblio
+from . import biblio, related
 from .notes import join_own, outside_code, parse_note, split_own
 
 FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
@@ -410,6 +410,29 @@ class Desk:
             if len(title) > 8 and biblio.norm_title(m.get("title")) == title:
                 return k
         return None
+
+    def related(self, key, again=False) -> dict:
+        """What it cites, what cites it and what is like it, with the ones that are here marked."""
+        self.need("paper", key)
+        meta, f = self.paper(key)["meta"], self.root / ".cache" / "related" / f"{self.check_id(key)}.json"
+        of = [str(meta.get(k) or "") for k in ("doi", "arxiv", "title")]
+        out = self.json(f, {})
+        if again or out.get("of") != of or not out.get("found"):
+            out = {**related.look_up(meta), "of": of}
+            if out["found"] and not out["failed"]:
+                self.dump(f, out)
+        if out["found"]:
+            mine = {}
+            for k in self.ids("paper"):
+                m = self.read(self.path("paper", k))[0]
+                t = biblio.norm_title(m.get("title"))
+                for i in (str(m.get("doi") or "").lower(), re.sub(r"v\d+$", "", str(m.get("arxiv") or "")), t if len(t) > 8 else ""):
+                    if i:
+                        mine.setdefault(i, k)
+            for name in related.LISTS:
+                l = [{**x, "have": mine.get(x["doi"].lower()) or mine.get(x["arxiv"]) or mine.get(biblio.norm_title(x["title"])) or ""} for x in out[name]]
+                out[name] = sorted((x for x in l if x["have"] != key), key=lambda x: not x["have"])
+        return out
 
     def add_paper(self, meta: dict, pdf: Path | None = None, pdf_url: str | None = None) -> dict:
         meta = {k: v for k, v in meta.items() if not k.startswith("_") and k != "bibkey"}

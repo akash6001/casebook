@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import biblio
+from . import biblio, related
 from .notes import parse_note
 from .backup import Backups
 from .store import Desk, as_list, paper_key
@@ -242,6 +242,12 @@ def make_handler(desk: Desk):
                 return self.ok({"meta": biblio.guess_reference(text), "sure": False, "error": "Nothing was found for this."})
             meta["have"] = desk.find_paper(meta.get("doi", ""), meta.get("arxiv", ""), meta.get("title", "")) or ""
             self.ok({"meta": meta, "sure": sure})
+
+        def get_related(self, q):
+            try:
+                self.ok(desk.related(q["key"], bool(q.get("again"))))
+            except (related.Busy, OSError, json.JSONDecodeError):
+                raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
         def post_split(self, b, q):
             self.ok({"items": biblio.split_references(str(b.get("text") or ""))[:300]})

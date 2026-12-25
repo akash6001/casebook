@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app import biblio  # noqa: E402
+from app import biblio, related  # noqa: E402
 from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
 from app.server import serve  # noqa: E402
 from app.store import Desk, data_folder, dump_md, parse_md, set_meta  # noqa: E402
@@ -695,6 +695,59 @@ class Code(DeskCase):
         self.call(f"item?kind=code&id={c['Fig. 5']['id']}", method="DELETE")
         self.d.gather_code()
         self.assertNotIn("Fig. 5", {x["title"] for x in self.codes().values()})  # deleted stays deleted
+
+
+class Related(DeskCase):
+    """Semantic Scholar's answers here are made up, in the shape it gives them."""
+    def setUp(self):
+        super().setUp()
+        self.was, self.asked, self.busy = (biblio._get, related.WAITS), [], 0
+        related.WAITS = (0, 0)
+        p = lambda i, title, n, **ids: {"paperId": i, "title": title, "year": 2020, "venue": "V", "authors": [{"name": "Ada B. Sample"}], "externalIds": ids, "citationCount": n}
+        me = {"paperId": "me", "title": "Flying small robots", "citationCount": 5000, "referenceCount": 3}
+        self.web = {"paper/ARXIV:2309.09000?": me, "search/match": {"data": [me]}, "me/references": {"data": [{"citedPaper": p("a", "Seldom cited paper", 2)}, {"citedPaper": None}, {"citedPaper": p("b", "Often cited paper", 90, DOI="10.1/B", ArXiv="2001.00001")}, {"citedPaper": p("c", "One that is here", 1)}]},
+                    "me/citations": {"data": None}, "forpaper/me": {"recommendedPapers": [p("d", "A similar paper", 7, DOI="10.48550/arXiv.2002.00002", ArXiv="2002.00002")]}}
+
+        def get(url, *a, **k):
+            self.asked.append(url)
+            if self.busy:
+                self.busy -= 1
+                raise urllib.error.HTTPError(url, 429, "busy", {}, None)
+            hit = next((v for k, v in self.web.items() if k in url), None)
+            if hit is None:
+                raise urllib.error.HTTPError(url, 404, "no", {}, None)
+            return json.dumps(hit).encode()
+        biblio._get = get
+
+    def tearDown(self):
+        biblio._get, related.WAITS = self.was
+        super().tearDown()
+
+    def test_lists(self):
+        k, here = self.paper(title="Flying small robots", arxiv="2309.09000v2"), self.paper(title="One That Is Here")
+        self.busy = 2
+        r = self.call("related?key=" + k)
+        self.assertEqual([(x["title"], x["have"]) for x in r["cites"]], [("One that is here", here), ("Often cited paper", ""), ("Seldom cited paper", "")])
+        self.assertEqual((r["cites"][1]["authors"], r["cites"][1]["doi"], r["total"]), (["Sample, Ada B."], "10.1/B", {"cites": 3, "citedBy": 5000}))
+        self.assertEqual((r["citedBy"], r["similar"][0]["doi"], r["similar"][0]["arxiv"], r["failed"]), ([], "", "2002.00002", []))
+        n = len(self.asked)
+        new = self.paper(title="A similar paper")
+        self.assertEqual((self.call("related?key=" + k)["similar"][0]["have"], len(self.asked)), (new, n))  # kept, and marked afresh
+        self.call(f"related?key={k}&again=1")
+        self.assertGreater(len(self.asked), n)
+
+    def test_when_it_does_not_answer(self):
+        k = self.paper(title="Flying small robots")
+        self.busy = 99
+        self.assertIn("Try again", self.fails(400, "related?key=" + k))
+        self.busy = 0
+        del self.web["me/references"]
+        self.web["me/citations"] = "nonsense"
+        r = self.call("related?key=" + k)  # found by its title; one list is broken
+        self.assertEqual((r["found"], r["cites"], r["failed"]), (True, [], ["citedBy"]))
+        self.assertFalse(list((self.d.root / ".cache/related").glob("*")))  # so that opening it again retries
+        other = self.paper(title="Something else entirely")
+        self.assertEqual(self.call("related?key=" + other)["found"], False)  # a near match isn't it
 
 
 class Papers(DeskCase):

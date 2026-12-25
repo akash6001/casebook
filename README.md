@@ -21,6 +21,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 |---|---|
 | To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, follow-ups are numbered under it (1, 1.1, 1.2), and a bar at the bottom takes you back to the line you left. Write down what you learned right there on the page. |
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference. Click it to go there, or to a figure, table or equation, then press **Back to page 4** to return to the same line. This works in PDFs that have these links. |
+| To find the papers around this one | A paper's **Related** tab lists what it cites, what has cited it since, and similar papers. The ones you have come first and open in one click, and the rest have an **Add** button. |
 | A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
 | Claude's help ready to use inside the app | **Claude skills** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any Claude chat. You can add your own skills, and edit or hide any of them. |
 | To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
@@ -48,6 +49,8 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 The open paper in these pictures is made up for them. There's a light theme too.
 
 ## How Casebook compares
+
+Zotero and Gemini Notebook are here because they are the well-known choices, one for managing papers and one for asking AI about them. The other three are open-source projects like this one, and the closest I found to what Casebook does.
 
 | | Casebook | [Zotero](https://www.zotero.org/support/quick_start_guide) | [Gemini Notebook](https://support.google.com/notebooklm/answer/16269187?hl=en) | [PaperLab](https://github.com/khannoussi-malek/PaperLab) | [Paper Reading Tracker](https://github.com/meitaohuang/paper-reading-tracker) | [Research Tree](https://github.com/thduynguyen/research-tree) |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -82,7 +85,7 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
-- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, and to get a video's title from YouTube when you add one.
+- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab, and to get a video's title from YouTube when you add one.
 - It never runs the files on the Code page.
 - Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.
 

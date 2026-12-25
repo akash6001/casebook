@@ -1,0 +1,39 @@
+// The Related tab of a paper: what it cites, what cites it, and papers like it.
+// Semantic Scholar is asked when the tab is opened, and the answer is kept.
+import { $, $$, api, authors, esc, guard, paperUrl, refresh, toast, when } from './ui.js';
+import { lookup } from './papers.js';
+
+const LISTS = [['cites', 'Cites'], ['citedBy', 'Cited by'], ['similar', 'Similar']], STEP = 10;
+const num = n => n.toLocaleString('en-US');
+const link = x => x.arxiv ? 'https://arxiv.org/abs/' + x.arxiv : x.doi ? 'https://doi.org/' + x.doi : 'https://www.semanticscholar.org/paper/' + encodeURIComponent(x.id);
+
+export async function relatedPanel(el, key, again = false) {
+  el.innerHTML = '<p class="sub" role="status">Looking up related papers…</p>';
+  const here = $('p', el); let r;
+  try { r = await api(`related?key=${encodeURIComponent(key)}${again ? '&again=1' : ''}`); }
+  catch (e) { if (!here.isConnected) return; el.innerHTML = `<p class="sub">${esc(e.message)}</p><button class="btn" data-again>Try again</button>`; return $('[data-again]', el).addEventListener('click', () => relatedPanel(el, key, true)); }
+  if (!here.isConnected) return;  // another tab is open by now
+  if (!r.found) { el.innerHTML = '<p class="sub">Semantic Scholar doesn\'t have this paper. If its DOI or arXiv id is missing, add it under Edit details and try again.</p><button class="btn" data-again>Try again</button>'; return $('[data-again]', el).addEventListener('click', () => relatedPanel(el, key, true)); }
+  el.innerHTML = `${LISTS.map(([k, t]) => `<details class="rel" data-l="${k}"${k === 'cites' ? ' open' : ''}><summary><b>${t}</b>${r.failed.includes(k) ? '' : `<span class="sub">${num(Math.max(r.total[k] || 0, r[k].length))}</span>`}</summary><div></div></details>`).join('')}
+    <p class="sub" style="margin:14px 0 0">From <a href="https://www.semanticscholar.org/paper/${encodeURIComponent(r.id)}" target="_blank" rel="noopener noreferrer">Semantic Scholar</a>, ${esc(when(r.at).toLowerCase())}. <button class="lnk" data-again>Look again</button></p>`;
+  $('[data-again]', el).addEventListener('click', () => relatedPanel(el, key, true));
+  for (const [k] of LISTS) list($(`[data-l=${k}] > div`, el), k, STEP);
+
+  function list(box, k, most) {
+    const l = r[k], total = r.total[k] || 0;
+    if (r.failed.includes(k)) { box.innerHTML = '<p class="sub">This list didn\'t load. Choose “Look again” in a minute.</p>'; return; }
+    if (!l.length) { box.innerHTML = `<p class="sub">${total ? k === 'cites' ? 'The publisher doesn\'t share this list.' : 'Semantic Scholar didn\'t name any of them.' : 'None listed yet.'}</p>`; return; }
+    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">The most cited of the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => `<div class="row" data-i="${i}"><div class="grow"><a class="t" href="${esc(x.have ? paperUrl(x.have) : link(x))}"${x.have ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(x.title)}</a><small>${[esc([authors(x.authors), x.year].filter(Boolean).join(' ')), x.count && `cited ${num(x.count)} ${x.count === 1 ? 'time' : 'times'}`].filter(Boolean).join(' · ')}</small></div>${x.have ? '<span class="pill">You have it</span>' : `<button class="btn sm" data-add aria-label="Add ${esc(x.title)}">Add</button>`}</div>`).join('')}${l.length > most ? `<button class="btn sm" data-more style="margin-top:8px">Show ${Math.min(l.length - most, most === STEP ? 40 : 100)} more</button>` : ''}`;
+    $('[data-more]', box)?.addEventListener('click', () => list(box, k, most + (most === STEP ? 40 : 100)));
+    $$('[data-add]', box).forEach(b => b.addEventListener('click', guard(async () => {
+      const x = l[+b.closest('.row').dataset.i]; b.disabled = true; b.textContent = 'Adding…';
+      try {
+        let meta = { title: x.title, authors: x.authors, year: x.year, venue: x.venue, doi: x.doi, arxiv: x.arxiv, bibtype: 'misc', kind: 'paper' };
+        if (x.arxiv || x.doi) { const f = await lookup(x.arxiv ? 'arXiv:' + x.arxiv : x.doi).catch(() => ({})); if (f.sure && f.meta) meta = f.meta; else if (x.arxiv) meta._pdf_url = 'https://arxiv.org/pdf/' + x.arxiv; }
+        const a = await api('paper', { meta }); await refresh();
+        for (const [n] of LISTS) for (const y of r[n]) if (y.id === x.id && y.title === x.title) y.have = a.key;
+        toast(a.note || (a.duplicate ? 'You already have it' : 'Added to Papers')); if (box.isConnected) list(box, k, most);
+      } catch (e) { b.disabled = false; b.textContent = 'Add'; throw e; }
+    })));
+  }
+}

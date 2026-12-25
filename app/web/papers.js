@@ -61,7 +61,7 @@ export function viewPapers(params) {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let lastArxiv = 0;
-async function lookup(text) {  // arXiv asks programs to leave 3 seconds between requests
+export async function lookup(text) {  // arXiv asks programs to leave 3 seconds between requests
   if (/arxiv|\b\d{4}\.\d{4,5}\b/i.test(text)) { await wait(Math.max(0, lastArxiv + 3100 - Date.now())); lastArxiv = Date.now(); }
   return api('lookup', { text });
 }
