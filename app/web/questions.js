@@ -5,7 +5,7 @@ import { noteCard, pasteNote, targetName } from './notes.js';
 import { termUrl } from './glossary.js';
 import { noteFormat, withFormat } from './claude.js';
 import { passage } from './reader.js';
-import { addFollowUp, family, inOrder, numbers, questionList } from './qbox.js';
+import { addFollowUp, family, inOrder, numbers, numbersFor, questionList } from './qbox.js';
 
 const QS = { open: 'Open', answered: 'Answered', dropped: 'Not needed' };
 const mark = { open: '?', answered: '✓', dropped: '–' };
@@ -39,7 +39,7 @@ export async function viewQuestion(id) {
   drawTrail();
   const p = S.paper.get(q.paper), notes = S.notes.filter(n => n.on === 'question:' + id), on = activeId() === id, up = chain(id).slice(0, -1);
   const el = setMain(`<div class="crumb"><a href="#/questions">Questions</a>${up.map(x => ` / <a href="#/question/${x.id}">${esc(x.title)}</a>`).join('')}</div>
-    <div class="pagehead" style="margin-bottom:14px"><h1>${esc(q.title)}</h1><span class="pill ${q.status}">${QS[q.status]}</span>${q.status !== 'open' ? '<button class="btn" data-a="open">Open it again</button>' : on ? '' : '<button class="btn" data-a="answered">Mark as answered</button><button class="btn pri" data-a="follow">Look into it now</button>'}
+    <div class="pagehead" style="margin-bottom:14px"><h1><span class="qn">${numbersFor(q).get(id) || ''}</span> ${esc(q.title)}</h1><span class="pill ${q.status}">${QS[q.status]}</span>${q.status !== 'open' ? '<button class="btn" data-a="open">Open it again</button>' : on ? '' : '<button class="btn" data-a="answered">Mark as answered</button><button class="btn pri" data-a="follow">Look into it now</button>'}
       ${menu(ICON.more, `<button id="re">Reword it</button>${q.status === 'open' ? '<button data-a="dropped">Not needed after all</button>' : ''}<button id="del" class="danger">Delete</button>`, 'right')}</div>
     <div class="two"><div>
       ${p ? `<div class="card" style="margin-bottom:14px"><h3>What raised it</h3>${q.quote ? `<div class="origin">${esc(q.quote)}</div>` : ''}${p.hasPdf && q.page ? `<a class="crop" id="crop" href="${spotUrl(q)}" aria-label="Open the paper at this passage"></a>` : ''}<p style="margin:10px 0 0;font-size:14.5px"><a href="${spotUrl(q)}">${esc(p.meta.title)}${q.page ? ', page ' + q.page : ''}</a></p></div>` : ''}
@@ -60,7 +60,7 @@ export async function viewQuestion(id) {
   const again = () => viewQuestion(id);
   $('#paste').addEventListener('click', () => pasteNote({ question: id, paper: q.paper, done: again }));
   const below = () => { const out = new Set([id]); for (let n = 0; n !== out.size;) { n = out.size; for (const x of S.questions) if (out.has(x.parent)) out.add(x.id); } out.delete(id); return S.questions.filter(x => out.has(x.id)); };
-  const fl = questionList($('#fu'), { list: below });
+  const fl = questionList($('#fu'), { list: below, num: () => numbersFor(S.question.get(id)) });
   $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   noteFormat().catch(() => {});
@@ -78,15 +78,29 @@ export async function viewQuestion(id) {
   });
   let t; fq.addEventListener('input', () => { clearTimeout(t); all = false; t = setTimeout(find, 300); });
   (async () => {
-    const short = q.quote && q.quote.split(/\s+/).length <= 4 ? content(q.quote) : []; let w = [...new Set([...content(q.title), ...short])].slice(0, 5);
-    // nothing has them all? leave out words nobody uses, then the most common one, until something turns up
-    if (w.length > 1 && !(await look(w.join(' '))).length) {
-      const n = new Map(await Promise.all(w.map(async x => [x, (await look(x)).length]))); w = w.filter(x => n.get(x));
-      while (w.length > 1 && !(await look(w.join(' '))).length) { const top = w.reduce((a, b) => n.get(b) > n.get(a) ? b : a); w = w.filter(x => x !== top); }
-    }
+    const w = await keyWords(content(q.title), q.quote ? content(q.quote) : [], !!q.quote && q.quote.split(/\s+/).length <= 4, async l => (await look(l.join(' '))).length);
     if (fq.isConnected && document.activeElement !== fq && !fq.value) { fq.value = w.join(' '); find(); }
   })().catch(() => {});
   for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); await noteCard(b, n.id, { open: true, changed: again }); }
+}
+// too common in papers to be worth looking up on their own
+const PLAIN = new Set('only also our has have been were was not but its may can such each per all both many much very over under after before between within without through during while where whose these those they them we you your his her new two three first second high low higher lower large small good show shows shown given based propose proposed present presented approach method methods result results section figure table equation however therefore thus since due able achieve achieves achieved several respectively example including include includes provide provides obtained different'.split(' '));
+/** The words to look for first: the question's own, then up to two from the passage that still find something.
+ *  count(words) says how many results have all of them. */
+export async function keyWords(title, quote, brief, count) {
+  let w = [...new Set([...title, ...(brief ? quote : [])])].slice(0, 5);
+  // nothing has them all? leave out words nobody uses, then the most common one, until something turns up
+  if (w.length > 1 && !await count(w)) {
+    const n = new Map(await Promise.all(w.map(async x => [x, await count([x])]))); w = w.filter(x => n.get(x));
+    while (w.length > 1 && !await count(w)) { const top = w.reduce((a, b) => n.get(b) > n.get(a) ? b : a); w = w.filter(x => x !== top); }
+  }
+  const root = x => x.slice(0, 5); let more = brief ? [] : quote.filter(x => !PLAIN.has(x) && !/^\d/.test(x) && !w.some(y => root(y) === root(x))).slice(0, 10);
+  for (let i = 0; i < 2 && more.length && w.length < 4; i++) {
+    const n = await Promise.all(more.map(x => count([...w, x]))), ok = more.map((x, k) => [x, n[k]]).filter(x => x[1] >= 3).sort((a, b) => a[1] - b[1]);
+    if (!ok.length) { if (!w.length && Math.max(...n) > 0) w = [more[n.indexOf(Math.max(...n))]]; break; }
+    w.push(ok[0][0]); more = more.filter(x => x !== ok[0][0]);  // the most telling one that isn't a dead end
+  }
+  return w;
 }
 export const hitUrl = h => h.kind === 'paper' ? paperUrl(h.id, h.page) : h.kind === 'question' ? '#/question/' + h.id : h.kind === 'tag' ? '#/tag/' + h.id : h.kind === 'term' ? termUrl(h.id) : '#/note/' + h.id;
 /** A search result in two short lines, with the words found in bold. */
