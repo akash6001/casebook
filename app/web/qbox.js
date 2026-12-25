@@ -70,7 +70,7 @@ export function questionBox(id, at) {
     }));
     onEnter(fu, guard(async () => { if (!fu.value.trim()) return; await addFollowUp(q, fu.value); draw(id, true); }));
     $('[data-w]', el).addEventListener('click', () => {
-      $('#qa', el).innerHTML = '<textarea class="big" aria-label="What you learned" placeholder="In your own words"></textarea><div class="f2"><button class="btn sm pri" data-ok>Save</button><button class="btn sm" data-no>Cancel</button></div>'; settle();
+      $('#qa', el).innerHTML = '<textarea class="big" aria-label="What you learned"></textarea><div class="f2"><button class="btn sm pri" data-ok>Save</button><button class="btn sm" data-no>Cancel</button></div>'; settle();
       const t = $('textarea', el); t.value = q.answer; t.focus(); $('[data-no]', el).addEventListener('click', () => draw(id));
       const ok = guard(async () => { await api('question', { id, answer: t.value.trim(), base: q.answer }, 'PUT'); await refresh(); draw(id); toast('Saved'); });
       $('[data-ok]', el).addEventListener('click', ok); t.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ok(); });

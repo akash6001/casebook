@@ -117,7 +117,7 @@ export function chipEditor(el, list, { draw, options = [], placeholder, save }) 
 
 /** A box for the person's own words: shows text, edits in place, warns before losing it. */
 /** ready: show an open box when empty. small: show only a button when empty. */
-export function ownWords(el, { title, text, hint, save, ready, small }) {
+export function ownWords(el, { title, text, hint = '', save, ready, small }) {
   const show = () => {
     if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); S.dirty = false; return; }
     if (ready && !text) return edit(true);

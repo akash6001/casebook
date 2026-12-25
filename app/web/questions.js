@@ -50,7 +50,7 @@ export async function viewQuestion(id) {
         <span class="f">With Claude</span><div class="toolbar" style="margin:0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste Claude's note</button></div></div>
       <div class="card" style="margin-top:12px"><h3>Follow-ups</h3><div id="fu"></div><input class="inp" id="fun" style="width:100%;margin-top:8px" placeholder="Add a follow-up, then Enter" aria-label="Add a follow-up" autocomplete="off"></div>
       ${q.visited.length ? `<div class="card" style="margin-top:12px"><h3>Papers you opened on the way</h3>${q.visited.map(k => S.paper.get(k)).filter(Boolean).map(x => `<div class="row"><a class="t" href="${paperUrl(x.id)}">${esc(x.meta.title)}</a></div>`).join('')}</div>` : ''}</div></div>`);
-  ownWords($('#own'), { title: 'What I learned', text: q.answer, hint: 'In your own words', ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
+  ownWords($('#own'), { title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
   chipEditor($('#qt'), q.tags, { draw: (t, x) => `<span class="pill"><a href="${tagUrl(t)}" style="text-decoration:none">${esc(t)}</a>${x}</span>`, options: S.tags.map(t => t.title), placeholder: 'Add a tag', save: tags => api('question', { id, tags }, 'PUT') });
   if ($('#crop')) passage($('#crop'), q.paper, q.page, q.y).catch(() => $('#crop')?.remove());
   $$('[data-a]', el).forEach(b => b.addEventListener('click', guard(async () => {
