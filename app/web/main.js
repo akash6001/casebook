@@ -1,9 +1,10 @@
 // Casebook: navigation, the desk page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, copy, dialog, menu, ICON } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, copy, dialog, menu, stopped, sure, toast, ICON } from './ui.js';
 import { activeId, ask, drawTrail } from './trail.js';
-import { startClock, watch } from './clock.js';
+import { flush, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
 import { addPapers, viewPapers } from './papers.js';
+import { boxUnsaved } from './qbox.js';
 import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
 import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
@@ -28,11 +29,17 @@ function nav() {
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
-    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
+    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button><button class="navlink" id="off">${ICON.power}Shut down</button></div>`;
   $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route, shelfHere()), note: () => pasteNote(here()), ask: askHere, term: termHere, video: () => addVideo(), code: () => addCode() })[b.dataset.m]()));
-  $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme);
+  $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme); $('#off').addEventListener('click', guard(shutDown));
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
+}
+/** Stop the app itself, as Ctrl+C in Terminal does. */
+async function shutDown() {
+  if ((typeof S.dirty === 'function' && S.dirty()) || boxUnsaved() || $('.notebox')) return toast('Save or cancel what you\'re writing first.');
+  if (!await sure('Shut down Casebook?', 'Everything is saved. To use it again, you start it from Terminal.', 'Shut down')) return;
+  await flush(); await api('shutdown', {}); stopped(true);
 }
 function help() {
   const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for Claude. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep books apart</b><span class="sub">Books holds textbooks and manuals, in a folder for each subject.</span></li><li><b>Save videos</b><span class="sub">Videos keeps YouTube links, by category.</span></li><li><b>Keep code</b><span class="sub">Code holds scripts, simulations and GitHub links, by category.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what a paper expects you to know.</span></li><li><b>Ask Claude</b><span class="sub">Claude prompts has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste Claude's note, or write what you learned. Purple is Claude's words, green is yours.</span></li></ol>

@@ -8,6 +8,7 @@ import re
 import secrets
 import sys
 import shlex
+import threading
 import time
 import traceback
 import urllib.parse
@@ -435,6 +436,12 @@ def make_handler(desk: Desk):
 
         def post_hub(self, b, q):
             self.ok(desk.import_hub(b["folder"], b.get("keys")))
+
+        def post_shutdown(self, b, q):
+            """Answer first, then stop: the page needs to hear that it worked."""
+            self.close_connection = True
+            self.ok()
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
 
     return H
 

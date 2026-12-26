@@ -15,10 +15,10 @@ export async function api(path, body, method) {
   return d;
 }
 /** The page can't reach the app: say how to start it, and carry on by itself once it's back. */
-export function stopped() {
+export function stopped(chosen) {
   if ($('#stopped')) return;
   const b = document.createElement('div'); b.id = 'stopped'; b.setAttribute('role', 'alert'); const cmd = S.start || 'python3 desk.py';
-  b.innerHTML = `<b>The app has stopped</b><span>Your papers and notes are safe. Open Terminal and run this. The page carries on by itself.</span><span class="cmd"><code>${esc(cmd)}</code><button class="btn sm">Copy</button></span>`;
+  b.innerHTML = `${chosen ? '<b>Casebook is shut down</b><span>Everything is saved, and you can close this tab. To use it again, open Terminal and run this.</span>' : '<b>The app has stopped</b><span>Your papers and notes are safe. Open Terminal and run this. The page carries on by itself.</span>'}<span class="cmd"><code>${esc(cmd)}</code><button class="btn sm">Copy</button></span>`;
   document.body.append(b); $('button', b).addEventListener('click', () => copy(cmd));
   const t = setInterval(async () => { try { if (!(await fetch('/api/ping')).ok) return; } catch { return; } clearInterval(t); b.remove(); toast('Connected again'); dispatchEvent(new Event('desk-back')); }, 2000);
 }
@@ -70,6 +70,7 @@ export const ICON = {
   glossary: I('<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12M9.500 12l2.500-5 2.500 5M10.300 10.500h3.400"/>'),
   code: I('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), stats: I('<path d="M5 21V11M12 21V4M19 21v-7"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'),
   claude: I('<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'), compare: I('<path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.500 8h2M15.500 8h2M6.500 12h2M15.500 12h2"/>'), check: I('<path d="M12 3l8 3v6c0 4.500-3.300 7.700-8 9-4.700-1.300-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
+  power: I('<path d="M12 3v9M6.300 7a8 8 0 1 0 11.400 0"/>'),
   gear: I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   help: I('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
 };

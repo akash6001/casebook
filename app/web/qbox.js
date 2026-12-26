@@ -4,6 +4,7 @@ import { $, $$, S, api, esc, guard, md, plural, refresh, short, sure, toast, tod
 import { activeId, follow, spotUrl } from './trail.js';
 
 let box = null, dirty = () => false;
+export const boxUnsaved = () => !!box && dirty();
 export const closeBox = () => { box?.remove(); box = null; dirty = () => false; };
 document.addEventListener('mousedown', e => { if (box && !box.contains(e.target) && !e.target.closest('dialog,.toast') && !dirty()) closeBox(); });
 addEventListener('hashchange', closeBox);

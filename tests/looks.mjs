@@ -32,6 +32,8 @@ await Promise.all(['light', 'dark'].map(async mode => {
     await p.goto(BASE + '/' + h); await p.waitForTimeout(/reading|question$|papertags|claude|code$|asked/.test(n) ? 1100 : 450); const a = await p.evaluate(audit);
     ok(!a.low.length, `${mode} ${n} contrast: ${a.low.slice(0, 6).join(' | ')}`); ok(!a.wide.length && !a.scroll, `${mode} ${n} overflow: ${a.wide}`); ok(!a.nameless.length, `${mode} ${n} unnamed: ${a.nameless}`); await p.screenshot({ path: `${SHOTS}/${mode}-${n}.png` });
   }
+  await p.goto(BASE + '/#/desk'); await p.setViewportSize({ width: 1280, height: 600 }); const tall = await p.evaluate(() => document.querySelector('#q').offsetHeight); ok(tall === 40, `${mode} the search box keeps its height in a short window: ${tall}`); for (const h of ['#/desk', pages.reading]) { await p.goto(BASE + '/' + h); await p.waitForTimeout(500); for (const height of [1000, 930, 780, 720]) { await p.setViewportSize({ width: 1280, height }); const over = await p.evaluate(() => { const n = document.querySelector('#nav'); return n.scrollHeight - n.clientHeight; }); ok(over <= 0, `${mode} ${h} the side menu fits ${height}: ${over} over`); } }
+  await p.setViewportSize({ width: 1280, height: 800 });
   // the entry just added is a band across its card: no wider, no taller, and nothing else moves
   const now = await (await fetch(BASE + '/api/state')).json();
   for (const [h, x] of [...now.codes.map(x => ['code?code=', x]), ...now.videos.map(x => ['videos?video=', x]), ...now.terms.map(x => ['glossary?term=', x])]) {

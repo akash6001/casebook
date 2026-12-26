@@ -37,14 +37,18 @@ def main():
         sys.exit(f"Could not start on port {a.port} ({e.strerror}). Casebook may already be running; "
                  f"otherwise try: python3 desk.py --port {a.port + 1}")
     url = f"http://127.0.0.1:{a.port}/"
-    print(f"Casebook is running at {url}\nYour files are in {desk.root}\nPress Ctrl+C to stop.")
+    print(f"Casebook is running at {url}\nYour files are in {desk.root}\nTo stop it, choose Shut down in the app or press Ctrl+C here.")
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     desk.backups.watch()
     try:
         httpd.serve_forever()
+        print("Shut down from the app.")
     except KeyboardInterrupt:
         print("\nStopped.")
+    httpd.server_close()
+    for lock in (desk.backups.lock, desk.lock):  # let a backup or a save that has begun finish
+        lock.acquire(timeout=20)
 
 
 if __name__ == "__main__":

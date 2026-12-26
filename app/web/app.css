@@ -19,7 +19,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand b{display:block;font-weight:700;font-size:17px;letter-spacing:-.01em;line-height:1.15}
 .brand small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
 .brand svg{flex:none;color:var(--acc)}
-#q{width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;margin:2px 0 10px;font-size:15px}
+#q{flex:none;width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;margin:2px 0 10px;font-size:15px}
 .navlink{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px}
 .navlink:hover{background:var(--soft)}
 .navlink[aria-current=page]{background:var(--soft);box-shadow:inset 3px 0 0 var(--acc)}
@@ -274,7 +274,7 @@ body.reading #nav{padding:12px 6px}body.reading main{padding-top:12px;padding-in
 body.reading .brand{justify-content:center;margin:0 0 6px}body.reading .brand span,body.reading #q,body.reading .navlink .n{display:none}
 body.reading .navlink{flex-direction:column;gap:3px;font-size:11.5px;padding:8px 2px;text-align:center}
 body.reading #addm>summary{flex-direction:column;height:auto;padding:7px 2px;gap:2px;font-size:11.5px}
-body.reading .searchlink{display:flex}}
+body.reading .searchlink{display:flex}body.reading #off{white-space:nowrap}}
 .searchlink{display:none}
 .paper,.paper.reading{grid-template-columns:minmax(340px,400px) minmax(0,1fr);gap:16px}
 .paper.noside{grid-template-columns:minmax(0,1fr)}.paper.noside>.side1{display:none}
@@ -357,7 +357,9 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}
 @media (min-width:1101px){body.reading main{padding-bottom:0}body.reading.trailing main{padding-bottom:68px}} /* a paper fills the window exactly */
 .hiddenCanvasElement{display:none;position:absolute;width:0;height:0} /* the PDF reader's own scratch space */
-@media (max-height:850px) and (min-width:861px){body.reading .navlink{padding-block:4px;gap:1px;line-height:1.2}body.reading .navlink svg{width:18px;height:18px}body.reading .rail-foot{padding-top:8px}body.reading #nav{padding-block:8px}}
+@media (max-height:785px) and (min-width:861px){.navlink{padding-block:5px}.rail-foot{padding-top:4px}#nav{padding-bottom:12px}}
+@media (max-height:1020px) and (min-width:861px){body.reading .navlink{padding-block:4px;gap:1px;line-height:1.2}body.reading .navlink svg{width:18px;height:18px}body.reading .rail-foot{padding-top:8px}body.reading #nav{padding-block:8px}}
+@media (max-height:765px) and (min-width:861px){body.reading .navlink{padding-block:2px;gap:0}}
 #nav:has(details.menu[open]){z-index:46}
 /* books */
 .folders{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.folder{display:flex;gap:14px;align-items:center;text-decoration:none;color:var(--ink);padding:16px}.folder:hover{border-color:var(--acc)}

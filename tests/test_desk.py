@@ -2,6 +2,8 @@
 import json
 import re
 import shutil
+import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -223,6 +225,36 @@ class DeskCase(unittest.TestCase):
 
     def paper(self, title="NanoSLAM: Enabling Fully Onboard SLAM for Tiny Robots", **m):
         return self.call("paper", {"meta": {"title": title, "authors": "Niculescu, V.; Benini, L.", "year": "2024", **m}})["key"]
+
+
+class ShutDown(unittest.TestCase):
+    def test_from_the_app(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        p = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[1] / "desk.py"), "--data", str(tmp / "desk"),
+                              "--port", str(port), "--no-browser"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(p.stdout.close)
+        self.addCleanup(p.kill)
+        url = f"http://127.0.0.1:{port}/api/"
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url + "ping").close()
+                break
+            except OSError:
+                time.sleep(.1)
+        # another website can't do it
+        with self.assertRaises(urllib.error.HTTPError) as c:
+            urllib.request.urlopen(urllib.request.Request(url + "shutdown", b"{}", {"Origin": "https://example.com"}))
+        self.assertEqual(c.exception.code, 403)
+        c.exception.close()
+        self.assertIsNone(p.poll())
+        with urllib.request.urlopen(urllib.request.Request(url + "shutdown", b"{}")) as f:
+            self.assertEqual(json.loads(f.read()), {"ok": True})
+        self.assertEqual(p.wait(10), 0)
+        self.assertIn("Shut down from the app.", p.stdout.read())
 
 
 class Detours(DeskCase):
