@@ -46,9 +46,9 @@ await Promise.all(['light', 'dark'].map(async mode => {
   if (mode === 'light') {
     await p.goto(BASE + '/#/desk'); await p.waitForTimeout(300); await p.click('#theme'); ok(await bg() === 'rgb(10, 10, 11)', 'switch to dark'); await p.reload(); await p.waitForTimeout(400); ok(await bg() === 'rgb(10, 10, 11)', 'dark is remembered'); await p.click('#theme'); ok(await p.evaluate(() => !localStorage.getItem('pd.mode')), 'back to light');
     // keyboard only: open the Add menu, choose a question, type it, send it, come back out
-    await p.focus('#addm summary'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await p.waitForSelector('#aq'); await p.screenshot({ path: `${SHOTS}/light-ask.png` }); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!await p.$('dialog'), 'Escape closes a dialog');
+    await p.focus('#addm'); await p.keyboard.press('Enter'); await p.waitForSelector('#ax'); await p.keyboard.type('Why do bugs follow walls?'); await p.keyboard.press('Enter'); await p.keyboard.press('Enter'); await p.waitForSelector('#aq'); await p.screenshot({ path: `${SHOTS}/light-ask.png` }); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!await p.$('dialog'), 'Escape closes a dialog');
     await p.keyboard.press('?'); await p.waitForSelector('dialog .steps'); await p.screenshot({ path: `${SHOTS}/light-help.png` }); ok(!(await p.evaluate(audit)).low.length, 'help contrast'); await p.keyboard.press('Escape');
-    await p.click('#addm summary'); await p.click('[data-m=papers]'); await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/light-add.png` }); await p.keyboard.press('Escape');
+    await p.click('#addm'); await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/light-add.png` }); await p.keyboard.press('Escape');
     await p.goto(BASE + `/#/paper/${K}?page=2`); await p.waitForSelector('.pg canvas'); await p.waitForTimeout(500); await p.click('#wide'); await p.waitForSelector('.side1', { state: 'hidden' }).catch(() => {}); await p.waitForTimeout(300); ok(await p.isHidden('.side1'), 'notes hide'); await p.screenshot({ path: `${SHOTS}/light-focus.png` }); await p.click('#wide'); ok(await p.isVisible('.side1'), 'notes come back');
   }
   await cx.close();

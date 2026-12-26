@@ -1,21 +1,22 @@
 // Casebook: navigation, the desk page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, copy, dialog, menu, stopped, sure, toast, ICON } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, copy, dialog, stopped, sure, toast, ICON } from './ui.js';
 import { activeId, ask, drawTrail } from './trail.js';
 import { flush, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
+import { addBox } from './add.js';
 import { addPapers, viewPapers } from './papers.js';
 import { boxUnsaved } from './qbox.js';
 import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
 import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
-import { addCode, dropCode, viewCode } from './code.js';
+import { dropCode, viewCode } from './code.js';
 import { viewBooks } from './books.js';
 import { addTerm, viewGlossary } from './glossary.js';
 import { viewStats } from './stats.js';
 import { viewSettings } from './settings.js';
 import { flipTheme, isDark } from './theme.js';
 import { viewPrompts } from './prompts.js';
-import { addVideo, viewVideos } from './videos.js';
+import { viewVideos } from './videos.js';
 
 addEventListener('desk-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
 
@@ -25,12 +26,12 @@ function nav() {
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
   $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
-    ${menu(ICON.plus + '<span>Add</span>', '<button data-m="papers">Papers</button><button data-m="note">An AI note <kbd>v</kbd></button><button data-m="ask">A question <kbd>q</kbd></button><button data-m="term">A term <kbd>t</kbd></button><button data-m="video">A video</button><button data-m="code">Code</button>').replace('class="menu ', 'id="addm" class="menu ').replace('class="btn"', 'class="btn pri" style="width:100%"')}
+    <button class="btn pri" id="addm" style="width:100%">${ICON.plus}<span>Add</span></button>
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
     <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button><button class="navlink" id="off">${ICON.power}Shut down</button></div>`;
-  $$('[data-m]').forEach(b => b.addEventListener('click', () => ({ papers: () => addPapers(route, shelfHere()), note: () => pasteNote(here()), ask: askHere, term: termHere, video: () => addVideo(), code: () => addCode() })[b.dataset.m]()));
+  $('#addm').addEventListener('click', () => { $('#nav').classList.remove('open'); add(shelfHere()); });
   $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme); $('#off').addEventListener('click', guard(shutDown));
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
@@ -42,7 +43,7 @@ async function shutDown() {
   await flush(); await api('shutdown', {}); stopped(true);
 }
 function help() {
-  const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add papers</b><span class="sub">Drop PDFs anywhere in this window, or paste links and reference lists.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for the AI. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep books apart</b><span class="sub">Books holds textbooks and manuals, in a folder for each subject.</span></li><li><b>Save videos</b><span class="sub">Videos keeps YouTube links, by category.</span></li><li><b>Keep code</b><span class="sub">Code holds scripts, simulations and GitHub links, by category.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what a paper expects you to know.</span></li><li><b>Ask AI</b><span class="sub">AI prompts has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste the AI's note, or write what you learned. Purple is the AI's words, green is yours.</span></li></ol>
+  const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add anything</b><span class="sub">Drop files anywhere in this window, or press Add and paste links, references or an AI note. Each goes to the right page.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for the AI. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep books apart</b><span class="sub">Books holds textbooks and manuals, in a folder for each subject.</span></li><li><b>Save videos</b><span class="sub">Videos keeps YouTube links, by category.</span></li><li><b>Keep code</b><span class="sub">Code holds scripts, simulations and GitHub links, by category.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what a paper expects you to know.</span></li><li><b>Ask AI</b><span class="sub">AI prompts has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste the AI's note, or write what you learned. Purple is the AI's words, green is yours.</span></li></ol>
     <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>t</kbd> add a term &nbsp; <kbd>v</kbd> paste an AI note &nbsp; <kbd>?</kbd> this help</p>
     <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub"><a href="#/settings">Settings</a> has a backup button. Anything you delete goes to .trash inside it.</p>`);
   $('[data-c]', d).addEventListener('click', () => copy(S.root));
@@ -50,8 +51,10 @@ function help() {
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
 const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } : k === 'question' ? { question: i, paper: S.question.get(i)?.paper } : k === 'tag' ? { tag: S.tag.get(i)?.title } : {}; };
 let page = null;
-const termHere = () => { const s = page?.spot?.(); addTerm(s || {}); };
+const termHere = title => { const s = page?.spot?.(); addTerm(s || {}, title); };
 const askHere = () => page?.ask ? page.ask() : ask();
+/** The Add box, knowing the page that is open. A page being read stays as it is. */
+const add = more => addBox({ note: text => pasteNote({ ...here(), text }), ask: title => ask({ title, ...page?.spot?.() }), term: termHere, done: () => { if (!/^(paper|question|note)$/.test(seg()[0])) route(); }, ...more });
 
 function firstRun() {
   const el = setMain(`<h1>Welcome to Casebook</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
@@ -107,13 +110,13 @@ addEventListener('keydown', e => {
 });
 addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
 addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav(); drawTrail(); } });
-// PDFs dropped anywhere are added, and a missed drop never replaces the app with a file
+// files dropped anywhere are added, and a missed drop never replaces the app with a file
 addEventListener('dragover', e => e.preventDefault());
 /** What is added while the Books page is open is a book, in the folder that is open or that it was dropped on. */
 const shelfHere = on => { const [path, q] = location.hash.slice(2).split('?'), over = on?.closest?.('a.folder')?.getAttribute('href').split('?')[1]; return path === 'books' ? { book: true, folder: new URLSearchParams(over || q || '').get('folder') || '' } : {}; };
 addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); if ($('dialog[open]')) return; const all = [...e.dataTransfer.files], pdf = f => /pdf$/i.test(f.type || f.name), f = all.filter(pdf);
   if (seg()[0] === 'code' && f.length < all.length) return void dropCode(all, e.target.closest?.('.vcat')?.querySelector('details[data-c]').dataset.c);
-  if (f.length) addPapers(route, { files: f, ...shelfHere(e.target) }); });
+  if (all.length) add({ files: all, ...shelfHere(e.target) }); });
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
 catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Casebook couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }

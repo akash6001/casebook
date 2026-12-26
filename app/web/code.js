@@ -57,10 +57,14 @@ function codeBox({ code = null, category = '', done } = {}) {
 const shown = id => { if (location.hash.startsWith('#/code')) viewCode(new URLSearchParams({ code: id })); else location.hash = codeUrl(id); };
 /** Add from anywhere, then show it on the Code page. */
 export const addCode = (category = '') => codeBox({ category, done: shown });
-/** Files dropped on the page go straight in, each as its own entry. */
+/** One file, straight in as its own entry. Its id. */
+export const saveFile = async (f, category = '') => { const file = await upload(f), h = await about(f); return (await api('code', { file, title: h.title || f.name, category: category || h.category || '', text: h.text || '' })).id; };
+/** One link, called what the address says. Its id. */
+export const saveLink = async link => (await api('code', { link, title: linkName(link) || link, category: '', text: '' })).id;
+/** Files dropped on the page go straight in. */
 export const dropCode = guard(async (files, category = '') => {
   let id = '', n = 0;
-  try { for (const f of files) { const file = await upload(f), h = await about(f); id = (await api('code', { file, title: h.title || f.name, category: category || h.category || '', text: h.text || '' })).id; n++; } }
+  try { for (const f of files) { id = await saveFile(f, category); n++; } }
   finally { if (id) { await refresh(); shown(id); } }
   toast(plural(n, 'file') + ' added');
 });
