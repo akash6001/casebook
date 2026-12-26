@@ -53,6 +53,24 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 The open paper in these pictures is made up for them. There's a light theme too.
 
+## Finding related papers
+
+Open a paper's **Related** tab to see the papers around it, in three lists from [Semantic Scholar](https://www.semanticscholar.org):
+
+- **Cites:** the papers in its reference list.
+- **Cited by:** the papers that have cited it since.
+- **Similar:** up to 20 computer science papers that Semantic Scholar suggests.
+
+![The Related tab beside an open paper, with two papers marked "You have it" and the others with an Add button](docs/related.png)
+
+**What comes first:** papers you already have are at the top of every list, and a click opens them. After those, **Cites** and **Cited by** go from the most cited to the least, among the first 1,000 papers Semantic Scholar sends. **Similar** keeps Semantic Scholar's own order.
+
+**Saved lists:** once all three lists have loaded, Casebook keeps them, so the tab opens straight away next time, even offline. Choose **Look again** to get newer ones.
+
+**If it doesn't load:** you don't need a key, but everyone without one shares the same limit, so Semantic Scholar is sometimes too busy to answer. Casebook tries twice more by itself. If you still see **Try again**, wait a minute and press it. It can take a few tries.
+
+It finds the paper by its arXiv ID or DOI, or else by its exact title. If it can't, add the ID or DOI under **Edit details**. The papers in this picture are made up too.
+
 ## How Casebook compares
 
 Zotero and Gemini Notebook are here because they are the well-known choices, one for managing papers and one for asking AI about them. The other three are open-source projects like this one, and the closest I found to what Casebook does.
