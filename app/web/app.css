@@ -1,8 +1,8 @@
-/* Casebook. One light and one dark theme. */
+/* Casebook. One light and one dark theme, in the colours of Tokyo Night for VS Code (MIT, by enkia). */
 @font-face{font-family:Geist;src:url(vendor/fonts/Geist-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Geist Mono";src:url(vendor/fonts/GeistMono-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}
 
-:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#0a0a0b);--panel:light-dark(#fff,#131315);--ink:light-dark(#1b1c1f,#f2f2f2);--mut:light-dark(#595e66,#a3a3a3);--line:light-dark(#dedfe2,#333336);--edge:light-dark(#8f949c,#737378);--soft:light-dark(#ededea,#1d1d20);--acc:light-dark(#bd3f0b,#ff6b2e);--onacc:light-dark(#fff,#111);--blue:light-dark(#1d5cc9,#74a6ff);--teal:light-dark(#0b7467,#3fcab5);--red:light-dark(#b81024,#ff6268);--gold:light-dark(#7d5b06,#e8c254);--plum:light-dark(#7a379e,#cc93e6);--green:light-dark(#29702f,#6cd27a)}
+:root{color-scheme:light dark;--bg:light-dark(#d6d8df,#16161e);--panel:light-dark(#e6e7ed,#1a1b26);--ink:light-dark(#343b59,#c0caf5);--mut:light-dark(#4e5160,#9aa5ce);--line:light-dark(#c1c2c7,#2f334d);--edge:light-dark(#78787b,#65687b);--soft:light-dark(#dcdee3,#202330);--acc:light-dark(#2959aa,#7aa2f7);--onacc:light-dark(#fff,#16161e);--blue:light-dark(#2959aa,#7aa2f7);--teal:light-dark(#33635c,#73daca);--red:light-dark(#8c4351,#f7768e);--gold:light-dark(#7e5312,#e0af68);--plum:light-dark(#743faf,#bb9af7);--green:light-dark(#385f0d,#9ece6a)}
 :root[data-mode=light]{color-scheme:light}:root[data-mode=dark]{color-scheme:dark}
 
 *{box-sizing:border-box;min-width:0}
@@ -19,6 +19,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand b{display:block;font-weight:700;font-size:17px;letter-spacing:-.01em;line-height:1.15}
 .brand small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
 .brand svg{flex:none;color:var(--acc)}
+#addm{flex:none}
 #q{flex:none;width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;margin:2px 0 10px;font-size:15px}
 .navlink{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px}
 .navlink:hover{background:var(--soft)}

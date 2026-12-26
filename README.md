@@ -43,6 +43,10 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 ![The Papers page in Casebook](docs/papers.png)
 
+**One box to add anything:** paste links or drop files, and each goes to the right page.
+
+![The Add box in Casebook, with a GitHub link, a video and an arXiv paper](docs/add.png)
+
 **Ready messages for any AI chat,** which you can edit, hide or add to.
 
 ![The AI prompts page in Casebook](docs/prompts.png)
@@ -92,4 +96,4 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, cho
 
 ## Licence and credits
 
-MIT, see [LICENSE](LICENSE). Built with [Claude Code](https://claude.com/claude-code), using PDF.js, KaTeX, marked, highlight.js and the Geist fonts under their own licences.
+MIT, see [LICENSE](LICENSE). Built with [Claude Code](https://claude.com/claude-code), using PDF.js, KaTeX, marked, highlight.js and the Geist fonts under their own licences. The colours come from [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) for VS Code.
