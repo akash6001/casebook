@@ -25,6 +25,14 @@ function tex(src, display) {
 
 export function slug(s) { return String(s).toLowerCase().replace(/<[^>]+>/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 
+/** The tags and prerequisites a note names, in two rows. to(name) gives a tag's address, if it is in use. */
+export function tagRows(tags, prereqs, to) {
+  const has = new Set(prereqs.map(slug)), once = l => [...new Map(l.map(x => [slug(x), x])).values()];
+  const pill = x => { const u = to?.(x); return u ? `<a class="pill" data-tag="${esc(x)}" href="${esc(u)}">${esc(x)}</a>` : `<span class="pill" data-tag="${esc(x)}">${esc(x)}</span>`; };
+  const row = (label, l, kind) => l.length ? `<div class="ntrow" data-tags="${kind}"><span class="sub">${label}</span><div class="chips">${l.map(pill).join('')}</div></div>` : '';
+  return row('Tags', once(tags.filter(x => !has.has(slug(x)))), 'tag') + row('Prerequisites', once(prereqs), 'first');
+}
+
 export function makeRenderer(ctx) {
   // ctx: { paper(key) -> {id, meta} | null, href(key, place), tag(name) -> address | '' }
   const m = new Marked({ gfm: true, breaks: false });
@@ -45,10 +53,8 @@ export function makeRenderer(ctx) {
         },
         renderer(t) {
           const h = t.head, list = v => String(v || '').replace(/^\[|\]$/g, '').split(',').map(x => x.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean);
-          const pre = list(h.prereqs), tags = list(h.tags).filter(x => !pre.includes(x)), kind = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note' }[h.note] || 'Research note';
-          const pill = x => { const to = ctx.tag?.(x); return to ? `<a class="pill" href="${esc(to)}">${esc(x)}</a>` : `<span class="pill">${esc(x)}</span>`; };
-          const row = (label, l) => l.length ? `<div class="chips"><span class="sub">${label}</span>${l.map(pill).join('')}</div>` : '';
-          return `<div class="nhead"><p class="sub">${[kind, h.read && 'read: ' + h.read, h.place, h.date].filter(Boolean).map(esc).join(' · ')}</p>${row('Tags', tags)}${row('Prerequisites', pre)}</div>\n${this.parser.parse(t.tokens)}`;
+          const pre = list(h.prereqs), kind = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note' }[h.note] || 'Research note';
+          return `<div class="nhead"><p class="sub">${[kind, h.read && 'read: ' + h.read, h.place, h.date].filter(Boolean).map(esc).join(' · ')}</p>${tagRows(list(h.tags), pre, ctx.tag)}</div>\n${this.parser.parse(t.tokens)}`;
         }
       },
       {

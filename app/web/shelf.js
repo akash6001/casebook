@@ -3,7 +3,7 @@ import { $, $$, S, ICON, api, askText, esc, guard, menu, plural, refresh, short,
 
 export const categories = items => [...new Set(items.map(x => x.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 /** The category and note fields of the box for one entry. */
-export const shelfFields = (items, eg, note) => `<label class="f" for="xc">Category <span class="sub">(optional)</span></label><input class="inp" id="xc" style="width:100%" list="xcl" maxlength="60" placeholder="e.g. ${eg}" autocomplete="off"><datalist id="xcl">${categories(items).map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+export const shelfFields = (eg, note) => `<label class="f" for="xc">Category <span class="sub">(optional)</span></label><input class="inp" id="xc" style="width:100%" maxlength="60" placeholder="e.g. ${eg}">
     <label class="f" for="xn">Note <span class="sub">(optional)</span></label><textarea class="big" id="xn" style="min-height:76px" placeholder="${note}"></textarea>`;
 
 /**

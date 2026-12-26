@@ -341,6 +341,14 @@ class Tags(DeskCase):
 
 
 class ClaudeNotes(DeskCase):
+    def test_tags_are_written_as_they_are_already(self):
+        self.paper(tags=["nano drone"], title="Another one", arxiv="", doi="")
+        k = self.paper()
+        self.call("tag/papers", {"name": "Nano-Drone", "keys": [k]})
+        self.call("tag/papers", {"name": "Scan-Matching", "keys": [k], "first": True})
+        m = self.d.paper(k)["meta"]
+        self.assertEqual((m["tags"], m["prereqs"]), (["nano drone", "scan-matching"], ["scan-matching"]))
+
     def test_file_on_paper(self):
         k = self.paper()
         c = self.call("note-check", {"text": GOOD})

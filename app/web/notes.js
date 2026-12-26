@@ -1,18 +1,49 @@
 // AI notes: the paste box, and showing a note with the AI's words and the
 // person's own words clearly apart.
-import { $, $$, S, api, tagPill, dialog, sure, esc, guard, ownWords, paperUrl, refresh, setMain, short, slug, toast, trash, md, wireMd, byline } from './ui.js';
+import { $, $$, S, api, tagUrl, dialog, sure, esc, guard, ownWords, paperUrl, refresh, setMain, short, slug, toast, trash, md, wireMd, byline } from './ui.js';
+import { tagRows } from './md.js';
 import { activeId } from './trail.js';
 
 const KIND = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note' };
 export const targetUrl = on => { const [k, i] = [on.split(':')[0], on.slice(on.indexOf(':') + 1)]; return k === 'paper' ? paperUrl(i, 0, 0, 'ai') : k === 'question' ? '#/question/' + i : '#/tag/' + i; };
 export const targetName = on => { const i = on.slice(on.indexOf(':') + 1); return on.startsWith('paper') ? S.paper.get(i)?.meta.title : on.startsWith('question') ? S.question.get(i)?.title : S.tag.get(i)?.title; };
 
+/**
+ * Let the tags a note names be put on its paper: a button for each one the paper lacks, and one for all of them.
+ * el holds one or more tagRows(). changed() is called after a tag went on.
+ */
+export function addTags(el, key, changed) {
+  const groups = [...new Set($$('[data-tags]', el).map(r => r.parentElement))];
+  const draw = () => {
+    const m = S.paper.get(key)?.meta; if (!m) return; const on = { tag: new Set(m.tags.map(slug)), first: new Set(m.prereqs.map(slug)) };
+    for (const g of groups) {
+      const left = [];
+      for (const r of $$('[data-tags]', g)) for (const x of $$('[data-tag]', r)) {
+        const t = x.dataset.tag, first = r.dataset.tags === 'first', as = first ? 'prerequisite' : 'tag'; if (!/[a-z0-9]/i.test(t)) continue;  // the app can't use it as a tag
+        const have = on[r.dataset.tags].has(slug(t)), n = document.createElement(have ? 'a' : 'button'); n.className = `pill ${have ? 'has' : 'add'}`; n.dataset.tag = t; n.textContent = t;
+        if (have) { n.href = tagUrl(t); n.title = `Already a ${as} of this paper`; }
+        else { n.type = 'button'; n.title = `Add as a ${as}`; n.setAttribute('aria-label', `Add ${t} as a ${as}`); left.push([t, first]); n.addEventListener('click', () => put([[t, first]], g)); }
+        x.replaceWith(n);
+      }
+      $('[data-all]', g)?.remove();
+      if (left.length > 1) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.dataset.all = ''; b.textContent = `Add all ${left.length} to this paper`; b.addEventListener('click', () => put(left, g)); $$('[data-tags]', g).pop().after(b); }
+    }
+  };
+  let busy = false;
+  const put = guard(async (l, g) => {
+    if (busy) return; busy = true;
+    try { for (const [name, first] of l) await api('tag/papers', { name, keys: [key], first }); } finally { busy = false; await refresh(); if (el.isConnected) { draw(); ($('.pill.add', g) || $('.pill.has', g))?.focus(); changed?.(); } }
+    toast(l.length > 1 ? `Added ${l.length} tags` : `Added “${l[0][0]}”`);
+  });
+  draw();
+}
+
 export async function noteCard(el, id, { open = false, changed } = {}) {
   const n = await api('note?id=' + encodeURIComponent(id));
   el.innerHTML = `<details class="claude"${open ? ' open' : ''}><summary class="who">Written by AI<span style="color:var(--ink)">${esc(n.title)}</span><span class="sp"></span><small>${esc([KIND[n.note], n.read && 'read: ' + n.read, n.place, n.date].filter(Boolean).join(' · ')) }</small></summary>
     <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">The AI marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
-    <div class="chips">${[...new Set([...n.tags, ...n.prereqs])].map(tagPill).join('')}<span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
-  wireMd(el);
+    <div class="ntags">${tagRows(n.tags, n.prereqs, tagUrl)}</div><div class="chips"><span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
+  wireMd(el); if (n.on.startsWith('paper:')) addTags($('.ntags', el), n.on.slice(6));
   ownWords($('[data-own]', el), { title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
   $('[data-del]', el).addEventListener('click', guard(async () => { if (!await sure(`Delete “${n.title}”?`, 'Your own words in it go too. It moves to the .trash folder, so you can still get it back.', 'Delete')) return; await api('item?kind=note&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); changed?.(); }));
 }

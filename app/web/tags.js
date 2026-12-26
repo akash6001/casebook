@@ -50,10 +50,10 @@ export async function viewTag(id) {
 export function paperTags(el, key, changed) {
   const p = S.paper.get(key), l = p.meta.tags, first = new Set(p.meta.prereqs.map(slug));
   const chip = (t, i) => { const on = first.has(slug(t)); return `<span class="pill tg"><button data-first="${i}" aria-pressed="${on}" title="${on ? 'Not a prerequisite' : 'Mark as a prerequisite'}">${esc(t)}</button><button data-x="${i}" aria-label="Remove ${esc(t)}">×</button></span>`; };
-  const group = (title, on, none) => { const h = l.map((t, i) => first.has(slug(t)) === on ? chip(t, i) : '').join(''); return h || none ? `<h3 class="tgh">${title}</h3>${h ? `<div class="chips">${h}</div>` : `<p class="sub" style="margin:0">${none}</p>`}` : ''; };
-  el.innerHTML = `<div id="tadd"></div>${l.length ? group('Prerequisite knowledge', true, 'Click a tag below if this paper expects you to know it.') + group(first.size ? 'Other tags' : 'Tags', false, '') : ''}`;
+  const group = (title, on) => { const h = l.map((t, i) => first.has(slug(t)) === on ? chip(t, i) : '').join(''); return h && `<h3 class="tgh">${title}</h3><div class="chips">${h}</div>`; };
+  el.innerHTML = `<div id="tadd"></div>${group('Prerequisite knowledge', true)}${group(first.size ? 'Other tags' : 'Tags', false)}${l.length && !first.size ? '<p class="sub" style="margin:9px 0 0">Click a tag if this paper expects you to know it already.</p>' : ''}`;
   const put = async (tags, prereqs) => { await api('paper', { key, meta: { tags, prereqs } }, 'PUT'); await refresh(); changed(); };
-  chipEditor($('#tadd', el), [], { draw: () => '', options: tagNames(), placeholder: 'Add tags, with commas between them', save: async n => { await put([...l, ...n], p.meta.prereqs); setTimeout(() => $('#tadd input')?.focus(), 0); } });
+  chipEditor($('#tadd', el), [], { draw: () => '', options: tagNames().filter(t => !l.some(x => slug(x) === slug(t))), placeholder: 'Add tags, with commas between them', save: async n => { await put([...l, ...n], p.meta.prereqs); setTimeout(() => $('#tadd input')?.focus(), 0); } });
   $$('[data-first]', el).forEach(c => c.addEventListener('click', guard(async () => { const t = l[c.dataset.first]; await put(l, first.has(slug(t)) ? p.meta.prereqs.filter(x => slug(x) !== slug(t)) : [...p.meta.prereqs, t]); $$('.tg [data-first]').find(x => x.textContent === t)?.focus(); })));
   $$('[data-x]', el).forEach(b => b.addEventListener('click', guard(() => { const t = slug(l[b.dataset.x]); return put(l.filter(x => slug(x) !== t), p.meta.prereqs.filter(x => slug(x) !== t)); })));
 }
