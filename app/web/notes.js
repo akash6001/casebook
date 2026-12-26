@@ -1,16 +1,16 @@
-// Claude notes: the paste box, and showing a note with Claude's words and the
+// AI notes: the paste box, and showing a note with the AI's words and the
 // person's own words clearly apart.
 import { $, $$, S, api, tagPill, dialog, sure, esc, guard, ownWords, paperUrl, refresh, setMain, short, slug, toast, trash, md, wireMd, byline } from './ui.js';
 import { activeId } from './trail.js';
 
 const KIND = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note' };
-export const targetUrl = on => { const [k, i] = [on.split(':')[0], on.slice(on.indexOf(':') + 1)]; return k === 'paper' ? paperUrl(i, 0, 0, 'claude') : k === 'question' ? '#/question/' + i : '#/tag/' + i; };
+export const targetUrl = on => { const [k, i] = [on.split(':')[0], on.slice(on.indexOf(':') + 1)]; return k === 'paper' ? paperUrl(i, 0, 0, 'ai') : k === 'question' ? '#/question/' + i : '#/tag/' + i; };
 export const targetName = on => { const i = on.slice(on.indexOf(':') + 1); return on.startsWith('paper') ? S.paper.get(i)?.meta.title : on.startsWith('question') ? S.question.get(i)?.title : S.tag.get(i)?.title; };
 
 export async function noteCard(el, id, { open = false, changed } = {}) {
   const n = await api('note?id=' + encodeURIComponent(id));
-  el.innerHTML = `<details class="claude"${open ? ' open' : ''}><summary class="who">Claude's words<span style="color:var(--ink)">${esc(n.title)}</span><span class="sp"></span><small>${esc([KIND[n.note], n.read && 'read: ' + n.read, n.place, n.date].filter(Boolean).join(' · ')) }</small></summary>
-    <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">Claude marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
+  el.innerHTML = `<details class="claude"${open ? ' open' : ''}><summary class="who">Written by AI<span style="color:var(--ink)">${esc(n.title)}</span><span class="sp"></span><small>${esc([KIND[n.note], n.read && 'read: ' + n.read, n.place, n.date].filter(Boolean).join(' · ')) }</small></summary>
+    <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">The AI marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
     <div class="chips">${[...new Set([...n.tags, ...n.prereqs])].map(tagPill).join('')}<span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
   wireMd(el);
   ownWords($('[data-own]', el), { title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
@@ -20,12 +20,12 @@ export async function noteCard(el, id, { open = false, changed } = {}) {
 export async function viewNote(id) {
   const n = S.notes.find(x => x.id === id); if (!n) throw new Error('That note isn\'t here any more.');
   const name = targetName(n.on);
-  setMain(`<div class="crumb">Claude note${name ? ` on <a href="${targetUrl(n.on)}">${esc(name)}</a>` : ''}</div><div id="n" style="max-width:860px;margin-top:12px"></div>`);
+  setMain(`<div class="crumb">AI note${name ? ` on <a href="${targetUrl(n.on)}">${esc(name)}</a>` : ''}</div><div id="n" style="max-width:860px;margin-top:12px"></div>`);
   await noteCard($('#n'), id, { open: true, changed: () => location.hash = name ? targetUrl(n.on) : '#/desk' });
 }
 
 export function pasteNote({ paper = '', question = '', tag = '', text = '', done } = {}) {
-  const d = dialog('Paste a Claude note', `<p class="sub" style="margin-top:0">In any Claude chat, ask for a research note, copy it, and paste it here. Its sections are put in the standard order.</p><textarea class="big mono" id="nt" placeholder="Paste the whole note" aria-label="The note"></textarea><div id="np"></div>`, `<button class="btn pri" id="ns" disabled>Save note</button>`);
+  const d = dialog('Paste an AI note', `<p class="sub" style="margin-top:0">In any AI chat, ask for a research note, copy it, and paste it here. Its sections are put in the standard order.</p><textarea class="big mono" id="nt" placeholder="Paste the whole note" aria-label="The note"></textarea><div id="np"></div>`, `<button class="btn pri" id="ns" disabled>Save note</button>`);
   const ta = $('#nt', d); ta.value = text; ta.focus();
   let parsed = null, seq = 0;
   const check = guard(async () => {

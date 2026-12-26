@@ -5,7 +5,7 @@ import { resetPapers } from './reset.js';
 import { statusSelect, wireStatus } from './paper.js';
 import { tagNames } from './tags.js';
 import { pdfjs } from './reader.js';
-import { askClaude } from './claude.js';
+import { askAI } from './prompts.js';
 import { guessTitle, joined } from './pdftext.js';
 
 const tagOptions = () => '<option value="">Any tag</option>' + tagNames().map(t => `<option>${esc(t)}</option>`).join('');
@@ -19,7 +19,7 @@ export function viewPapers(params) {
       <details class="menu stay" id="fm"><summary class="btn">Filter</summary><div class="pop"><div class="form"><label for="fs">Status</label><select id="fs"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <label for="ft">Tag</label><select id="ft">${tagOptions()}</select>
       <label for="fr">Show</label><select id="fr"><option value="">Everything</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select></div></div></details><select id="fo" aria-label="Sort by">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">Sort: ${t.toLowerCase()}</option>`).join('')}</select><span class="chips" id="fa"></span><span class="sub" id="fc"></span></div>
-    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> prerequisite</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with Claude</button><button class="btn" id="bs">Move to Books</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
+    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> prerequisite</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with AI</button><button class="btn" id="bs">Move to Books</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
     <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added" id="lastd"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
   $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || '';
   let sort = SORTS[st.sort] ? st.sort : 'added', dir = st.dir || -1, last = SORTS[sort][2] ? sort : 'added';
@@ -49,7 +49,7 @@ export function viewPapers(params) {
   $('#fo').addEventListener('input', e => sortBy(e.target.value, SORTS[e.target.value][1]));
   $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => sortBy(h.dataset.s, sort === h.dataset.s ? -dir : SORTS[h.dataset.s][1])));
   $('#all').addEventListener('change', e => { $$('[data-k]', el).forEach(c => e.target.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k)); rows(); });
-  $('#bc').addEventListener('click', () => ticked.size > 8 ? toast('Tick 8 papers or fewer to compare them.') : askClaude('compare', [...ticked]));
+  $('#bc').addEventListener('click', () => ticked.size > 8 ? toast('Tick 8 papers or fewer to compare them.') : askAI('compare', [...ticked]));
   $('#bs').addEventListener('click', guard(async () => { if (await toBooks([...ticked])) { ticked.clear(); rows(); } }));
   $('#br').addEventListener('click', () => resetPapers([...ticked]));
   $('#bx').addEventListener('click', () => { ticked.clear(); rows(); });

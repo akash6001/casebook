@@ -9,8 +9,8 @@ read, searched, backed up and edited without this app:
   questions/<id>.md            a question (detour), where it came from, your answer
   tags/<id>.md                 your note on a tag, and whether you know it already
   terms/<id>.md                a word or abbreviation, what it means and where you met it
-  claude-notes/<id>.md         a pasted note: Claude's words, then your own words
-  skills/<id>.md               a Claude prompt you wrote, changed or hid
+  claude-notes/<id>.md         a pasted AI note: its words, then your own words
+  skills/<id>.md               an AI prompt you wrote, changed or hid
   videos/<id>.md               a YouTube link, its category and your note
   code/<id>.md                 a script or a GitHub link, its category and your note
   code/files/                  the scripts, animations and simulations themselves
@@ -697,7 +697,7 @@ class Desk:
                         t["notes"].append(x["id"])
         return sorted(out.values(), key=lambda t: t["title"])
 
-    # ----- Claude notes -----
+    # ----- AI notes -----
     def note(self, i) -> dict:
         m, body, _ = self.read(self.need("note", i))
         claude, own = split_own(body)
@@ -772,7 +772,7 @@ class Desk:
                 if n["on"] == on and n["claude"] == parsed["body"]:
                     return {"id": i, "on": on, "duplicate": True}
             i = self.free_id("note", f"{m['date']}-{slugify(m['title'])[:50].strip('-')}")
-            self.write(self.path("note", i), dump_md({**parsed["extra"], **m, "on": on, "written_by": "claude"},
+            self.write(self.path("note", i), dump_md({**parsed["extra"], **m, "on": on, "written_by": "ai"},
                                                      join_own(parsed["body"], parsed["own"])))
         return {"id": i, "on": on, "duplicate": False}
 
@@ -944,8 +944,8 @@ class Desk:
                         return " ".join(got).strip(" ,")
         return ""
 
-    # ----- Claude prompts -----
-    # The ones that come with the app live in app/web/claude.js.  A file here with the same id
+    # ----- AI prompts -----
+    # The ones that come with the app live in app/web/prompts.js.  A file here with the same id
     # is the person's version of it, or only says that it's hidden when it has no text.
     def skill(self, i) -> dict:
         m, body, _ = self.read(self.need("skill", i))
@@ -958,7 +958,7 @@ class Desk:
         if not title:
             raise ValueError("Give the prompt a name first.")
         if not text:
-            raise ValueError("Write the message for Claude first.")
+            raise ValueError("Write the message for the AI first.")
         if b.get("papers") not in ("none", "one", "several"):
             raise ValueError("Say how many papers it takes.")
         with self.lock:
@@ -1317,12 +1317,12 @@ class Desk:
             shutil.copytree(e["folder"], tmp)
             meta, body, raw = self.read(tmp / "paper.md")
             summary, own = split_hub_body(body)
-            if summary:  # the hub's summaries were written by Claude, so they are filed as Claude's words
+            if summary:  # the hub's summaries were written by an AI, so they are filed as its words
                 self.write(tmp / "paper.md", raw[:len(raw) - len(body)] + "\n" + own + "\n")
                 self.write(self.path("note", self.free_id("note", f"hub-{slugify(e['key'])}")), dump_md({
                     "note": "paper", "title": "Summary from your robotics hub", "paper": e["title"], "id": "", "place": "", "parent": "",
                     "tags": [], "prereqs": [], "read": "", "date": str(meta.get("added") or ""), "on": f"paper:{e['key']}",
-                    "written_by": "claude"}, join_own(summary, "")))
+                    "written_by": "ai"}, join_own(summary, "")))
             os.replace(tmp, dst)
             done.append(e["key"])
         return {"copied": done, "skipped": skipped}

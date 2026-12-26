@@ -1,11 +1,11 @@
-// The Claude prompts menu: messages to copy into a Claude chat, filled in with
+// The AI prompts menu: messages to copy into an AI chat, filled in with
 // the chosen papers. Those that ask for a note end with the
 // research-note skill, so they work in any chat, whether or not the prompt is saved there.
 import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sure, toast } from './ui.js';
 
 const NOTE = 'Follow the note format below.';
 let guide;
-/** The research-note skill's instructions, without the header that only Claude's own skill list needs. */
+/** The research-note skill's instructions, without the header that only an AI app's own list of skills needs. */
 export const noteFormat = () => guide ||= fetch('skills/research-note/SKILL.md').then(r => { if (!r.ok) throw new Error('The note format is missing. Run git pull to get it back.'); return r.text(); }).then(t => t.replace(/^---\n[\s\S]*?\n---\n/, '').trim()).catch(e => { guide = null; throw e; });
 export const withFormat = (text, format) => `${text.trim()}\n\n---\n\n${format}`;
 const RULE = 'Give the page or section for every claim from the paper. If you can\'t find something in it, say so and don\'t guess.';
@@ -50,14 +50,14 @@ What should come out: what the paper reports
 What came out:
 """
 
-Give me the script as one .py file to download, named after the result, such as fig_5_coverage.py. After it, list in a few lines what it can't reproduce and which guesses matter most.` },
-  { id: 'chat', icon: 'claude', title: 'Save a chat as a note', when: 'Keeps what you worked out with Claude. Paste it at the end of that chat.', papers: 'none', note: true,
+Give me the script as one .py file to download, named after the result, such as fig_5_coverage.py. If you can't make files, give the whole script in one code block and tell me that name. After it, list in a few lines what it can't reproduce and which guesses matter most.` },
+  { id: 'chat', icon: 'chat', title: 'Save a chat as a note', when: 'Keeps what you worked out with an AI. Paste it at the end of that chat.', papers: 'none', note: true,
     text: `Turn what we just discussed into one research note. ${NOTE}` },
 ];
 /** Every skill as the person has it: ours with their changes on top, then their own. */
 const skills = () => {
   const saved = new Map(S.skills.map(x => [x.id, x])), ours = BUILT_IN.map(b => { const x = saved.get(b.id); saved.delete(b.id); return x ? { ...b, ...(x.text ? { title: x.title, when: x.when, papers: x.papers, note: x.note, text: x.text, edited: true } : {}), hidden: x.hidden } : b; });
-  return [...ours, ...[...saved.values()].filter(x => x.text).map(x => ({ ...x, icon: 'claude', own: true }))].map(x => ({ ...x, min: LIMITS[x.papers][0], max: LIMITS[x.papers][1] }));
+  return [...ours, ...[...saved.values()].filter(x => x.text).map(x => ({ ...x, icon: 'chat', own: true }))].map(x => ({ ...x, min: LIMITS[x.papers][0], max: LIMITS[x.papers][1] }));
 };
 const skill = id => skills().find(s => s.id === id);
 const fill = (s, ps, result) => {
@@ -69,18 +69,18 @@ const fill = (s, ps, result) => {
 };
 
 /** A button that opens the list of skills for one paper. */
-export const claudeMenu = () => { const l = skills().filter(s => s.max && !s.hidden); return l.length ? menu('Ask Claude', l.map(s => `<button data-skill="${s.id}">${esc(s.title)}</button>`).join('')) : ''; };
-export const wireClaude = (el, keys) => $$('[data-skill]', el).forEach(b => b.addEventListener('click', () => askClaude(b.dataset.skill, keys)));
+export const promptMenu = () => { const l = skills().filter(s => s.max && !s.hidden); return l.length ? menu('Ask AI', l.map(s => `<button data-skill="${s.id}">${esc(s.title)}</button>`).join('')) : ''; };
+export const wirePrompts = (el, keys) => $$('[data-skill]', el).forEach(b => b.addEventListener('click', () => askAI(b.dataset.skill, keys)));
 
-export const askClaude = guard(async (id, keys = []) => {
+export const askAI = guard(async (id, keys = []) => {
   const s = skill(id), format = s.note ? await noteFormat() : '';
-  if (!s.max) return copy(format ? withFormat(fill(s, []), format) : fill(s, []), format ? 'Copied. Paste it into your Claude chat, then bring the note back with v.' : 'Copied. Paste it into a Claude chat.');
+  if (!s.max) return copy(format ? withFormat(fill(s, []), format) : fill(s, []), format ? 'Copied. Paste it into your AI chat, then bring the note back with v.' : 'Copied. Paste it into an AI chat.');
   const script = s.id === 'script', result = s.text.includes('{result}'), many = s.max > 1; let on = keys.filter(k => S.paper.has(k)).slice(0, s.max), mine = '';
   const d = dialog(s.title, `<label class="f" for="cf" style="margin-top:0">${many ? `Papers, ${s.min} to ${s.max}` : 'Paper'}</label><div id="con"></div>
     <input class="inp" id="cf" type="search" placeholder="Find a paper" style="width:100%" autocomplete="off"><div id="cl" style="max-height:190px;overflow:auto"></div>
     ${result ? '<label class="f" for="cr">Result to reproduce, if you have one in mind</label><input class="inp" id="cr" placeholder="Fig. 5, coverage over time, p. 7" style="width:100%" autocomplete="off">' : ''}
     <label class="f" for="ct">Message</label><textarea class="big" id="ct" style="min-height:190px"></textarea>${format ? `<details class="fmt"><summary>The research-note format is added when you copy</summary><pre>${esc(format)}</pre></details>` : ''}<div id="cp"></div>`,
-  `<a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a><button class="btn pri" id="cc">Copy message</button>`);
+  `<button class="btn pri" id="cc">Copy message</button>`);
   const papers = () => on.map(k => S.paper.get(k)), full = () => on.length >= s.max;
   const list = () => {
     const w = $('#cf', d).value.toLowerCase().split(/\s+/).filter(Boolean), l = S.papers.filter(p => !on.includes(p.id) && w.every(x => `${p.meta.title} ${(p.meta.authors || []).join(' ')} ${p.meta.tags.join(' ')} ${p.meta.year}`.toLowerCase().includes(x)));
@@ -95,11 +95,11 @@ export const askClaude = guard(async (id, keys = []) => {
     // words the person changed by hand stay
     if (!ta.value || ta.value === mine) ta.value = mine = ok ? fill(s, papers(), $('#cr', d)?.value.trim()) : '';
     ta.placeholder = many ? `Choose at least ${s.min} papers and the message appears here.` : 'Choose a paper and the message appears here.'; $('#cc', d).disabled = !ok;
-    $('#cp', d).innerHTML = ok ? `<p class="sub" style="margin:10px 0 0">${pdfs.length ? `Attach ${pdfs.length > 1 ? 'these PDFs' : 'the PDF'} in the chat, so Claude reads the paper itself:` : 'You have no PDF for this, so Claude may only find the abstract.'}</p>${pdfs.map(p => `<div class="row" style="font-size:14px"><span class="grow">${esc(p.meta.title)}</span><a class="btn sm" href="/pdf/${encodeURIComponent(p.id)}" download="${p.id}.pdf">Download</a></div>`).join('')}${pdfs.length && pdfs.length < on.length ? `<p class="sub">${plural(on.length - pdfs.length, 'paper')} here ${on.length - pdfs.length > 1 ? 'have' : 'has'} no PDF yet.</p>` : ''}${script ? '<p class="sub" style="margin:8px 0 0">If you have the authors\' code or data, attach that too. Then download the script Claude makes and drop it in the paper\'s Code tab.</p>' : ''}` : '';
+    $('#cp', d).innerHTML = ok ? `<p class="sub" style="margin:10px 0 0">${pdfs.length ? `Attach ${pdfs.length > 1 ? 'these PDFs' : 'the PDF'} in the chat, so the AI reads the paper itself:` : 'You have no PDF for this, so the AI may only find the abstract.'}</p>${pdfs.map(p => `<div class="row" style="font-size:14px"><span class="grow">${esc(p.meta.title)}</span><a class="btn sm" href="/pdf/${encodeURIComponent(p.id)}" download="${p.id}.pdf">Download</a></div>`).join('')}${pdfs.length && pdfs.length < on.length ? `<p class="sub">${plural(on.length - pdfs.length, 'paper')} here ${on.length - pdfs.length > 1 ? 'have' : 'has'} no PDF yet.</p>` : ''}${script ? '<p class="sub" style="margin:8px 0 0">If you have the authors\' code or data, attach that too. Then save the script it writes as a .py file and drop it on the Code page.</p>' : ''}` : '';
     list();
   };
   $('#cf', d).addEventListener('input', list); $('#cr', d)?.addEventListener('input', draw);
-  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into a Claude chat, then drop the script on the Code page.' : 'Copied. Paste it into a Claude chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into a Claude chat, then bring the note back with v.'));
+  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into an AI chat, then drop the script on the Code page.' : 'Copied. Paste it into an AI chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into an AI chat, then bring the note back with v.'));
   draw(); (on.length >= s.min ? $('#cc', d) : $('#cf', d)).focus();
 });
 
@@ -108,26 +108,26 @@ function editSkill(s) {
   const now = s || { title: '', when: '', papers: 'one', note: true, text: '' };
   const d = dialog(s ? 'Edit prompt' : 'New prompt', `<div class="form"><label for="kt">Name</label><input id="kt" maxlength="80" placeholder="Explain it simply" autocomplete="off"><label for="kw">When to use it</label><input id="kw" maxlength="200" placeholder="Optional" autocomplete="off">
     <label for="kp">Papers</label><select id="kp"><option value="one">One paper</option><option value="several">Several papers</option><option value="none">No paper</option></select></div>
-    <label class="f" for="kx">Message for Claude</label><textarea class="big" id="kx" style="min-height:210px" placeholder="Explain {papers} to me as if I'm new to the field. Use one everyday example."></textarea>
+    <label class="f" for="kx">Message for the AI</label><textarea class="big" id="kx" style="min-height:210px" placeholder="Explain {papers} to me as if I'm new to the field. Use one everyday example."></textarea>
     <p class="sub" style="margin:6px 0 12px"><code>{papers}</code> is where the papers you choose go. Without it, they're added at the end. <code>{library}</code> lists your other papers.</p>
     <label class="chk"><input type="checkbox" id="kn"> <span>Ask for a research note, so you can bring the answer back here</span></label>`, '<button class="btn" data-no>Cancel</button><button class="btn pri" id="ks">Save prompt</button>');
   const F = { title: $('#kt', d), when: $('#kw', d), papers: $('#kp', d), text: $('#kx', d) }; for (const k in F) F[k].value = now[k]; $('#kn', d).checked = now.note;
   const changed = () => Object.keys(F).some(k => F[k].value.trim() !== now[k].trim()) || $('#kn', d).checked !== now.note, stay = () => changed() && !confirm('Discard what you wrote?');
   d.addEventListener('cancel', e => { if (stay()) e.preventDefault(); }); $('[data-x]', d).addEventListener('click', e => { if (stay()) e.stopImmediatePropagation(); }, true); $('[data-no]', d).addEventListener('click', () => { if (!stay()) d.close(); });
-  $('#ks', d).addEventListener('click', guard(async () => { for (const [k, t] of [['title', 'Give the prompt a name first.'], ['text', 'Write the message for Claude first.']]) if (!F[k].value.trim()) { F[k].focus(); return toast(t); }
+  $('#ks', d).addEventListener('click', guard(async () => { for (const [k, t] of [['title', 'Give the prompt a name first.'], ['text', 'Write the message for the AI first.']]) if (!F[k].value.trim()) { F[k].focus(); return toast(t); }
     await api('skill', { id: s?.id || '', title: F.title.value, when: F.when.value, papers: F.papers.value, note: $('#kn', d).checked, text: F.text.value }, 'PUT'); d.close(); await again('Saved'); }));
   F[s ? 'text' : 'title'].focus();
 }
-const again = async said => { await refresh(); if (location.hash.startsWith('#/claude')) viewClaude(); toast(said); };
+const again = async said => { await refresh(); if (location.hash.startsWith('#/prompts')) viewPrompts(); toast(said); };
 
-export function viewClaude() {
+export function viewPrompts() {
   const all = skills(), shown = all.filter(s => !s.hidden), hidden = all.filter(s => s.hidden), say = { none: 'Copy message', one: 'Choose a paper', several: 'Choose papers' };
   const more = s => menu(ICON.more, `<button data-ed="${s.id}">Edit</button><button data-hide="${s.id}">Hide</button>${s.edited ? `<button data-back="${s.id}">Go back to the original</button>` : ''}${s.own ? `<button data-del="${s.id}" class="danger">Delete</button>` : ''}`, 'right');
-  const el = setMain(`<div class="pagehead"><h1>Claude prompts</h1><button class="btn pri" id="knew">New prompt</button></div><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any Claude chat, then bring what it writes back here.</p>
+  const el = setMain(`<div class="pagehead"><h1>AI prompts</h1><button class="btn pri" id="knew">New prompt</button></div><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any AI chat, then bring what it writes back here.</p>
     <div class="skills">${shown.map(s => `<div class="card"><h2>${ICON[s.icon]}<span>${esc(s.title)}</span></h2>${more(s)}<p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${say[s.papers].toLowerCase()}">${say[s.papers]}</button></div>`).join('')}</div>${shown.length ? '' : '<p class="sub">Every prompt is hidden.</p>'}
     ${hidden.length ? `<details class="hid"><summary>Hidden (${hidden.length})</summary><div class="card">${hidden.map(s => `<div class="row"><b class="grow">${esc(s.title)}</b><button class="btn sm" data-show="${s.id}" aria-label="Show ${esc(s.title)}">Show</button></div>`).join('')}</div></details>` : ''}
-    <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>Each message carries its own instructions, so it works in any Claude chat.</p>`);
-  wireClaude(el, []); $$('.skills .menu summary', el).forEach(m => m.setAttribute('aria-label', 'More for ' + $('h2', m.closest('.card')).textContent));
+    <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>Each message carries its own instructions, so it works in any AI chat.</p>`);
+  wirePrompts(el, []); $$('.skills .menu summary', el).forEach(m => m.setAttribute('aria-label', 'More for ' + $('h2', m.closest('.card')).textContent));
   noteFormat().catch(() => {});  // ready before the click, so copying works in every browser
   const on = (k, f) => $$(`[data-${k}]`, el).forEach(b => b.addEventListener('click', guard(() => f(b.dataset[k])))), name = id => `“${skill(id).title}”`;
   $('#knew').addEventListener('click', () => editSkill()); on('ed', id => editSkill(skill(id)));

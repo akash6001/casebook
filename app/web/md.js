@@ -1,7 +1,7 @@
 // Markdown rendering: marked + KaTeX + highlight.js, plus
 //   [@key, p. 4]      a link to a paper on the desk, at that page
 //   > [!type] Title   callouts ("-" after the type folds it)
-//   $inline$, $$display$$ maths
+//   $inline$, $$display$$ maths, also as \(inline\) and \[display\], which some AI chats write
 //   a research note's header, shown as one line and its tags
 // HTML inside notes is shown as text and never runs, since notes are pasted in.
 import { Marked } from './vendor/marked.esm.js';
@@ -53,19 +53,21 @@ export function makeRenderer(ctx) {
       },
       {
         name: 'blockMath', level: 'block',
-        start(src) { const i = src.indexOf('$$'); return i < 0 ? undefined : i; },
+        start(src) { const i = src.search(/\$\$|^ {0,3}\\\[/m); return i < 0 ? undefined : i; },
         tokenizer(src) {
-          const r = /^ {0,3}\$\$([\s\S]+?)\$\$[ \t]*(?:\n+|$)/.exec(src);
+          const r = /^ {0,3}\$\$([\s\S]+?)\$\$[ \t]*(?:\n+|$)/.exec(src) || /^ {0,3}\\\[((?:(?!\n[ \t]*\n)[\s\S])+?)\\\][ \t]*(?:\n+|$)/.exec(src);
           if (r) return { type: 'blockMath', raw: r[0], text: r[1].trim() };
         },
         renderer(t) { return `<div class="mathblock">${tex(t.text, true)}</div>\n`; }
       },
       {
         name: 'inlineMath', level: 'inline',
-        start(src) { const i = src.indexOf('$'); return i < 0 ? undefined : i; },
+        start(src) { const i = src.search(/\$|\\\(/); return i < 0 ? undefined : i; },
         tokenizer(src) {
           let r = /^\$\$([^$]+?)\$\$/.exec(src);
           if (r) return { type: 'inlineMath', raw: r[0], text: r[1], display: true };
+          r = /^\\\(([^\n]+?)\\\)/.exec(src);
+          if (r) return { type: 'inlineMath', raw: r[0], text: r[1].trim(), display: false };
           r = /^\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<!\s)\$(?![0-9])/.exec(src);
           if (r) return { type: 'inlineMath', raw: r[0], text: r[1], display: false };
         },

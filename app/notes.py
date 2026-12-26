@@ -1,4 +1,4 @@
-"""Reading a pasted Claude note.
+"""Reading a pasted AI note.
 
 The research-note skill writes a fixed format, but what arrives here may have
 lost its fence, had its dashes "corrected" by a phone keyboard, or miss half of
@@ -46,7 +46,7 @@ def outside_code(body: str) -> str:
 
 
 def split_own(body: str):
-    """(Claude's part, the user's "In my own words" part)."""
+    """(the AI's part, the user's "In my own words" part)."""
     ms = list(OWN_RE.finditer(outside_code(body)))
     if not ms:
         return body.strip(), ""
