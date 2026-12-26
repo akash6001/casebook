@@ -250,6 +250,12 @@ def make_handler(desk: Desk):
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
+        def get_related_summaries(self, q):
+            try:
+                self.ok({"short": desk.summaries(q["key"])})
+            except (related.Busy, OSError, json.JSONDecodeError):
+                raise ValueError("Semantic Scholar didn't send the one-line summaries.")
+
         def post_split(self, b, q):
             self.ok({"items": biblio.split_references(str(b.get("text") or ""))[:300]})
 

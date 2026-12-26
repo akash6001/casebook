@@ -15,8 +15,8 @@ def _ctx():
     return ssl.create_default_context()
 
 
-def _get(url, accept=None, timeout=30):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, **({"Accept": accept} if accept else {})})
+def _get(url, accept=None, timeout=30, data=None):
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **({"Accept": accept} if accept else {}), **({"Content-Type": "application/json"} if data else {})})
     with urllib.request.urlopen(req, timeout=timeout, context=_ctx()) as r:
         return r.read()
 

@@ -1,9 +1,13 @@
 """What a paper cites, what cites it, and papers like it, from Semantic Scholar.  Standard library only.
 
 It needs no key.  People without one share a limit, so a request can be turned away for a moment: it is tried
-twice more, and what was found is kept in .cache/related/ so that opening the list again asks nothing."""
+twice more, and what was found is kept in .cache/related/ so that opening the list again asks nothing.
+
+How a paper is cited comes with the lists themselves.  The one-line summaries take one request more, which is
+made after the lists are shown and kept, so that they never wait for it."""
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import threading
@@ -15,7 +19,11 @@ from . import biblio
 
 SITE = "https://api.semanticscholar.org"
 FIELDS = "title,year,venue,authors,externalIds,citationCount"
+HOW = "contexts,intents,contextsWithIntent,isInfluential,"  # only the lists of citations and references have these
 MOST = 1000  # the most it gives in one answer
+BATCH = 500  # the most papers it takes in one question
+VERSION = 2  # of a saved answer: 1 had no word on how a paper is cited
+WHY = {"background": "background", "methodology": "method", "method": "method", "result": "results", "results": "results"}
 WAITS = (2, 5)
 LISTS = ("cites", "citedBy", "similar")
 _one = threading.Lock()  # one paper at a time, to be polite
@@ -25,12 +33,12 @@ class Busy(Exception):
     pass
 
 
-def ask(path: str, **q):
+def ask(path: str, body=None, **q):
     """The answer, or None when Semantic Scholar has no such paper."""
     url = f"{SITE}/{path}" + ("?" + urllib.parse.urlencode(q) if q else "")
     for wait in (*WAITS, None):
         try:
-            return json.loads(biblio._get(url))
+            return json.loads(biblio._get(url, **({"data": json.dumps(body).encode()} if body else {})))
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
@@ -54,6 +62,46 @@ def tidy(p) -> dict | None:
             "doi": "" if doi.lower().startswith("10.48550/arxiv") else doi, "arxiv": str(ids.get("ArXiv") or ""), "count": int(p.get("citationCount") or 0)}
 
 
+def _why(intents) -> list:
+    return list(dict.fromkeys(WHY[i] for i in map(lambda x: str(x).lower(), intents or []) if i in WHY))
+
+
+def how(x: dict) -> dict:
+    """How one paper cites the other: the sentences, what for, and whether it is a key citation.  Often only some of it is known."""
+    said = {}
+    for c in [*(x.get("contextsWithIntent") or []), *({"context": t} for t in x.get("contexts") or [])]:
+        if t := re.sub(r"\s+", " ", str(c.get("context") or "")).strip():
+            said.setdefault(t[:700], _why(c.get("intents")))
+    why = list(dict.fromkeys([*_why(x.get("intents")), *(w for l in said.values() for w in l)]))
+    return {"key": x.get("isInfluential") is True, "why": why, "said": [{"text": t, "why": w} for t, w in sorted(said.items(), key=lambda s: not s[1])][:6]}
+
+
+def citations(path: str, side: str) -> list:
+    try:
+        got = ask(path, fields=HOW + FIELDS, limit=MOST)
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+        got = ask(path, fields=FIELDS, limit=MOST)  # it won't give the details, so take the list without them
+    return [{**t, **how(x)} for x in (got or {}).get("data") or [] if (t := tidy(x.get(side)))]
+
+
+def summaries(r: dict) -> dict:
+    """Semantic Scholar's one-line summaries, by paper id.  One request, so in long lists only the first papers get one."""
+    ids = [[x["id"] for x in r[n] if x["id"]] for n in LISTS]
+    turns = [i for row in itertools.zip_longest(*ids) for i in row if i]
+    ids = list(dict.fromkeys(turns))[:BATCH]
+    if not ids:
+        return {}
+    with _one:
+        got = ask("graph/v1/paper/batch", {"ids": ids}, fields="tldr")
+    out = {}
+    for i, p in zip(ids, got or []):  # in the order asked, with null for one it doesn't know
+        if t := re.sub(r"\s+", " ", str(((p or {}).get("tldr") or {}).get("text") or "")).strip():
+            out[i] = t
+    return out
+
+
 def find(meta: dict) -> dict | None:
     """The paper itself on Semantic Scholar: by its arXiv id or DOI, or else by its exact title."""
     q = "title,citationCount,referenceCount"
@@ -73,25 +121,25 @@ def find(meta: dict) -> dict | None:
 
 
 def look_up(meta: dict) -> dict:
-    """The three lists, most cited first.  A list that couldn't be fetched is named in "failed"."""
+    """The three lists, key citations first and then the most cited.  A list that couldn't be fetched is named in "failed"."""
     with _one:
         me = find(meta)
         if not me:
             return {"found": False}
-        out = {"found": True, "id": me["paperId"], "at": time.strftime("%Y-%m-%dT%H:%M"), "failed": [],
+        out = {"found": True, "v": VERSION, "id": me["paperId"], "at": time.strftime("%Y-%m-%dT%H:%M"), "failed": [],
                "total": {"cites": me.get("referenceCount") or 0, "citedBy": me.get("citationCount") or 0}}
         base = urllib.parse.quote(me["paperId"])
-        for name, get in (("cites", lambda: [x.get("citedPaper") for x in (ask(f"graph/v1/paper/{base}/references", fields=FIELDS, limit=MOST) or {}).get("data") or []]),
-                          ("citedBy", lambda: [x.get("citingPaper") for x in (ask(f"graph/v1/paper/{base}/citations", fields=FIELDS, limit=MOST) or {}).get("data") or []]),
-                          ("similar", lambda: (ask(f"recommendations/v1/papers/forpaper/{base}", fields=FIELDS, limit=20, **{"from": "all-cs"}) or {}).get("recommendedPapers") or [])):
+        for name, get in (("cites", lambda: citations(f"graph/v1/paper/{base}/references", "citedPaper")),
+                          ("citedBy", lambda: citations(f"graph/v1/paper/{base}/citations", "citingPaper")),
+                          ("similar", lambda: [t for t in map(tidy, (ask(f"recommendations/v1/papers/forpaper/{base}", fields=FIELDS, limit=20, **{"from": "all-cs"}) or {}).get("recommendedPapers") or []) if t])):
             try:
-                got = [t for t in map(tidy, get()) if t]
+                got = get()
             except Exception:
                 out["failed"].append(name)
                 got = []
             out[name] = list({x["id"] or x["title"]: x for x in got}.values())
         for name in ("cites", "citedBy"):
-            out[name].sort(key=lambda x: -x["count"])
+            out[name].sort(key=lambda x: (not x["key"], -x["count"]))
         if len(out["failed"]) == len(LISTS):
             raise Busy()
         return out
