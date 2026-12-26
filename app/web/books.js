@@ -1,5 +1,5 @@
 // Books and other reference material: kept apart from the papers you read through, in one folder per subject.
-import { $, $$, S, ICON, api, askText, openAdd, byline, dialog, esc, guard, menu, paperUrl, plural, refresh, setMain, sure, tagPill, toast, when } from './ui.js';
+import { $, $$, S, ICON, api, askText, openAdd, byline, dialog, sharedHead, esc, guard, menu, paperUrl, plural, refresh, setMain, sure, tagPill, toast, when } from './ui.js';
 
 const books = () => S.papers.filter(p => p.book), url = f => '#/books?folder=' + encodeURIComponent(f);
 /** Ask for a folder. Gives its name, '' for no folder, or null if they close the box. */
@@ -22,8 +22,8 @@ export const toPapers = keys => put(keys, 'paper', '', 'Moved to Papers');
 export function viewBooks(params) {
   const want = params.get('folder'), folder = want && S.folders.find(f => f.toLowerCase() === want.toLowerCase()), again = () => viewBooks(params);
   if (want && !folder) return void (location.hash = '#/books');
-  const el = setMain(`${folder ? '<div class="crumb"><a href="#/books">Books</a></div>' : ''}<div class="pagehead"><h1>${folder ? esc(folder) : 'Books'}</h1>${folder ? menu(ICON.more, '<button id="frn">Rename folder</button><button id="frm" class="danger">Remove folder</button>', 'right') : '<button class="btn" id="fnew">New folder</button>'}<button class="btn pri" id="badd">Add books</button></div>
-    ${folder ? '' : '<p class="lede">Textbooks, manuals and other things you look up, by subject. Everything works as it does in a paper.</p>'}
+  const el = setMain(`${folder ? `<div class="crumb"><a href="#/books">Books</a></div><div class="pagehead"><h1>${esc(folder)}</h1>${menu(ICON.more, '<button id="frn">Rename folder</button><button id="frm" class="danger">Remove folder</button>', 'right')}<button class="btn pri" id="badd">Add books</button></div>`
+    : sharedHead('books', '<button class="btn" id="fnew">New folder</button><button class="btn pri" id="badd">Add books</button>', 'Textbooks, manuals and other things you look up, by subject. Everything works as it does in a paper.')}
     ${books().length ? `<div class="libbar"><input id="bq" type="search" placeholder="${folder ? 'Find in this folder' : 'Find a book'}" aria-label="Find a book"><span class="sub" id="bc"></span></div>` : ''}<div id="bl"></div>`);
   const row = (p, where) => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${[esc(byline(p)), where && esc(p.folder || 'No folder'), p.place && `page ${p.place.page}${p.place.of ? ' of ' + p.place.of : ''}`, p.opened && 'opened ' + esc(when(p.opened)), p.open && plural(p.open, 'open question'), !p.hasPdf && 'no PDF'].filter(Boolean).join(' · ')}</small>${p.meta.tags.length ? `<div class="tps" style="margin-top:4px">${p.meta.tags.slice(0, 4).map(tagPill).join('')}</div>` : ''}</div>${menu(ICON.more, `<button data-nm="${p.id}">Rename</button><button data-mv="${p.id}">${p.folder ? 'Move to another folder' : 'Put in a folder'}</button><button data-pp="${p.id}">Move to Papers</button>`, 'right')}</div>`;
   const list = (l, where) => `<div class="card">${l.sort((a, b) => a.meta.title.localeCompare(b.meta.title)).map(p => row(p, where)).join('')}</div>`;
@@ -50,7 +50,7 @@ export function viewBooks(params) {
     const r = await api('folder/rename', { from: folder, to: n }); await refresh(); location.hash = url(r.name);
   }));
   $('#frm')?.addEventListener('click', guard(async () => {
-    const n = books().filter(p => p.folder === folder).length; if (n && !await sure(`Remove “${folder}”?`, `${plural(n, 'book')} in it will stay on the Books page, without a folder.`, 'Remove')) return;
+    const n = books().filter(p => p.folder === folder).length; if (n && !await sure(`Remove “${folder}”?`, `${plural(n, 'book')} in it will stay in Books, without a folder.`, 'Remove')) return;
     await api('folder/rename', { from: folder, to: '' }); await refresh(); toast('Folder removed'); location.hash = '#/books';
   }));
 }

@@ -1,7 +1,7 @@
 // Code: scripts, animations, simulations and GitHub links worth keeping, in
 // categories.  Nothing is ever run from here: it shows files, and gives you
 // the command to copy.
-import { $, S, api, copy, dialog, esc, guard, md, plural, refresh, setMain, short, toast, wireMd, suggest } from './ui.js';
+import { $, S, api, copy, dialog, sharedHead, esc, guard, md, plural, refresh, setMain, short, toast, wireMd, suggest } from './ui.js';
 import { categories, shelf, shelfFields } from './shelf.js';
 
 export const codeUrl = id => '#/code?code=' + encodeURIComponent(id);
@@ -70,7 +70,7 @@ export const dropCode = guard(async (files, category = '') => {
 });
 
 export function viewCode(params = new URLSearchParams()) {
-  const el = setMain(`<div class="pagehead"><h1>Code</h1><button class="btn pri" id="cadd">Add code</button></div><p class="lede">Scripts, simulations and GitHub links worth keeping, by category. Casebook never runs them.</p>
+  const el = setMain(`${sharedHead('code', '<button class="btn pri" id="cadd">Add code</button>', 'Scripts, simulations and GitHub links worth keeping, by category. Casebook never runs them.')}
     ${S.codes.length ? '<div id="cs"></div>' : '<div class="card"><h3>No code yet</h3><p class="sub" style="margin:0">Drop files anywhere on this page, or choose “Add code” and paste a GitHub link.</p></div>'}`);
   $('#cadd', el).addEventListener('click', () => addCode()); if (!S.codes.length) return;
   const where = c => c.link ? c.link.replace(/^https?:\/\/(www\.)?/i, '') : name(c);

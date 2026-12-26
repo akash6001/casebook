@@ -1,5 +1,5 @@
 // Tags: label papers and questions, and mark the prerequisites of a paper.
-import { $, $$, S, ICON, STATUS, api, askText, chipEditor, esc, guard, menu, ownWords, paperUrl, plural, refresh, setMain, slug, sure, tagPill, tagUrl, toast } from './ui.js';
+import { $, $$, S, ICON, STATUS, api, askText, chipEditor, esc, guard, menu, ownWords, paperUrl, plural, refresh, setMain, sharedHead, slug, sure, tagPill, tagUrl, toast } from './ui.js';
 import { hit, questionTree } from './questions.js';
 import { noteCard, pasteNote } from './notes.js';
 
@@ -18,7 +18,7 @@ async function remove(t) {
   await api('tag/rename', { from: t.title, to: '' }); await refresh(); toast('Tag removed'); return true;
 }
 export function viewTags() {
-  const el = setMain(`<h1>Tags</h1><p class="lede">Label papers to find them again, and mark the ones that are prerequisite knowledge for a paper.</p>
+  const el = setMain(`${sharedHead('tags', '', 'Label papers to find them again, and mark the ones that are prerequisite knowledge for a paper.')}
     ${S.tags.length ? '<div class="libbar"><input id="tf" type="search" placeholder="Find a tag" aria-label="Find a tag"><span class="sub" id="tc"></span></div><div id="tl"></div>' : '<div class="card"><h3>No tags yet</h3><p class="sub" style="margin:0">Open a paper and choose its Tags tab, or tick several papers on the Papers page to tag them together.</p></div>'}`);
   if (!S.tags.length) return;
   const draw = () => {

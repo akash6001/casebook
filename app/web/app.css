@@ -15,10 +15,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 /* ---------- side rail ---------- */
 #nav{position:sticky;top:0;height:100vh;overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:16px 12px 40px;display:flex;flex-direction:column;gap:2px}
-.brand{display:flex;align-items:center;gap:10px;margin:2px 4px 8px;text-decoration:none}
-.brand b{display:block;font-weight:700;font-size:17px;letter-spacing:-.01em;line-height:1.15}
+.brand{display:flex;align-items:center;gap:8px;margin:2px 4px 14px;text-decoration:none}
+.brand b{display:block;font-weight:700;font-size:22px;letter-spacing:-.02em;line-height:1.15}
 .brand small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
-.brand svg{flex:none;color:var(--acc)}
+.brand svg{flex:none;color:var(--acc);width:34px;height:34px}
 #addm{flex:none}
 #q{flex:none;width:100%;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;margin:2px 0 10px;font-size:15px}
 .navlink{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px}
@@ -121,8 +121,8 @@ dialog .dh button{margin-left:auto}
 dialog .db{padding:16px 18px;overflow:auto;max-height:70vh}
 dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
 .tabs{display:flex;gap:4px;margin-bottom:14px;border-bottom:1px solid var(--line)}
-.tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;font-weight:600;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px}
-.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.tabs>:is(button,a){border:0;background:none;padding:8px 12px;text-decoration:none;cursor:pointer;font-weight:600;color:var(--mut);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs>:is([aria-selected=true],[aria-current]){color:var(--ink);border-bottom-color:var(--acc)}
 .err{color:var(--red);font-size:14px}
 .ok{color:var(--green);font-size:14px}
 
@@ -250,7 +250,7 @@ h2.sec{text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
 .btn.link{border-color:transparent;background:none;color:var(--blue);padding:0 6px}.btn.link:hover{text-decoration:underline}
 .btn svg,.navlink svg{flex:none}
 .seg{border-color:var(--edge)}.seg button:not([aria-pressed=true]){background:var(--panel)}
-.tabs button{color:var(--mut)}.tabs button[aria-selected=true]{color:var(--ink)}
+
 .ltable th{text-transform:none;letter-spacing:0;font-size:13px;padding:6px 8px}.ltable th button{border:0;background:none;padding:0;font-weight:600;color:var(--mut);cursor:pointer}.ltable th button:hover{color:var(--ink)}
 .ltable select{height:32px;border-color:transparent;background-color:transparent;padding:0 4px}.ltable tr:hover select,.ltable select:focus{border-color:var(--edge);background-color:var(--panel)}
 #nav{padding:14px 10px 14px}
@@ -267,7 +267,7 @@ h2.sec{text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
 @media (min-width:861px){
 body.reading .app{grid-template-columns:76px minmax(0,1fr)}body.reading #trail{left:76px}
 body.reading #nav{padding:12px 6px}body.reading main{padding-top:12px;padding-inline:16px}
-body.reading .brand{justify-content:center;margin:0 0 6px}body.reading .brand span,body.reading #q,body.reading .navlink .n{display:none}
+body.reading .brand{justify-content:center;margin:0 0 6px}body.reading .brand svg{width:28px;height:28px}body.reading .brand span,body.reading #q,body.reading .navlink .n{display:none}
 body.reading .navlink{flex-direction:column;gap:3px;font-size:11.5px;padding:8px 2px;text-align:center}
 body.reading #addm{flex-direction:column;height:auto;padding:7px 2px;gap:2px;font-size:11.5px}
 body.reading .searchlink{display:flex}body.reading #off{white-space:nowrap}}
@@ -296,7 +296,7 @@ body.trailing .side1{max-height:calc(100vh - 100px)}
 .start{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0 26px}
 .start .card{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.start .card p{margin:0 0 8px;flex:1}
 .start .drop{background:var(--panel);border-color:var(--edge);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px}
-.pagehead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}.pagehead h1{margin:0;flex:1 1 auto}
+.pagehead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}.pagehead h1{margin:0;flex:1 1 280px}
 .toast{background:var(--ink);color:var(--panel)}
 @media (max-width:1100px){.paper,.paper.reading{grid-template-columns:1fr}.side1{position:static;max-height:none;overflow:visible}.reader{position:relative;top:0;height:85vh;grid-row:1}}
 @media (max-width:860px){body.reading .app{grid-template-columns:1fr}#trail,body.reading #trail{left:0}}
@@ -391,9 +391,10 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .addbox{border:1px solid var(--edge);border-radius:12px;background:var(--bg);overflow:hidden}.addbox:focus-within{border-color:var(--acc)}.addbox textarea.big{border:0;outline:0;background:none;min-height:104px;border-radius:0;display:block}.addbox .drop{border-width:2px 0 0;border-radius:0;padding:14px 12px;font-size:14.5px}
 .drop .link{color:var(--acc);cursor:pointer;font-weight:600}.addgo{display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:38px;margin:12px 0}.addgo>.sub{flex:1 1 160px}#aw{display:flex;gap:8px;flex-wrap:wrap}#aw[hidden]{display:none}.addname{display:flex;gap:6px;margin-top:6px}.addname .inp{flex:1}
 #res .link{font-size:inherit}
-/* The app's own list of suggestions under a text box. */
-.sug{position:fixed;z-index:60;margin:0;padding:5px;list-style:none;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.22);font-size:14.5px;font-weight:500;text-align:left}.sug[hidden]{display:none}
-.sug li{padding:7px 10px;border-radius:7px;cursor:pointer;overflow-wrap:anywhere}.sug li:hover{background:var(--soft)}.sug li[aria-selected=true]{background:var(--acc);color:var(--onacc)}
+/* The app's own list, under a text box or a dropdown. It looks like a menu's. */
+.sug{position:fixed;z-index:60;margin:0;padding:5px;list-style:none;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.22);font-size:14.5px;font-weight:550;line-height:1.45;color:var(--ink);text-align:left}.sug[hidden]{display:none}
+.sug li{padding:9px 11px;border-radius:7px;cursor:pointer;overflow-wrap:anywhere}.sug li:is(:hover,[data-at],[aria-selected=true]){background:var(--soft)}.sug:has([data-at]):hover li[aria-selected=true]:not(:hover,[data-at=keys]){background:none}.sug:not(.dd) li[aria-selected=true],.sug li[data-at=keys]{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.dd li{display:flex;gap:14px;justify-content:space-between}.dd li[aria-selected=true]::after{content:"✓";color:var(--acc)}
 /* The tags a note names: the ones the paper lacks can be added with a click. */
 .ntrow{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:baseline;margin-top:8px}.ntrow .chips{gap:5px}.ntags:has(.ntrow){margin:16px 0 12px;padding-top:4px;border-top:1px solid var(--line)}
 button.pill.add{cursor:pointer;font-family:inherit;line-height:inherit;background:none;border:1px dashed var(--edge);color:var(--ink)}button.pill.add::before{content:"+";color:var(--acc)}button.pill.add:hover{border:1px solid var(--acc);color:var(--acc)}
@@ -411,3 +412,4 @@ main>h1+:not(.lede),.pagehead+:not(.lede){margin-top:16px}
 .md [data-hash]{font-size:.86em;padding:1px 7px;vertical-align:baseline;text-decoration:none}.md .pill.add[data-hash]{color:var(--ink)}
 .paper.nopdf .drop{margin:0 6px 0 2px}
 input[type=checkbox]:disabled{opacity:.4;cursor:default}
+.keys{margin:4px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 18px;font-size:14.5px}.keys>div{display:flex;gap:10px;align-items:center}.keys dd{margin:0}.keys kbd{display:inline-block;min-width:24px;text-align:center;padding:2px 5px}

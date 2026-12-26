@@ -1,7 +1,7 @@
 // The AI prompts menu: messages to copy into an AI chat, filled in with
 // the chosen papers. Those that ask for a note end with the
 // research-note skill, so they work in any chat, whether or not the prompt is saved there.
-import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sure, toast } from './ui.js';
+import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sharedHead, sure, toast } from './ui.js';
 
 const NOTE = 'Follow the note format below.';
 let guide;
@@ -99,7 +99,7 @@ export const askAI = guard(async (id, keys = []) => {
     list();
   };
   $('#cf', d).addEventListener('input', list); $('#cr', d)?.addEventListener('input', draw);
-  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into an AI chat, then drop the script on the Code page.' : 'Copied. Paste it into an AI chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into an AI chat, then bring the note back with v.'));
+  $('#cc', d).addEventListener('click', () => !format ? copy($('#ct', d).value.trim(), script ? 'Copied. Paste it into an AI chat, then add the script to Resources, under Code.' : 'Copied. Paste it into an AI chat.') : copy(withFormat($('#ct', d).value, format), 'Copied. Paste it into an AI chat, then bring the note back with v.'));
   draw(); (on.length >= s.min ? $('#cc', d) : $('#cf', d)).focus();
 });
 
@@ -123,7 +123,7 @@ const again = async said => { await refresh(); if (location.hash.startsWith('#/p
 export function viewPrompts() {
   const all = skills(), shown = all.filter(s => !s.hidden), hidden = all.filter(s => s.hidden), say = { none: 'Copy message', one: 'Choose a paper', several: 'Choose papers' };
   const more = s => menu(ICON.more, `<button data-ed="${s.id}">Edit</button><button data-hide="${s.id}">Hide</button>${s.edited ? `<button data-back="${s.id}">Go back to the original</button>` : ''}${s.own ? `<button data-del="${s.id}" class="danger">Delete</button>` : ''}`, 'right');
-  const el = setMain(`<div class="pagehead"><h1>AI prompts</h1><button class="btn pri" id="knew">New prompt</button></div><p class="lede">Pick what you need and copy a message that already names your papers. Paste it into any AI chat, then bring what it writes back here.</p>
+  const el = setMain(`${sharedHead('prompts', '<button class="btn pri" id="knew">New prompt</button>', 'Pick what you need and copy a message that already names your papers. Paste it into any AI chat, then bring what it writes back here.')}
     <div class="skills">${shown.map(s => `<div class="card"><h2>${ICON[s.icon]}<span>${esc(s.title)}</span></h2>${more(s)}<p class="sub">${esc(s.when)}</p><button class="btn" data-skill="${s.id}" aria-label="${esc(s.title)}: ${say[s.papers].toLowerCase()}">${say[s.papers]}</button></div>`).join('')}</div>${shown.length ? '' : '<p class="sub">Every prompt is hidden.</p>'}
     ${hidden.length ? `<details class="hid"><summary>Hidden (${hidden.length})</summary><div class="card">${hidden.map(s => `<div class="row"><b class="grow">${esc(s.title)}</b><button class="btn sm" data-show="${s.id}" aria-label="Show ${esc(s.title)}">Show</button></div>`).join('')}</div></details>` : ''}
     <p class="sub" style="max-width:72ch">Stuck on one passage? Select it in the paper and ask. The question's page has its own message, with the passage in it.<br>Each message carries its own instructions, so it works in any AI chat.</p>`);

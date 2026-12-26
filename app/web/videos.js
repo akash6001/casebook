@@ -1,5 +1,5 @@
 // Videos: YouTube links worth coming back to, in categories that open and close.
-import { $, S, api, dialog, esc, guard, refresh, setMain, toast, suggest } from './ui.js';
+import { $, S, api, dialog, sharedHead, esc, guard, refresh, setMain, toast, suggest } from './ui.js';
 import { categories, shelf, shelfFields } from './shelf.js';
 
 export const videoUrl = id => '#/videos?video=' + encodeURIComponent(id);
@@ -41,7 +41,7 @@ export function videoBox({ video = null, category = '', done } = {}) {
 export const addVideo = (category = '') => videoBox({ category, done: id => { if (location.hash.startsWith('#/videos')) viewVideos(new URLSearchParams({ video: id })); else location.hash = videoUrl(id); } });
 
 export function viewVideos(params) {
-  const el = setMain(`<div class="pagehead"><h1>Videos</h1><button class="btn pri" id="vadd">Add a video</button></div><p class="lede">YouTube videos worth coming back to, by category. They open on YouTube.</p>
+  const el = setMain(`${sharedHead('videos', '<button class="btn pri" id="vadd">Add a video</button>', 'YouTube videos worth coming back to, by category. They open on YouTube.')}
     ${S.videos.length ? '<div id="vs1"></div>' : '<div class="card"><h3>No videos yet</h3><p class="sub" style="margin:0">Choose “Add a video” and paste a YouTube link. If the link starts at a certain moment, Casebook keeps that too.</p></div>'}`);
   $('#vadd', el).addEventListener('click', () => addVideo()); if (!S.videos.length) return;
   shelf($('#vs1', el), params.get('video') || '', {
