@@ -19,20 +19,15 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 | What I wanted | How the app does it |
 |---|---|
-| To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, follow-ups are numbered under it (1, 1.1, 1.2), and a bar at the bottom takes you back to the line you left. Write down what you learned right there on the page. |
-| To check a citation without scrolling away | Hover over one, like [12], to read its reference. Click it to go there, or to a figure, table or equation, then press **Back to page 4** to return to the same line. This works in PDFs that have these links. |
-| To find the papers around this one | A paper's **Related** tab lists what it cites, what has cited it since, and similar papers, with the sentence that cites each one and a one-line summary. The ones you have come first and open in one click, and the rest have an **Add** button. |
-| A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. The AI's words are pink and yours are green, so they never get mixed up. |
-| AI help ready to use inside the app | **AI prompts** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any AI chat, such as Claude, ChatGPT or Gemini. You can add your own prompts, and edit or hide any of them. |
-| To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
-| To know what to learn before a paper | Tags label papers by topic. Mark a tag as a **prerequisite** on a paper, and the Tags page lists what comes up as prerequisite knowledge, starting with what the most papers need. When a note names its tags, or has a #tag in its text, a click puts them on the paper. |
-| To see what I wrote on a paper in one place | A paper's **Notes** tab shows your own notes, then every highlight with its note, in page order. Click one to go to that passage. |
-| To add something without choosing where it goes | **Add** is one box for everything. Drop files or paste text, and it sorts them: papers, videos, code, or an AI note. For plain words, it asks whether they are a question, a glossary term or a paper to find. |
-| All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms, videos, code and notes together. |
-| Textbooks and manuals kept apart from papers | **Books** holds them in a folder for each subject. A paper can move to Books and back with its highlights, questions and notes, and Casebook asks about very long PDFs when you add them. Files dropped on the Books page, or on one of its folders, go there. |
-| Videos that explained something well | **Videos** keeps YouTube links in categories that open and close. The title fills itself in, a link that starts at a certain moment keeps it, and each one can have a note. |
-| Scripts and simulations worth keeping | **Code** keeps files and GitHub links in categories too, each with a note. Drop a file on the page to add it, then read it there or copy the command that runs it. A script written with that prompt fills in its own title, category and note. |
-| To see how long I spend reading | Statistics show time per day, per paper and on detours, with a square for each day of the last 26 weeks that gets darker the longer you read. The clock ignores a quick look at a paper and starts once you're actually reading. |
+| To follow a question without losing my place | Select a passage and ask about it. The question keeps its exact spot, and one click takes you back to the line you left. |
+| To check a citation without scrolling away | Hover over one, like [12], to read its reference, or click it to go there and back. |
+| To find the papers around this one | **Related** lists what a paper cites, what cites it and similar papers, with why each one is there. |
+| A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
+| AI help ready to use | **AI prompts** fills in messages with your papers, for any AI chat. You can edit them and add your own. |
+| To know what to learn first | **Topics** holds your tags and a glossary. Mark a tag as a **prerequisite**, and it lists what comes up most. |
+| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos and code beside your papers, and one search covers all of it. |
+| To see what I wrote on a paper | **Notes** shows your own notes, then every highlight in page order. A #tag in a note goes on the paper with a click. |
+| To see how long I spend reading | **Statistics** shows time per day, per paper and on detours. |
 
 ## A look around
 
@@ -107,14 +102,14 @@ python3 desk.py
 
 It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
 
-**Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` help.
+**Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` these shortcuts.
 
 ## Good to know
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
 - It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab, and to get a video's title from YouTube when you add one.
-- It never runs the files on the Code page.
+- It never runs the files you keep under Code.
 - Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.
 
 ## Licence and credits

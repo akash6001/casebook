@@ -1,5 +1,5 @@
 // Casebook: navigation, the desk page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, stopped, sure, toast, ICON } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON } from './ui.js';
 import { activeId, ask, drawTrail } from './trail.js';
 import { flush, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
@@ -22,7 +22,7 @@ addEventListener('desk-theme', () => { if (!document.body.dataset.ready) return;
 
 function nav() {
   const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'desk';
-  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.filter(p => !p.book).length || '', 'papers'], ['books', 'Books', S.papers.filter(p => p.book).length || '', 'books'], ['videos', 'Videos', S.videos.length || '', 'videos'], ['code', 'Code', S.codes.length || '', 'code'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['glossary', 'Glossary', '', 'glossary'], ['prompts', 'AI prompts', '', 'chat'], ['stats', 'Statistics', '', 'stats']], on = { paper: S.paper.get(seg()[1])?.book ? 'books' : 'papers', question: 'questions', tag: 'tags', claude: 'prompts' }[cur] || cur;
+  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.filter(p => !p.book).length || '', 'papers'], [lastTab('Resources'), 'Resources', '', 'books'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], [lastTab('Topics'), 'Topics', '', 'tags'], ['stats', 'Statistics', '', 'stats']], k = { paper: S.paper.get(seg()[1])?.book ? 'books' : 'papers', question: 'questions', tag: 'tags', claude: 'prompts' }[cur] || cur, on = sharedBy(k) ? lastTab(sharedBy(k)) : k;
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
   $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
@@ -30,9 +30,9 @@ function nav() {
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
-    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="help">${ICON.help}Help</button><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button><button class="navlink" id="off">${ICON.power}Shut down</button></div>`;
+    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button><button class="navlink" id="off">${ICON.power}Shut down</button></div>`;
   $('#addm').addEventListener('click', () => { $('#nav').classList.remove('open'); add(shelfHere()); });
-  $('#help').addEventListener('click', help); $('#theme').addEventListener('click', flipTheme); $('#off').addEventListener('click', guard(shutDown));
+  $('#theme').addEventListener('click', flipTheme); $('#off').addEventListener('click', guard(shutDown));
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
 }
@@ -42,11 +42,7 @@ async function shutDown() {
   if (!await sure('Shut down Casebook?', 'Everything is saved. To use it again, you start it from Terminal.', 'Shut down')) return;
   await flush(); await api('shutdown', {}); stopped(true);
 }
-function help() {
-  dialog('How Casebook works', `<ol class="steps"><li><b>Add anything</b><span class="sub">Drop files anywhere in this window, or press Add and paste links, references or an AI note. Each goes to the right page.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for the AI. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep books apart</b><span class="sub">Books holds textbooks and manuals, in a folder for each subject.</span></li><li><b>Save videos</b><span class="sub">Videos keeps YouTube links, by category.</span></li><li><b>Keep code</b><span class="sub">Code holds scripts, simulations and GitHub links, by category.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what a paper expects you to know.</span></li><li><b>Ask AI</b><span class="sub">AI prompts has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste the AI's note, or write what you learned. Pink is the AI's words, green is yours.</span></li></ol>
-    <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>t</kbd> add a term &nbsp; <kbd>v</kbd> paste an AI note &nbsp; <kbd>?</kbd> this help</p>
-    <p class="sub" style="margin:14px 0 0">Your files, backups and resets are in <a href="#/settings">Settings</a>. Anything you delete goes to the .trash folder there.</p>`);
-}
+const keys = () => dialog('Keyboard shortcuts', KEYS);
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
 const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } : k === 'question' ? { question: i, paper: S.question.get(i)?.paper } : k === 'tag' ? { tag: S.tag.get(i)?.title } : {}; };
 let page = null;
@@ -106,13 +102,13 @@ async function route() {
 }
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return;
-  if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); help(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 't') { e.preventDefault(); termHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
+  if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); keys(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 't') { e.preventDefault(); termHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
 });
 addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
 addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav(); drawTrail(); } });
 // files dropped anywhere are added, and a missed drop never replaces the app with a file
 addEventListener('dragover', e => e.preventDefault());
-/** What is added while the Books page is open is a book, in the folder that is open or that it was dropped on. */
+/** What is added while the Books tab is open is a book, in the folder that is open or that it was dropped on. */
 const shelfHere = on => { const [path, q] = location.hash.slice(2).split('?'), over = on?.closest?.('a.folder')?.getAttribute('href').split('?')[1]; return path === 'books' ? { book: true, folder: new URLSearchParams(over || q || '').get('folder') || '' } : {}; };
 addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault(); if ($('dialog[open]')) return; const all = [...e.dataTransfer.files], pdf = f => /pdf$/i.test(f.type || f.name), f = all.filter(pdf);
   if (seg()[0] === 'code' && f.length < all.length) return void dropCode(all, e.target.closest?.('.vcat')?.querySelector('details[data-c]').dataset.c);

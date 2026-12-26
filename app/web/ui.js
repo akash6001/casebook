@@ -72,7 +72,7 @@ export const ICON = {
   chat: I('<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'), compare: I('<path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.500 8h2M15.500 8h2M6.500 12h2M15.500 12h2"/>'), check: I('<path d="M12 3l8 3v6c0 4.500-3.300 7.700-8 9-4.700-1.300-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
   power: I('<path d="M12 3v9M6.300 7a8 8 0 1 0 11.400 0"/>'),
   gear: I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
-  help: I('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'), moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
+  moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
 };
 export const menu = (label, items, cls = '') => `<details class="menu ${cls}"><summary class="btn" aria-label="${label === ICON.more ? 'More' : ''}">${label}</summary><div class="pop">${items}</div></details>`;
 addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || (e.target.closest('.pop') && !m.classList.contains('stay'))) m.open = false; }));
@@ -89,6 +89,7 @@ document.addEventListener('toggle', e => { if (e.target.matches?.('details.menu'
 document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => { if (m.classList.contains('stay')) place(m); else if (!m.contains(e.target) || e.target === document) m.open = false; }), true);
 addEventListener('resize', () => $$('details.menu[open]').forEach(place));
 
+export const KEYS = `<dl class="keys">${[['/', 'Search'], ['q', 'Ask a question'], ['t', 'Add a term to the glossary'], ['v', 'Paste an AI note'], ['?', 'Show these on any page']].map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`).join('')}</dl>`;
 /** The Add box, as the side menu opens it. */
 export const openAdd = () => dispatchEvent(new Event('desk-add'));
 /** A short text from the person, or null if they close the box. */
@@ -110,9 +111,10 @@ export const sure = (title, text, ok) => new Promise(done => {
 let sug = null;  // the open one
 const placeSug = () => {
   if (!sug) return; const { input, ul } = sug; if (!input.isConnected) { sug = null; return; }
-  const s = input.getBoundingClientRect(); Object.assign(ul.style, { left: 0, top: 0, width: Math.min(Math.max(s.width, 200), innerWidth - 16) + 'px', maxHeight: '' });
+  const s = input.getBoundingClientRect(), wide = Math.min(Math.max(s.width, 200), innerWidth - 16) + 'px', all = input.matches('select');
+  Object.assign(ul.style, { left: 0, top: 0, maxHeight: '' }, all ? { width: 'max-content', minWidth: wide, maxWidth: `min(420px, ${innerWidth - 16}px)` } : { width: wide });
   const zero = ul.getBoundingClientRect(), under = innerHeight - s.bottom - 12, over = s.top - 12, up = ul.offsetHeight > under && over > under;
-  ul.style.maxHeight = Math.min(236, Math.max(60, up ? over : under)) + 'px';
+  ul.style.maxHeight = Math.min(all ? 400 : 236, Math.max(60, up ? over : under)) + 'px';
   Object.assign(ul.style, { left: Math.max(8, Math.min(s.left, innerWidth - ul.offsetWidth - 8)) - zero.left + 'px', top: (up ? s.top - ul.offsetHeight - 5 : s.bottom + 5) - zero.top + 'px' });
 };
 document.addEventListener('scroll', e => { if (e.target !== sug?.ul) placeSug(); }, true);
@@ -141,6 +143,51 @@ export function suggest(input, options, { pick, many } = {}) {
   ul.addEventListener('mousedown', e => e.preventDefault());  // the text box keeps the focus
   ul.addEventListener('click', e => { const li = e.target.closest('li'); if (li) take(li); });
 }
+
+/**
+ * Every <select> opens the app's own list instead of the browser's, so all dropdowns look alike. The <select> itself stays:
+ * it holds the value, has the focus and sends "input" and "change" as always.
+ */
+const choose = sel => {
+  sug?.shut?.(); const ul = document.createElement('ul'), id = 'dd' + Math.random().toString(36).slice(2, 8), was = sel.selectedIndex; let at = -1, typed = '', timer;
+  ul.className = 'sug dd'; ul.id = id; ul.setAttribute('role', 'listbox'); ul.setAttribute('aria-label', sel.getAttribute('aria-label') || sel.labels[0]?.textContent || 'Choices');
+  ul.innerHTML = [...sel.options].map((o, i) => `<li role="option" id="${id}-${i}" aria-selected="${i === was}">${esc(o.textContent)}</li>`).join(''); sel.after(ul);
+  const mark = (i, keys) => { ul.children[at]?.removeAttribute('data-at'); at = i; const li = ul.children[i]; if (!li) return; li.dataset.at = keys ? 'keys' : ''; li.scrollIntoView({ block: 'nearest' }); sel.setAttribute('aria-activedescendant', li.id); };
+  const off = new AbortController(), on = (el, k, f) => el.addEventListener(k, f, { signal: off.signal });
+  const shut = () => { off.abort(); clearTimeout(timer); ul.remove(); for (const a of ['aria-expanded', 'aria-controls', 'aria-activedescendant']) sel.removeAttribute(a); if (sug?.ul === ul) sug = null; };
+  const take = i => { shut(); if (i < 0 || i === was) return; sel.selectedIndex = i; for (const k of ['input', 'change']) sel.dispatchEvent(new Event(k, { bubbles: true })); };
+  sel.setAttribute('aria-expanded', 'true'); sel.setAttribute('aria-controls', id); sug = { input: sel, ul, shut }; placeSug(); mark(was);
+  on(sel, 'blur', shut);
+  on(sel, 'keydown', e => {
+    const n = ul.children.length, to = { ArrowDown: Math.min(at + 1, n - 1), ArrowUp: Math.max(at - 1, 0), Home: 0, End: n - 1 }[e.key];
+    if (e.key === 'Tab') return shut(); if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); e.stopPropagation();  // only the list closes, not the box around it
+    if (to !== undefined) mark(to, true); else if (e.key === 'Escape') shut(); else if (e.key === 'Enter' || (e.key === ' ' && !typed)) take(at);
+    else if (e.key.length === 1) {
+      typed += e.key.toLowerCase(); clearTimeout(timer); timer = setTimeout(() => { typed = ''; }, 700);
+      const i = [...sel.options].findIndex(o => o.textContent.trim().toLowerCase().startsWith(typed)); if (i >= 0) mark(i, true);
+    }
+  });
+  on(ul, 'mousedown', e => e.preventDefault());
+  on(ul, 'click', e => { e.stopPropagation(); const li = e.target.closest('li'); if (li) take([...ul.children].indexOf(li)); });
+};
+const picker = e => e.target.closest?.('select:not([multiple],:disabled)');
+document.addEventListener('mousedown', e => { const s = e.button === 0 && picker(e); if (!s) return; e.preventDefault(); const mine = sug?.input === s; s.focus(); mine ? sug.shut() : choose(s); });
+document.addEventListener('keydown', e => { const s = !e.defaultPrevented && !e.ctrlKey && !e.metaKey && /^(ArrowDown|ArrowUp|Enter| )$/.test(e.key) && picker(e); if (!s || sug?.input === s) return; e.preventDefault(); choose(s); });
+
+/** Pages that share one entry in the side menu, each as a tab: [its address, its name, how many it holds]. */
+const SHARED = {
+  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['prompts', 'AI prompts']],
+  Topics: [['tags', 'Tags', () => S.tags.length], ['glossary', 'Glossary', () => S.terms.length]],
+};
+/** The page of these that was open last, on this computer. */
+export const lastTab = name => { const k = localStorage.getItem('pd.tab.' + name); return (SHARED[name].find(([x]) => x === k) || SHARED[name][0])[0]; };
+export const sharedBy = k => Object.keys(SHARED).find(n => SHARED[n].some(([x]) => x === k));
+/** The top of such a page: the shared name, the buttons of the open tab, the tabs, and what this one is for. */
+export const sharedHead = (on, buttons, about) => {
+  const name = sharedBy(on); localStorage.setItem('pd.tab.' + name, on);
+  return `<div class="pagehead"><h1>${name}</h1>${buttons}</div><nav class="tabs" aria-label="${name}">${SHARED[name].map(([k, t, n]) => `<a href="#/${k}"${k === on ? ' aria-current="page"' : ''}>${t}${n?.() ? ` <span class="n">${n()}</span>` : ''}</a>`).join('')}</nav><p class="lede">${about}</p>`;
+};
 
 /** An editable row of tags. save(list) is called after each change. */
 export function chipEditor(el, list, { draw, options = [], placeholder, save }) {
