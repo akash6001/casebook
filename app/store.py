@@ -649,10 +649,24 @@ class Desk:
             self.edit("tag", i, {}, b.get("text"), b.get("base"))
         return i
 
+    def as_used(self, name) -> str:
+        """The tag as it is already written elsewhere: "Scan-Matching" is "scan matching" if that is in use."""
+        i = slugify(name)
+        if self.path("tag", i).exists():
+            return self.tag(i)["title"]
+        for kind, get in (("paper", lambda x: self.paper(x)["meta"]), ("question", self.question)):
+            for x in self.ids(kind):
+                m = get(x)
+                for t in m["tags"] + m.get("prereqs", []):
+                    if slugify(t) == i:
+                        return t
+        return name
+
     def tag_papers(self, name, keys, first=False):
         """Put one tag on many papers."""
         name = self.tag_name(name)
         with self.lock:
+            name = self.as_used(name)
             for k in keys:
                 m = self.paper(k)["meta"]
                 ch = {f: m[f] + [name] for f in (("tags", "prereqs") if first else ("tags",)) if slugify(name) not in map(slugify, m[f])}

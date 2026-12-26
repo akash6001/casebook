@@ -1,8 +1,8 @@
 // Code: scripts, animations, simulations and GitHub links worth keeping, in
 // categories.  Nothing is ever run from here: it shows files, and gives you
 // the command to copy.
-import { $, S, api, copy, dialog, esc, guard, md, plural, refresh, setMain, short, toast, wireMd } from './ui.js';
-import { shelf, shelfFields } from './shelf.js';
+import { $, S, api, copy, dialog, esc, guard, md, plural, refresh, setMain, short, toast, wireMd, suggest } from './ui.js';
+import { categories, shelf, shelfFields } from './shelf.js';
 
 export const codeUrl = id => '#/code?code=' + encodeURIComponent(id);
 const url = c => '/code/' + c.file.split('/').map(encodeURIComponent).join('/'), name = c => c.file.split('/').pop(), ext = c => name(c).split('.').pop().toLowerCase();
@@ -30,8 +30,8 @@ function codeBox({ code = null, category = '', done } = {}) {
   const d = dialog(code ? 'Edit code' : 'Add code', `${code?.file ? `<p class="sub" style="margin:0;overflow-wrap:anywhere">${esc(name(code))}</p>` : `<label class="f" for="xl" style="margin-top:0">GitHub link</label><input class="inp" id="xl" style="width:100%" placeholder="https://github.com/owner/repository" autocomplete="off" spellcheck="false">`}
     ${code ? '' : '<p class="sub" style="margin:8px 0 0">or <label class="btn sm" id="xf" tabindex="0" style="cursor:pointer">Choose a file<input type="file" hidden></label> <span id="xs" role="status"></span></p>'}
     <label class="f" for="xt">Title</label><input class="inp" id="xt" style="width:100%" maxlength="200" autocomplete="off">
-    ${shelfFields(S.codes, 'Path planning', 'What it does, or how you ran it')}`, '<button class="btn pri" data-ok>Save</button>');
-  const link = $('#xl', d), title = $('#xt', d), cat = $('#xc', d), note = $('#xn', d), ok = $('[data-ok]', d); let file = null, filled = '';
+    ${shelfFields('Path planning', 'What it does, or how you ran it')}`, '<button class="btn pri" data-ok>Save</button>');
+  const link = $('#xl', d), title = $('#xt', d), cat = $('#xc', d), note = $('#xn', d), ok = $('[data-ok]', d); suggest(cat, () => categories(S.codes)); let file = null, filled = '';
   if (code) { if (link) link.value = code.link; title.value = code.title; cat.value = code.category; note.value = code.text; } else cat.value = category;
   const ready = () => { ok.disabled = !title.value.trim() || !(code?.file || file || link.value.trim()); };
   const call = t => { if (t && (!title.value.trim() || title.value === filled)) title.value = filled = t; ready(); };

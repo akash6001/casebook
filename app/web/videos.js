@@ -1,6 +1,6 @@
 // Videos: YouTube links worth coming back to, in categories that open and close.
-import { $, S, api, dialog, esc, guard, refresh, setMain, toast } from './ui.js';
-import { shelf, shelfFields } from './shelf.js';
+import { $, S, api, dialog, esc, guard, refresh, setMain, toast, suggest } from './ui.js';
+import { categories, shelf, shelfFields } from './shelf.js';
 
 export const videoUrl = id => '#/videos?video=' + encodeURIComponent(id);
 const clock = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, z = n => String(n).padStart(2, '0'); return h ? `${h}:${z(m)}:${z(s % 60)}` : `${m}:${z(s % 60)}`; };
@@ -10,8 +10,8 @@ const watch = v => v.link + (v.start ? `&t=${v.start}s` : '');
 export function videoBox({ video = null, category = '', done } = {}) {
   const d = dialog(video ? 'Edit video' : 'Add a video', `<label class="f" for="vl" style="margin-top:0">YouTube link</label><input class="inp" id="vl" style="width:100%" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off" spellcheck="false"><p class="sub" id="vs" role="status" style="margin:6px 0 0" hidden></p>
     <label class="f" for="vt">Title</label><input class="inp" id="vt" style="width:100%" maxlength="200" autocomplete="off">
-    ${shelfFields(S.videos, 'Control theory', 'What it helped with')}`, '<button class="btn pri" data-ok>Save</button>');
-  const link = $('#vl', d), title = $('#vt', d), cat = $('#xc', d), note = $('#xn', d), ok = $('[data-ok]', d);
+    ${shelfFields('Control theory', 'What it helped with')}`, '<button class="btn pri" data-ok>Save</button>');
+  const link = $('#vl', d), title = $('#vt', d), cat = $('#xc', d), note = $('#xn', d), ok = $('[data-ok]', d); suggest(cat, () => categories(S.videos));
   let found = null, filled = '', turn = 0, timer;
   if (video) { link.value = watch(video); title.value = video.title; cat.value = video.category; note.value = video.text; found = { channel: video.channel }; } else cat.value = category;
   const say = (html, bad) => { const s = $('#vs', d); s.hidden = !html; s.className = bad ? 'err' : 'sub'; s.innerHTML = html; };

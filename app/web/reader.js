@@ -5,7 +5,9 @@ import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbo
 import { findTerm, termBox } from './glossary.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
 import { citations } from './cites.js';
-const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
+export const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
+/** Highlights from the first page to the last. */
+export const inOrder = items => [...items || []].sort((a, b) => a.page - b.page || (a.rects?.[0]?.[1] || 0) - (b.rects?.[0]?.[1] || 0));
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
 
 export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
@@ -88,8 +90,8 @@ export async function openReader(d, params, hooks) {
     }
   }
   function list() {
-    $('#annc').textContent = ann.items.length ? `(${ann.items.length})` : '';
-    const it = [...ann.items].sort((a, b) => a.page - b.page || (a.rects[0]?.[1] || 0) - (b.rects[0]?.[1] || 0));
+    $('#annc').textContent = ann.items.length ? `(${ann.items.length})` : ''; hooks.marked?.();
+    const it = inOrder(ann.items);
     listEl.innerHTML = it.map(a => `<div class="ann" data-id="${esc(a.id)}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><q>${esc(short(a.text, 220))}</q>${a.note ? `<div class="an">${esc(a.note)}</div>` : ''}<div class="ap">p. ${a.page}<span style="flex:1"></span><a href="javascript:void 0" data-act="note">note</a><a href="javascript:void 0" data-act="copy">to my notes</a><a href="javascript:void 0" data-act="del">delete</a></div></div>`).join('')
       || '<p class="sub" style="margin:4px">No highlights yet. Select text in the paper to make one.</p>';
     $$('.ann', listEl).forEach(el => el.addEventListener('click', guard(async e => {

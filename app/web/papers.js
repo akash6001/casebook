@@ -1,5 +1,5 @@
 // All papers in one table, and every way of adding them.
-import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when } from './ui.js';
+import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when, suggest } from './ui.js';
 import { toBooks } from './books.js';
 import { resetPapers } from './reset.js';
 import { statusSelect, wireStatus } from './paper.js';
@@ -19,7 +19,7 @@ export function viewPapers(params) {
       <details class="menu stay" id="fm"><summary class="btn">Filter</summary><div class="pop"><div class="form"><label for="fs">Status</label><select id="fs"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <label for="ft">Tag</label><select id="ft">${tagOptions()}</select>
       <label for="fr">Show</label><select id="fr"><option value="">Everything</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select></div></div></details><select id="fo" aria-label="Sort by">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">Sort: ${t.toLowerCase()}</option>`).join('')}</select><span class="chips" id="fa"></span><span class="sub" id="fc"></span></div>
-    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" list="btl" placeholder="Tag to add" aria-label="Tag to add"><datalist id="btl">${tagNames().map(t => `<option value="${esc(t)}">`).join('')}</datalist><label class="chk"><input type="checkbox" id="bf"> prerequisite</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with AI</button><button class="btn" id="bs">Move to Books</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
+    <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" placeholder="Tag to add" aria-label="Tag to add"><label class="chk"><input type="checkbox" id="bf"> prerequisite</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with AI</button><button class="btn" id="bs">Move to Books</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
     <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added" id="lastd"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
   $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || '';
   let sort = SORTS[st.sort] ? st.sort : 'added', dir = st.dir || -1, last = SORTS[sort][2] ? sort : 'added';
@@ -54,7 +54,7 @@ export function viewPapers(params) {
   $('#br').addEventListener('click', () => resetPapers([...ticked]));
   $('#bx').addEventListener('click', () => { ticked.clear(); rows(); });
   const tagAll = guard(async () => { const n = $('#bt').value.trim(); if (!n) return $('#bt').focus(); for (const t of n.split(',').map(s => s.trim()).filter(Boolean)) await api('tag/papers', { name: t, keys: [...ticked], first: $('#bf').checked }); await refresh(); const f = $('#ft').value; $('#ft').innerHTML = tagOptions(); $('#ft').value = f; toast(`Tagged ${plural(ticked.size, 'paper')}`); $('#bt').value = ''; rows(); });
-  $('#ba').addEventListener('click', tagAll); $('#bt').addEventListener('keydown', e => e.key === 'Enter' && tagAll());
+  suggest($('#bt'), tagNames, { many: true }); $('#ba').addEventListener('click', tagAll); $('#bt').addEventListener('keydown', e => e.key === 'Enter' && tagAll());
   $('#add').addEventListener('click', () => addPapers(rows)); heads(); rows();
   if (params.get('add')) addPapers(rows);
 }

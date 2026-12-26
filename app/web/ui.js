@@ -100,13 +100,53 @@ export const sure = (title, text, ok) => new Promise(done => {
   $('[data-no]', d).addEventListener('click', () => d.close()); $('[data-ok]', d).addEventListener('click', () => { r = true; d.close(); }); $('[data-no]', d).focus(); d.addEventListener('close', () => done(r));
 });
 
+/**
+ * The app's own list of suggestions under a text box. options() is asked each time it opens.
+ * pick(text) is called with the chosen one; many: the box takes several with commas, and only the last is completed.
+ * It opens on a click, on typing and on the down arrow, never just because the box has the focus.
+ */
+let sug = null;  // the open one
+const placeSug = () => {
+  if (!sug) return; const { input, ul } = sug; if (!input.isConnected) { sug = null; return; }
+  const s = input.getBoundingClientRect(); Object.assign(ul.style, { left: 0, top: 0, width: Math.min(Math.max(s.width, 200), innerWidth - 16) + 'px', maxHeight: '' });
+  const zero = ul.getBoundingClientRect(), under = innerHeight - s.bottom - 12, over = s.top - 12, up = ul.offsetHeight > under && over > under;
+  ul.style.maxHeight = Math.min(236, Math.max(60, up ? over : under)) + 'px';
+  Object.assign(ul.style, { left: Math.max(8, Math.min(s.left, innerWidth - ul.offsetWidth - 8)) - zero.left + 'px', top: (up ? s.top - ul.offsetHeight - 5 : s.bottom + 5) - zero.top + 'px' });
+};
+document.addEventListener('scroll', e => { if (e.target !== sug?.ul) placeSug(); }, true);
+addEventListener('resize', placeSug);
+export function suggest(input, options, { pick, many } = {}) {
+  const ul = document.createElement('ul'), id = 'sg' + Math.random().toString(36).slice(2, 8); let at = -1;
+  ul.className = 'sug'; ul.id = id; ul.hidden = true; ul.setAttribute('role', 'listbox'); ul.setAttribute('aria-label', 'Suggestions'); input.after(ul);
+  for (const [k, v] of Object.entries({ role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id })) input.setAttribute(k, v);
+  const head = () => many ? /^(?:.*,)?\s*/.exec(input.value)[0] : '', shut = () => { ul.hidden = true; at = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); if (sug?.ul === ul) sug = null; };
+  const mark = i => { at = i; [...ul.children].forEach((li, n) => li.setAttribute('aria-selected', String(n === i))); const li = ul.children[i]; if (li) { li.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', li.id); } else input.removeAttribute('aria-activedescendant'); };
+  const open = () => {
+    const h = head(), q = input.value.slice(h.length).replace(/^#/, '').trim().toLowerCase(), typed = new Set(h.split(',').map(x => x.trim()).filter(Boolean).map(slug));
+    const l = options().filter(o => o.toLowerCase().includes(q) && !(many && typed.has(slug(o)))).sort((a, b) => b.toLowerCase().startsWith(q) - a.toLowerCase().startsWith(q));
+    if (!l.length || (l.length === 1 && l[0].toLowerCase() === q)) return shut();
+    ul.innerHTML = l.map((o, i) => `<li role="option" id="${id}-${i}" aria-selected="false">${esc(o)}</li>`).join(''); ul.hidden = false; ul.scrollTop = 0; input.setAttribute('aria-expanded', 'true'); sug = { input, ul }; mark(-1); placeSug();
+  };
+  const take = li => { input.value = head() + li.textContent; shut(); if (pick) pick(input.value); else { input.dispatchEvent(new Event('input', { bubbles: true })); shut(); } };
+  input.addEventListener('input', open); input.addEventListener('click', () => ul.hidden && open()); input.addEventListener('blur', shut);
+  input.addEventListener('keydown', e => {
+    const n = ul.children.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (ul.hidden) { open(); if (ul.hidden) return; mark(e.key === 'ArrowDown' ? 0 : ul.children.length - 1); } else mark(e.key === 'ArrowDown' ? (at + 1) % n : (at <= 0 ? n : at) - 1); }
+    else if (ul.hidden) return;
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); shut(); }  // only the list closes, not the box around it
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); e.stopImmediatePropagation(); take(ul.children[at]); }
+  });
+  ul.addEventListener('mousedown', e => e.preventDefault());  // the text box keeps the focus
+  ul.addEventListener('click', e => { const li = e.target.closest('li'); if (li) take(li); });
+}
+
 /** An editable row of tags. save(list) is called after each change. */
 export function chipEditor(el, list, { draw, options = [], placeholder, save }) {
   list = [...list];
-  const id = 'dl' + Math.random().toString(36).slice(2, 8);
   const paint = () => {
     el.className = 'chips';
-    el.innerHTML = list.map((t, i) => draw(t, `<button data-i="${i}" aria-label="Remove ${esc(t)}">×</button>`)).join('') + `<input list="${id}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"><datalist id="${id}">${options.filter(o => !list.includes(o)).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+    el.innerHTML = list.map((t, i) => draw(t, `<button data-i="${i}" aria-label="Remove ${esc(t)}">×</button>`)).join('') + `<input placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}">`;
+    suggest($('input', el), () => { const have = new Set(list.map(slug)); return options.filter(o => !have.has(slug(o))); }, { many: true, pick: v => add(v) });
     $$('button[data-i]', el).forEach(b => b.addEventListener('click', () => commit(list.filter((_, i) => i !== +b.dataset.i))));
     $('input', el).addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(e.target.value); } });
     $('input', el).addEventListener('change', e => add(e.target.value));
@@ -117,13 +157,13 @@ export function chipEditor(el, list, { draw, options = [], placeholder, save }) 
 }
 
 /** A box for the person's own words: shows text, edits in place, warns before losing it. */
-/** ready: show an open box when empty. small: show only a button when empty. */
-export function ownWords(el, { title, text, hint = '', save, ready, small }) {
+/** ready: show an open box when empty. small: show only a button when empty. shown(el): called each time the text is drawn. */
+export function ownWords(el, { title, text, hint = '', save, ready, small, shown }) {
   const show = () => {
     if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); S.dirty = false; return; }
     if (ready && !text) return edit(true);
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span>${text ? '<button class="btn sm" data-e>Edit</button>' : ''}</div><div class="in">${text ? `<div class="md">${md(text)}</div>` : `<button class="btn" data-e>Write it</button> <span class="sub">${esc(hint)}</span>`}</div></div>`;
-    wireMd(el); $('[data-e]', el).addEventListener('click', edit); S.dirty = false;
+    wireMd(el); shown?.(el); $('[data-e]', el).addEventListener('click', edit); S.dirty = false;
   };
   const edit = blank => {
     blank = blank === true;
