@@ -4,6 +4,7 @@ import { $, $$, S, api, esc, guard, md, plural, refresh, short, sure, toast, tod
 import { activeId, follow, spotUrl } from './trail.js';
 
 let box = null, dirty = () => false;
+export const boxUnsaved = () => !!box && dirty();
 export const closeBox = () => { box?.remove(); box = null; dirty = () => false; };
 document.addEventListener('mousedown', e => { if (box && !box.contains(e.target) && !e.target.closest('dialog,.toast') && !dirty()) closeBox(); });
 addEventListener('hashchange', closeBox);
@@ -54,7 +55,7 @@ export function questionBox(id, at) {
     const up = S.question.get(q.parent), kids = kidsOf(id), notes = S.notes.filter(n => n.on === 'question:' + id).length, num = numbersFor(q);
     el.innerHTML = `${up ? `<button class="qup" data-q="${esc(up.id)}">‹ ${num.get(up.id) || ''} ${esc(short(up.title, 46))}</button>` : ''}
       <div class="qh"><span class="qn">${num.get(q.id) || ''}</span><b>${esc(q.title)}</b><button class="qx" aria-label="Close">×</button></div>
-      <div id="qa">${q.answer ? `<div class="md">${md(q.answer)}</div><button class="link" data-w>Edit</button>` : '<button class="link" data-w>Add what you learned</button>'}${notes ? ` · <a class="link" href="#/question/${q.id}">${notes} Claude note${notes > 1 ? 's' : ''}</a>` : ''}</div>
+      <div id="qa">${q.answer ? `<div class="md">${md(q.answer)}</div><button class="link" data-w>Edit</button>` : '<button class="link" data-w>Add what you learned</button>'}${notes ? ` · <a class="link" href="#/question/${q.id}">${notes} AI note${notes > 1 ? 's' : ''}</a>` : ''}</div>
       ${kids.length ? `<ul class="qk">${kids.map(k => `<li class="qi ${k.status}">${circle(k)}<span class="qn">${num.get(k.id) || ''}</span><button class="qkt" data-q="${esc(k.id)}">${esc(k.title)}</button></li>`).join('')}</ul>` : ''}
       <input class="inp" id="qf" placeholder="Add a follow-up" aria-label="Add a follow-up" autocomplete="off">
       <div class="f2"><button class="btn sm" data-s>${q.status === 'open' ? '✓ Mark answered' : 'Open it again'}</button><button class="btn sm danger" data-del>Delete</button><span style="flex:1"></span>${q.status === 'open' ? '<button class="btn sm" data-f>Look into it</button>' : `<a class="btn sm" href="#/question/${q.id}">Full page</a>`}</div>`;

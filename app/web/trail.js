@@ -41,14 +41,14 @@ export function drawTrail() {
 }
 
 /** Ask a question, from a spot in a paper or from anywhere. */
-export function ask({ paper = '', page = 0, y = 0, quote = '' } = {}) {
+export function ask({ title = '', paper = '', page = 0, y = 0, quote = '' } = {}) {
   const parent = activeId(), pq = parent && S.question.get(parent);
   const d = dialog('Ask a question', `${quote ? `<div class="origin">${esc(short(quote, 260))}</div>` : ''}
     <label class="f" for="aq">Your question</label><input class="inp" id="aq" style="width:100%" placeholder="e.g. Why does the particle count matter here?">
     ${pq ? `<label style="display:block;margin-top:12px;font-size:14px"><input type="checkbox" id="ap" checked> Follow-up to “${esc(short(pq.title, 60))}”</label>` : ''}
     <p class="sub">${paper ? `You can come back to p. ${page} of this paper at any time.` : 'It won\'t be tied to a spot in a paper.'}</p>`,
     `<button class="btn" data-f>Look into it now</button><button class="btn pri" data-k>Save</button>`);
-  const input = $('#aq', d); input.focus();
+  const input = $('#aq', d); input.value = title; input.focus();
   const go = guard(async now => {
     const r = await api('question', { title: input.value, paper, page, y, quote, parent: pq && $('#ap', d).checked ? parent : '', date: today() });
     await refresh(); d.close();

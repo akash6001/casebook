@@ -15,7 +15,7 @@ const command = c => { if (!c.file || c.missing || c.kind === 'folder') return '
 /** What a link is called: owner/repository on GitHub, or the last part of the address. */
 const linkName = l => { try { const u = new URL(/^https?:/i.test(l) ? l : 'https://' + l), p = u.pathname.split('/').filter(Boolean).map(decodeURIComponent); return /^(www\.)?github\.com$/i.test(u.hostname) && p[1] ? p.length > 4 && /^(blob|tree)$/.test(p[2]) ? p.at(-1) : `${p[0]}/${p[1].replace(/\.git$/, '')}` : p.at(-1) || u.hostname; } catch { return ''; } };
 
-/** What the lines at the top of a script from the Claude prompt say about it. */
+/** What the lines at the top of a script from the script prompt say about it. */
 const scriptHead = t => {
   const m = /^\s*(?:(?:`{3,}|~{3,})\w*\s*\n)?(?:#[^\n]*\n)*\s*(?:"""|''')([\s\S]*?)(?:"""|''')/.exec(t); if (!m) return {};
   const line = n => (new RegExp('^' + n + ':[ \\t]*(.+)$', 'mi').exec(m[1]) || [])[1]?.trim() || '', paper = line('Paper'), from = line('Data from'); if (!paper || !from) return {};
@@ -57,10 +57,14 @@ function codeBox({ code = null, category = '', done } = {}) {
 const shown = id => { if (location.hash.startsWith('#/code')) viewCode(new URLSearchParams({ code: id })); else location.hash = codeUrl(id); };
 /** Add from anywhere, then show it on the Code page. */
 export const addCode = (category = '') => codeBox({ category, done: shown });
-/** Files dropped on the page go straight in, each as its own entry. */
+/** One file, straight in as its own entry. Its id. */
+export const saveFile = async (f, category = '') => { const file = await upload(f), h = await about(f); return (await api('code', { file, title: h.title || f.name, category: category || h.category || '', text: h.text || '' })).id; };
+/** One link, called what the address says. Its id. */
+export const saveLink = async link => (await api('code', { link, title: linkName(link) || link, category: '', text: '' })).id;
+/** Files dropped on the page go straight in. */
 export const dropCode = guard(async (files, category = '') => {
   let id = '', n = 0;
-  try { for (const f of files) { const file = await upload(f), h = await about(f); id = (await api('code', { file, title: h.title || f.name, category: category || h.category || '', text: h.text || '' })).id; n++; } }
+  try { for (const f of files) { id = await saveFile(f, category); n++; } }
   finally { if (id) { await refresh(); shown(id); } }
   toast(plural(n, 'file') + ' added');
 });

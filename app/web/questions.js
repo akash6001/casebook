@@ -3,7 +3,7 @@ import { $, $$, S, ICON, api, askText, chipEditor, tagUrl, menu, dur, esc, guard
 import { activeId, ask, chain, drawTrail, follow, goBack, place, spotUrl } from './trail.js';
 import { noteCard, pasteNote, targetName } from './notes.js';
 import { termUrl } from './glossary.js';
-import { noteFormat, withFormat } from './claude.js';
+import { noteFormat, withFormat } from './prompts.js';
 import { videoUrl } from './videos.js';
 import { codeUrl } from './code.js';
 import { passage } from './reader.js';
@@ -16,7 +16,7 @@ export function questionTree(list, withPlace = false, num = null) {
   const ids = new Set(list.map(q => q.id)), kids = new Map();
   for (const q of list) { const k = ids.has(q.parent) && !loops(q) ? q.parent : ''; kids.set(k, [...(kids.get(k) || []), q]); }
   const draw = (k, seen) => `<ul class="tree">${(kids.get(k) || []).sort(inOrder).map(q => `<li><div class="qrow ${q.status}"><span class="mk" title="${q.status}">${mark[q.status]}</span>${num ? `<span class="qn">${num.get(q.id) || ''}</span>` : ''}<div><a class="t" href="#/question/${q.id}">${esc(q.title)}</a>
-    <span class="sub">${q.page ? `<a href="${spotUrl(q)}">p. ${q.page}</a>` : ''}${withPlace && place(q) && !q.page ? esc(place(q)) : ''}${S.notes.some(n => n.on === 'question:' + q.id) ? ' · Claude note' : ''}${q.answer ? ' · what I learned' : ''}</span></div></div>${kids.has(q.id) ? draw(q.id) : ''}</li>`).join('')}</ul>`;
+    <span class="sub">${q.page ? `<a href="${spotUrl(q)}">p. ${q.page}</a>` : ''}${withPlace && place(q) && !q.page ? esc(place(q)) : ''}${S.notes.some(n => n.on === 'question:' + q.id) ? ' · AI note' : ''}${q.answer ? ' · what I learned' : ''}</span></div></div>${kids.has(q.id) ? draw(q.id) : ''}</li>`).join('')}</ul>`;
   return kids.has('') ? draw('') : '';
 }
 const loops = q => { const seen = new Set(); for (let x = q; x; x = S.question.get(x.parent)) { if (seen.has(x.id)) return true; seen.add(x.id); } return false; };
@@ -48,7 +48,7 @@ export async function viewQuestion(id) {
       <div id="own"></div><div id="notes"></div><label class="f">Tags</label><div id="qt"></div></div>
     <div><div class="card answer"><h3>Look it up</h3>
         <label class="f" for="fq">In your papers and notes</label><input class="inp" type="search" id="fq" style="width:100%"><div id="fr"></div>
-        <span class="f">With Claude</span><div class="toolbar" style="margin:0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste Claude's note</button></div></div>
+        <span class="f">With AI</span><div class="toolbar" style="margin:0"><button class="btn" id="prompt">Copy a message</button><button class="btn" id="paste">Paste the AI's note</button></div></div>
       <div class="card" style="margin-top:12px"><h3>Follow-ups</h3><div id="fu"></div><input class="inp" id="fun" style="width:100%;margin-top:8px" placeholder="Add a follow-up, then Enter" aria-label="Add a follow-up" autocomplete="off"></div>
       ${q.visited.length ? `<div class="card" style="margin-top:12px"><h3>Papers you opened on the way</h3>${q.visited.map(k => S.paper.get(k)).filter(Boolean).map(x => `<div class="row"><a class="t" href="${paperUrl(x.id)}">${esc(x.meta.title)}</a></div>`).join('')}</div>` : ''}</div></div>`);
   ownWords($('#own'), { title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
@@ -66,7 +66,7 @@ export async function viewQuestion(id) {
   $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   noteFormat().catch(() => {});
-  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title), following the note format below.`, await noteFormat()), 'Copied. Paste it into any Claude chat.')));
+  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title), following the note format below.`, await noteFormat()), 'Copied. Paste it into any AI chat.')));
   $('#del').addEventListener('click', guard(() => trash('question', id, `“${short(q.title)}”`, '#/questions')));
   // look for the question's own words, and a short quoted passage's, in everything already here
   const stop = new Set('what why how does do did is are was were the a an of in on for to and or this that it with by from here there matter mean means work works use used when which who can could should would they their be about any between same different difference better best more most than then into like exactly actually called need needs happen happens one two using paper system'.split(' '));
@@ -112,9 +112,9 @@ const hitLine = (h, words) => {
   const ws = words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2).map(w => w.replace(/i[sz](e[ds]?|ing|ations?)$/, 'i')), s = (h.snippet || '').replace(/^…\s*/, '');
   const at = Math.min(...ws.map(w => s.toLowerCase().indexOf(w)).filter(i => i >= 0), s.length), from = at > 24 && at < s.length ? s.indexOf(' ', at - 24) + 1 : 0;
   const line = s.slice(from).split(/(\s+)/).map(x => ws.some(w => x.toLowerCase().includes(w)) ? `<b>${esc(x)}</b>` : esc(x)).join('');
-  return `<a class="hitline" href="${hitUrl(h)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? h.page ? `p. ${h.page}` : bookOr(h) : { note: 'Claude note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
+  return `<a class="hitline" href="${hitUrl(h)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? h.page ? `p. ${h.page}` : bookOr(h) : { note: 'AI note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
 };
 export const hit = h => {
-  const kind = { paper: bookOr(h) + (h.page ? `, page ${h.page}` : ''), note: 'Claude note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind], n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
+  const kind = { paper: bookOr(h) + (h.page ? `, page ${h.page}` : ''), note: 'AI note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind], n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
   return `<div class="row"><div class="grow"><a class="t" href="${hitUrl(h)}">${esc(title)}</a><small>${kind}${h.snippet ? ' · ' + esc(h.snippet) : ''}</small></div></div>`;
 };

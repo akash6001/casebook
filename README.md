@@ -22,14 +22,15 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, follow-ups are numbered under it (1, 1.1, 1.2), and a bar at the bottom takes you back to the line you left. Write down what you learned right there on the page. |
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference. Click it to go there, or to a figure, table or equation, then press **Back to page 4** to return to the same line. This works in PDFs that have these links. |
 | To find the papers around this one | A paper's **Related** tab lists what it cites, what has cited it since, and similar papers. The ones you have come first and open in one click, and the rest have an **Add** button. |
-| A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. Claude's words are purple and yours are green, so they never get mixed up. |
-| Claude's help ready to use inside the app | **Claude prompts** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any Claude chat. You can add your own prompts, and edit or hide any of them. |
+| A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. The AI's words are purple and yours are green, so they never get mixed up. |
+| AI help ready to use inside the app | **AI prompts** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any AI chat, such as Claude, ChatGPT or Gemini. You can add your own prompts, and edit or hide any of them. |
 | To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
 | To know what to learn before a paper | Tags label papers by topic. Mark a tag as a **prerequisite** on a paper, and the Tags page lists what comes up as prerequisite knowledge, starting with what the most papers need. |
+| To add something without choosing where it goes | **Add** is one box for everything. Drop files or paste text, and it sorts them: papers, videos, code, or an AI note. For plain words, it asks whether they are a question, a glossary term or a paper to find. |
 | All my papers in one place | Drop in PDFs, or paste arXiv links, DOIs, BibTeX or a whole reference list. Search covers papers, highlights, questions, terms, videos, code and notes together. |
 | Textbooks and manuals kept apart from papers | **Books** holds them in a folder for each subject. A paper can move to Books and back with its highlights, questions and notes, and Casebook asks about very long PDFs when you add them. Files dropped on the Books page, or on one of its folders, go there. |
 | Videos that explained something well | **Videos** keeps YouTube links in categories that open and close. The title fills itself in, a link that starts at a certain moment keeps it, and each one can have a note. |
-| Scripts and simulations worth keeping | **Code** keeps files and GitHub links in categories too, each with a note. Drop a file on the page to add it, then read it there or copy the command that runs it. A script written with the Claude prompt fills in its own title, category and note. |
+| Scripts and simulations worth keeping | **Code** keeps files and GitHub links in categories too, each with a note. Drop a file on the page to add it, then read it there or copy the command that runs it. A script written with that prompt fills in its own title, category and note. |
 | To see how long I spend reading | Statistics show time per day, per paper and on detours, with a square for each day of the last 26 weeks that gets darker the longer you read. The clock ignores a quick look at a paper and starts once you're actually reading. |
 
 ## A look around
@@ -42,9 +43,13 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 ![The Papers page in Casebook](docs/papers.png)
 
-**Ready messages for Claude,** which you can edit, hide or add to.
+**One box to add anything:** paste links or drop files, and each goes to the right page.
 
-![The Claude prompts page in Casebook](docs/prompts.png)
+![The Add box in Casebook, with a GitHub link, a video and an arXiv paper](docs/add.png)
+
+**Ready messages for any AI chat,** which you can edit, hide or add to.
+
+![The AI prompts page in Casebook](docs/prompts.png)
 
 The open paper in these pictures is made up for them. There's a light theme too.
 
@@ -77,9 +82,9 @@ cd casebook
 python3 desk.py
 ```
 
-It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later, run `git pull`.
+It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
 
-**Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste a Claude note, `?` help.
+**Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` help.
 
 ## Good to know
 
@@ -91,4 +96,4 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To update later
 
 ## Licence and credits
 
-MIT, see [LICENSE](LICENSE). Built with [Claude Code](https://claude.com/claude-code), using PDF.js, KaTeX, marked, highlight.js and the Geist fonts under their own licences.
+MIT, see [LICENSE](LICENSE). Built with [Claude Code](https://claude.com/claude-code), using PDF.js, KaTeX, marked, highlight.js and the Geist fonts under their own licences. The colours come from [Tokyo Night](https://github.com/tokyo-night/tokyo-night-vscode-theme) for VS Code.

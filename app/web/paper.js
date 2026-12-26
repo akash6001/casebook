@@ -1,4 +1,4 @@
-// One paper: overview, prerequisites, questions, and Claude's notes,
+// One paper: overview, prerequisites, questions, and AI notes,
 // beside the PDF.
 import { toBooks, toPapers } from './books.js';
 import { relatedPanel } from './related.js';
@@ -9,7 +9,7 @@ import { ask } from './trail.js';
 import { questionBox, questionList } from './qbox.js';
 import { noteCard, pasteNote } from './notes.js';
 import { paperTags } from './tags.js';
-import { claudeMenu, wireClaude } from './claude.js';
+import { promptMenu, wirePrompts } from './prompts.js';
 
 export const statusSelect = (p, cls = '') => `<select class="inp ${cls}" data-status="${p.id}" aria-label="Reading status">${['to-read', 'reading', 'read'].map(x => `<option value="${x}"${p.meta.status === x ? ' selected' : ''}>${STATUS[x]}</option>`).join('')}</select>`;
 export function wireStatus(el, then) { $$('[data-status]', el).forEach(s => s.addEventListener('change', guard(async () => { await api('paper', { key: s.dataset.status, meta: { status: s.value }, date: today() }, 'PUT'); await refresh(); toast('Marked as ' + STATUS[s.value].toLowerCase()); then?.(); }))); }
@@ -17,7 +17,7 @@ export async function viewPaper(key, params) {
   const d = await api('paper?key=' + encodeURIComponent(key)), m = d.meta;
   const before = S.paper.get(key)?.opened || '';  // the visit before this one
   api('opened?key=' + encodeURIComponent(key), {}, 'PUT').then(r => { const p = S.paper.get(key); if (p) p.opened = r.opened; }).catch(() => {});
-  let reader = null, tab = { first: 'tags', code: 'about' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
+  let reader = null, tab = { first: 'tags', code: 'about', claude: 'ai' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
   const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
      <h1>${esc(m.title)}</h1><p class="sub" style="margin:0 0 10px" title="${esc((m.authors || []).join('; '))}">${esc([authors(m.authors), m.year, m.venue].filter(Boolean).join(' · '))}${ext ? ' · ' + ext : ''}</p>
@@ -29,12 +29,12 @@ export async function viewPaper(key, params) {
   const notes = () => S.notes.filter(n => n.on === 'paper:' + key).sort((a, b) => b.id.startsWith('hub-') - a.id.startsWith('hub-') ? a.id.startsWith('hub-') - b.id.startsWith('hub-') : b.id.localeCompare(a.id)), qs = () => S.questions.filter(q => q.paper === key);
   const drawTabs = () => {
     const open = qs().filter(q => q.status === 'open').length;
-    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['claude', 'Claude', notes().length || ''], ...(d.book ? [] : [['related', 'Related', '']])]
+    $('#tabs').innerHTML = [['about', 'Notes', ''], ['tags', 'Tags', ''], ['questions', 'Questions', qs().length ? (open || '✓') : ''], ['ai', 'AI', notes().length || ''], ...(d.book ? [] : [['related', 'Related', '']])]
       .map(([k, t, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     $$('#tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
   };
   const show = t => { if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words here. Leave them?')) return; S.dirty = false; tab = t; drawTabs(); draw(); };
-  const draw = () => ({ about, first: tags, tags, questions, claude, related: () => relatedPanel(panel, key) }[tab] || about)();
+  const draw = () => ({ about, first: tags, tags, questions, ai, related: () => relatedPanel(panel, key) }[tab] || about)();
 
   const annotated = () => d.annotations.changed || (d.annotations.items || []).map(a => a.created || '').sort().pop() || '';
   function about() {
@@ -57,9 +57,9 @@ export async function viewPaper(key, params) {
   function questions() {
     qlist = questionList(panel, { key, ask: () => { const s = reader?.pos(); return { paper: key, page: s?.page || 0, y: s?.y || 0 }; }, show: q => q.page && reader ? reader.showQuestion(q) : questionBox(q.id, panel.getBoundingClientRect()), empty: d.hasPdf ? 'Or select a passage in the paper and choose “Ask about this”.' : '' });
   }
-  async function claude() {
-    panel.innerHTML = `${notes().length ? '' : '<p class="sub">Copy a message for Claude, then paste the note it writes here. It stays apart from your own words.</p>'}<div class="toolbar" style="margin:0 0 12px">${claudeMenu()}<button class="btn" id="paste">Paste a Claude note</button></div>`; wireClaude(panel, [key]); $('#paste').addEventListener('click', paste);
-    for (const n of notes()) { const box = document.createElement('div'); panel.append(box); await noteCard(box, n.id, { open: fresh ? n.id === fresh : notes().length === 1, changed: () => show('claude') }); }
+  async function ai() {
+    panel.innerHTML = `${notes().length ? '' : '<p class="sub">Copy a message for the AI, then paste the note it writes here. It stays apart from your own words.</p>'}<div class="toolbar" style="margin:0 0 12px">${promptMenu()}<button class="btn" id="paste">Paste an AI note</button></div>`; wirePrompts(panel, [key]); $('#paste').addEventListener('click', paste);
+    for (const n of notes()) { const box = document.createElement('div'); panel.append(box); await noteCard(box, n.id, { open: fresh ? n.id === fresh : notes().length === 1, changed: () => show('ai') }); }
   }
 
   $('#bib').addEventListener('click', guard(async () => copy(await api('bibtex?keys=' + key), 'BibTeX copied')));
@@ -70,7 +70,7 @@ export async function viewPaper(key, params) {
   $('#shelf').addEventListener('click', guard(async () => { if (clean() && await (d.book ? toPapers([key]) : toBooks([key]))) reopen(); }));
   $('#rst').addEventListener('click', () => resetTime(key)); $('#rsp').addEventListener('click', () => resetPapers([key]));
   $('#del').addEventListener('click', guard(() => trash('paper', key, `“${m.title}”, with its PDF and highlights`, d.book ? '#/books' : '#/papers')));
-  const paste = () => pasteNote({ paper: key, done: r => { if (r.on === 'paper:' + key) { fresh = r.id; show('claude'); } else drawTabs(); } });
+  const paste = () => pasteNote({ paper: key, done: r => { if (r.on === 'paper:' + key) { fresh = r.id; show('ai'); } else drawTabs(); } });
   const askHere = () => { if (reader) return reader.askPage(); const s = reader?.pos(); ask({ paper: key, page: s?.page || 0, y: s?.y || 0 }); };
   $('#askb')?.addEventListener('click', askHere);
   drawTabs(); draw();
