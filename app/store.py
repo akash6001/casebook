@@ -29,7 +29,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import biblio, related
+from . import answers, biblio, related
 from .notes import join_own, outside_code, parse_note, split_own
 
 FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
@@ -411,6 +411,17 @@ class Desk:
                 return k
         return None
 
+    def owned(self):
+        """A function that says which paper here is the one Semantic Scholar names, or ''."""
+        mine = {}
+        for k in self.ids("paper"):
+            m = self.read(self.path("paper", k))[0]
+            t = biblio.norm_title(m.get("title"))
+            for i in (str(m.get("doi") or "").lower(), re.sub(r"v\d+$", "", str(m.get("arxiv") or "")), t if len(t) > 8 else ""):
+                if i:
+                    mine.setdefault(i, k)
+        return lambda x: mine.get(x["doi"].lower()) or mine.get(x["arxiv"]) or mine.get(biblio.norm_title(x["title"])) or ""
+
     def related(self, key, again=False) -> dict:
         """What it cites, what cites it and what is like it, with the ones that are here marked."""
         self.need("paper", key)
@@ -430,15 +441,9 @@ class Desk:
             elif out["found"] and not out["failed"]:
                 self.dump(f, out)
         if out["found"]:
-            mine = {}
-            for k in self.ids("paper"):
-                m = self.read(self.path("paper", k))[0]
-                t = biblio.norm_title(m.get("title"))
-                for i in (str(m.get("doi") or "").lower(), re.sub(r"v\d+$", "", str(m.get("arxiv") or "")), t if len(t) > 8 else ""):
-                    if i:
-                        mine.setdefault(i, k)
+            have = self.owned()
             for name in related.LISTS:
-                l = [{**x, "have": mine.get(x["doi"].lower()) or mine.get(x["arxiv"]) or mine.get(biblio.norm_title(x["title"])) or ""} for x in out[name]]
+                l = [{**x, "have": have(x)} for x in out[name]]
                 out[name] = sorted((x for x in l if x["have"] != key), key=lambda x: not x["have"])
         return out
 
@@ -584,6 +589,8 @@ class Desk:
                 "y": str(round(float(b.get("y") or 0), 4)), "rects": "; ".join(" ".join(map(str, r)) for r in self.rects(b.get("rects"))), "quote": re.sub(r"\s+", " ", str(b.get("quote") or "")).strip()[:600],
                 "place": b.get("place") or "", "parent": b.get("parent") or "", "visited": [], "tags": [],
                 "created": b.get("date") or time.strftime("%Y-%m-%d"), "asked": f"{time.time():.3f}", "closed": ""}, "\n" + str(b.get("answer") or "")))
+            if b.get("parent") and b.get("paper"):  # asked in a paper while following another question, so that paper was read for it
+                self.edit_question(b["parent"], {"visit": b["paper"]})
         return i
 
     def edit_question(self, i, b):
@@ -599,9 +606,75 @@ class Desk:
             if b["visit"] in q["visited"] or b["visit"] == q["paper"]:
                 return
             ch["visited"] = q["visited"] + [b["visit"]]
+            if b.get("undo"):
+                self.credit(i, b["visit"], True)
+        if "unvisit" in b:
+            ch["visited"] = [k for k in self.question(i)["visited"] if k != b["unvisit"]]
+            self.credit(i, b["unvisit"], False)
         if "tags" in b:
             ch["tags"] = list(dict.fromkeys(self.tag_name(t) for t in as_list(b["tags"])))
         self.edit("question", i, ch, b.get("answer"), b.get("base"))
+
+    def credit(self, i, key, on: bool):
+        """Count the time spent on a paper towards a question, or no longer.  The paper keeps its time either way."""
+        old, new = ("off", "question") if on else ("question", "off")
+        with self.lock:
+            for p in self.logs():
+                log, changed = self.json(p, {}), False
+                for s in log.values():
+                    if s.get("paper") == key and s.get(old) == i:
+                        s[new], changed = s.pop(old), True
+                if changed:
+                    self.dump(p, log)
+
+    # ----- finding what helps with a question -----
+    def helpful(self, i, typed="") -> dict:
+        """What is here that could help answer a question, the best first, and the words that were looked for.
+        typed: the person's own choice of words."""
+        q, docs = self.question(i), []
+        papers = {k: self.paper(k) for k in self.ids("paper")}
+        for k, p in papers.items():
+            m = p["meta"]
+            docs.append(answers.Doc("paper", k, m["title"], self.folded_text(k) if p["hasPdf"] else fold(p["body"]), fold(m["title"]), p["hasPdf"]))
+        short = [("question", x["id"], x["title"], x["answer"]) for x in map(self.question, self.ids("question")) if x["id"] != i and x["answer"]]
+        short += [("note", x["id"], x["title"], x["claude"] + "\n" + x["own"]) for x in map(self.note, self.ids("note")) if x["on"] != f"question:{i}"]
+        short += [("tag", x["id"], x["title"], x["text"]) for x in map(self.tag, self.ids("tag")) if x["text"]]
+        short += [("term", x["id"], x["title"], x["aka"] + ". " + x["text"]) for x in map(self.term, self.ids("term"))]
+        short += [("video", x["id"], x["title"], x["text"]) for x in self.videos()] + [("code", x["id"], x["title"], x["text"]) for x in self.codes()]
+        docs += [answers.Doc(kind, x, t, fold(body), fold(t)) for kind, x, t, body in short]
+
+        def forms(w):
+            return tuple(dict.fromkeys(answers.stem(s) for s in spellings(w)))
+        if typed.strip():
+            words = answers.words_in(fold(typed)) or re.findall(r"\w+", fold(typed))
+            much = dict.fromkeys(words, answers.OWN)
+        else:
+            title, passage = answers.words_in(fold(q["title"])), answers.words_in(fold(q["quote"] or (self.question(q["parent"])["quote"] if q["parent"] and self.path("question", q["parent"]).exists() else "")))
+            field = papers[q["paper"]]["meta"]["tags"][:1] if q["paper"] in papers else []
+            words = answers.choose(docs, title, passage, answers.words_in(fold(" ".join(field))), forms)
+            much = {w: answers.OWN if w in title else answers.PASSAGE for w in words}
+        out, bodies = [], {(k, x): body for k, x, _, body in short}
+        for _, d, page in answers.rank(docs, much, forms, (q["paper"], q["page"]))[:60]:
+            text = bodies.get((d.kind, d.id)) if not d.long else (self.text_of(d.id).split("\f")[page - 1:page] or [""])[0]
+            if text is None:
+                text = papers[d.id]["body"]
+            out.append({"kind": d.kind, "id": d.id, "title": d.title, "page": page if d.long else 0, "snippet": answers.passage(text, words, forms, fold)})
+        return {"words": " ".join(words), "found": out}
+
+    def suggested(self, i, words=None) -> dict:
+        """Papers from Semantic Scholar for a question.  It is only asked when words are given; what it said is kept."""
+        q, f = self.question(i), self.root / ".cache" / "answers" / f"{self.check_id(i)}.json"
+        out = self.json(f, {})
+        if words is not None:
+            words = re.findall(r"[^\W_]+", words)[:12]
+            if not words:
+                raise ValueError("Type a word or two first.")
+            out = {**related.search(words), "asked": q["asked"]}
+            self.dump(f, out)
+        if not out or out.get("asked") != q["asked"]:  # another question had this name before
+            return {"list": None}
+        have = self.owned()
+        return {**out, "list": [{**x, "have": have(x)} for x in out["list"]]}
 
     # ----- tags -----
     # Papers, questions and notes carry their own tags.  A tag gets a file only once
@@ -1088,6 +1161,7 @@ class Desk:
         sid, day = str(b.get("sid", "")), str(b.get("day", ""))
         if not re.fullmatch(r"[a-z0-9]{6,24}", sid) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
             raise ValueError("bad session")
+        b = {k: v for k, v in b.items() if k != "off"}
         for k in ("paper", "question", "tag"):
             if b.get(k):
                 self.check_id(b[k])
@@ -1102,9 +1176,11 @@ class Desk:
             p = self.root / "reading" / f"log-{day[:7]}.json"
             log = self.json(p, {})
             old = log.get(sid, {})
+            if old.get("off") and old["off"] == b.get("question"):  # taken off that question while it was still being read
+                b = {**b, "question": "", "off": old["off"]}
             if secs > 0:
                 log[sid] = {"day": day, "secs": max(secs, old.get("secs", 0)),
-                            **{k: str(b[k]) for k in ("paper", "question", "tag") if b.get(k)},
+                            **{k: str(b[k]) for k in ("paper", "question", "tag", "off") if b.get(k)},
                             **({"pages": {k: max(v, old.get("pages", {}).get(k, 0)) for k, v in {**old.get("pages", {}), **pages}.items()}} if pages or old.get("pages") else {})}
                 self.dump(p, log)
             if b.get("paper") and b.get("page"):
@@ -1139,7 +1215,7 @@ class Desk:
 
             rd = self.root / "reading"
             if what & {"time", "progress"}:
-                for p in [p for p in sorted(rd.glob("log-*.json")) if re.fullmatch(r"log-\d{4}-\d{2}\.json", p.name)]:
+                for p in self.logs():
                     if keys is None:
                         save(p, move=True)
                         continue
@@ -1184,11 +1260,10 @@ class Desk:
         return str(keep)
 
     def sessions(self) -> list:
-        out = []
-        for p in sorted((self.root / "reading").glob("log-*.json")):
-            if re.fullmatch(r"log-\d{4}-\d{2}\.json", p.name):
-                out += list(self.json(p, {}).values())
-        return out
+        return [s for p in self.logs() for s in self.json(p, {}).values()]
+
+    def logs(self) -> list:
+        return [p for p in sorted((self.root / "reading").glob("log-*.json")) if re.fullmatch(r"log-\d{4}-\d{2}\.json", p.name)]
 
     # ----- everything at once, for the screens -----
     def state(self) -> dict:
@@ -1197,13 +1272,18 @@ class Desk:
         places = self.json(self.root / "reading" / "places.json", {})
         opened = self.json(self.root / "reading" / "opened.json", {})
         seen = self.json(self.root / "reading" / "pdf-trouble.json", {})
-        secs, pages = {}, {}
+        secs, pages, spent = {}, {}, {}
         for s in self.sessions():
             k = s.get("paper")
+            if k and s.get("question"):
+                x = spent.setdefault(s["question"], {})
+                x[k] = x.get(k, 0) + s["secs"]
             if k:
                 secs[k] = secs.get(k, 0) + s["secs"]
                 for n, v in s.get("pages", {}).items():
                     pages.setdefault(k, {})[n] = pages.get(k, {}).get(n, 0) + v
+        for x in questions:
+            x["spent"] = spent.get(x["id"], {})
         papers = []
         for k in self.ids("paper"):
             p = self.paper(k)

@@ -47,6 +47,8 @@ export function engaged() {
 }
 /** A click on the clock: start now, pause until the next click, or go on. */
 export function toggleClock() { if (!cur) return; if (cur.held) cur.held = false; else if (cur.reading) cur.held = true; if (!cur.reading) engaged(); tell(); }
+/** What time is being counted for right now, or null while just looking. */
+export const counting = () => cur?.reading && active() ? cur.what : null;
 export function onTick(f) { listeners.add(f); return () => listeners.delete(f); }
 const tell = () => listeners.forEach(f => f(!cur?.reading && !cur?.held ? 'looking' : active() ? 'on' : 'paused', cur ? cur.secs : 0, !!cur?.held));
 

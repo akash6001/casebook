@@ -20,6 +20,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | What I wanted | How the app does it |
 |---|---|
 | To follow a question without losing my place | Select a passage and ask about it. The question keeps its exact spot, and one click takes you back to the line you left. |
+| To find what answers a question | The question's page ranks your papers, books, videos and code by how well they fit it, and can look for papers you don't have. |
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference, or click it to go there and back. |
 | To find the papers around this one | **Related** lists what a paper cites, what cites it and similar papers, with why each one is there. |
 | A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
@@ -31,7 +32,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 ## A look around
 
-**One question, start to finish:** the passage that raised it, places to look it up, what you learned, and its follow-ups.
+**One question, start to finish:** the passage that raised it, what you learned, its follow-ups, and what could help you answer it.
 
 ![A question's page in Casebook](docs/question.png)
 
@@ -47,7 +48,16 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 ![The AI prompts page in Casebook](docs/prompts.png)
 
-The open paper in these pictures is made up for them. There's a light theme too.
+The open paper in these pictures, and what could help with its question, are made up for them. There's a light theme too.
+
+## Following a question
+
+Choose **Look into it now** on a question to start a detour. A bar at the bottom shows where you came from until you go back.
+
+- **What could help** looks through everything you have, using the words in its box. You can change them. PDFs are judged page by page, so each result opens on the right page.
+- **Find new papers** asks [Semantic Scholar](https://www.semanticscholar.org) for papers on the same words. There are links to search YouTube and Google Books for them too. Only those words are sent, and only when you click.
+- **Read for this question** lists the papers you read during the detour. A paper joins once the reading timer starts, not when you open it. If one doesn't belong, take it off with ×, and its time stops counting for the question.
+- **If you forget to go back,** the detour pauses after an hour without reading for it. Nothing is added while it's paused, and the question stays open with its place kept. Choose **Carry on** or **End it**.
 
 ## Finding related papers
 
@@ -108,7 +118,7 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, cho
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
-- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab, and to get a video's title from YouTube when you add one.
+- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab or for new papers when you press **Find new papers**, and to get a video's title from YouTube when you add one.
 - It never runs the files you keep under Code.
 - Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.
 

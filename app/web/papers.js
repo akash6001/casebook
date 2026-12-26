@@ -10,7 +10,7 @@ import { guessTitle, joined } from './pdftext.js';
 
 const tagOptions = () => '<option value="">Any tag</option>' + tagNames().map(t => `<option>${esc(t)}</option>`).join('');
 // what the list can be sorted by, and whether the first pick runs upwards
-const SORTS = { added: ['Date added', -1, 'Added'], opened: ['Last opened', -1, 'Opened'], annotated: ['Last annotated', -1, 'Annotated'], title: ['Title', 1], status: ['Status', 1], open: ['Open questions', -1], secs: ['Reading time', -1] };
+const SORTS = { added: ['Date added', -1, 'Added'], opened: ['Last opened', -1, 'Opened'], annotated: ['Last annotated', -1, 'Annotated'], title: ['Title', 1], open: ['Open questions', -1], secs: ['Reading time', -1] };
 const papersOnly = () => S.papers.filter(p => !p.book);
 export function viewPapers(params) {
   const st = JSON.parse(sessionStorage.getItem('pd.filter') || '{}'); if (params.get('tag')) st.tag = params.get('tag');
@@ -18,14 +18,14 @@ export function viewPapers(params) {
     <div class="libbar"><input id="fq" type="search" placeholder="Find by title, author or tag" aria-label="Find papers" value="${esc(st.q || '')}">
       <details class="menu stay" id="fm"><summary class="btn">Filter</summary><div class="pop"><div class="form"><label for="fs">Status</label><select id="fs"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
       <label for="ft">Tag</label><select id="ft">${tagOptions()}</select>
-      <label for="fr">Show</label><select id="fr"><option value="">Everything</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select></div></div></details><select id="fo" aria-label="Sort by">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">Sort: ${t.toLowerCase()}</option>`).join('')}</select><span class="chips" id="fa"></span><span class="sub" id="fc"></span></div>
+      <label for="fr">Show</label><select id="fr"><option value="">Everything</option><option value="open">Has open questions</option><option value="nopdf">No PDF yet</option><option value="fix">Needs a look</option></select></div></div></details><label class="sortby"><span class="sub">Sort by</span><select id="fo">${Object.entries(SORTS).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join('')}</select></label><span class="chips" id="fa"></span><span class="sub" id="fc"></span></div>
     <div class="bulkbar" id="bb" hidden><b id="bn"></b><input class="inp" id="bt" placeholder="Tag to add" aria-label="Tag to add"><label class="chk"><input type="checkbox" id="bf"> prerequisite</label><button class="btn pri" id="ba">Add tag</button><button class="btn" id="bc">Compare with AI</button><button class="btn" id="bs">Move to Books</button><button class="btn danger" id="br">Reset</button><button class="btn" id="bx">Untick all</button></div>
-    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th data-s="status"><button>Status</button></th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added" id="lastd"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
+    <table class="ltable"><thead><tr><th style="width:30px"><input type="checkbox" id="all" aria-label="Tick every paper in the list"></th><th data-s="title"><button>Title</button></th><th class="flat">Status</th><th data-s="open"><button>Questions</button></th><th data-s="secs"><button>Time</button></th><th data-s="added" id="lastd"><button>Added</button></th></tr></thead><tbody id="tb"></tbody></table>`, true);
   $('#fs').value = st.status || ''; $('#ft').value = st.tag || ''; $('#fr').value = st.show || '';
-  let sort = SORTS[st.sort] ? st.sort : 'added', dir = st.dir || -1, last = SORTS[sort][2] ? sort : 'added';
+  let sort = SORTS[st.sort] ? st.sort : 'added', dir = SORTS[st.sort] && st.dir || SORTS[sort][1], last = SORTS[sort][2] ? sort : 'added';
   // the last column shows the date that was sorted by most recently
   const heads = () => { if (SORTS[sort][2]) last = sort; const h = $('#lastd'); h.dataset.s = last; $('button', h).textContent = SORTS[last][2]; $('#fo').value = sort; $$('th[data-s]', el).forEach(x => x.setAttribute('aria-sort', x.dataset.s !== sort ? 'none' : dir > 0 ? 'ascending' : 'descending')); };
-  const val = p => ({ title: p.meta.title.toLowerCase(), status: { reading: 0, 'to-read': 1, read: 2 }[p.meta.status], open: p.open, secs: p.secs, opened: p.opened || '', annotated: p.annotated || '', added: String(p.meta.added || '') + p.id })[sort];
+  const val = p => ({ title: p.meta.title.toLowerCase(), open: p.open, secs: p.secs, opened: p.opened || '', annotated: p.annotated || '', added: String(p.meta.added || '') + p.id })[sort];
   const day = p => last === 'added' ? p.meta.added : p[last], ticked = new Set();
   const bar = () => { $('#bb').hidden = !ticked.size; $('#bn').textContent = plural(ticked.size, 'paper'); $('#all').checked = !!ticked.size && $$('[data-k]', el).every(c => c.checked); };
   const rows = () => {

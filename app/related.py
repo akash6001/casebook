@@ -1,4 +1,4 @@
-"""What a paper cites, what cites it, and papers like it, from Semantic Scholar.  Standard library only.
+"""What a paper cites, what cites it, papers like it, and papers on a question, from Semantic Scholar.  Standard library only.
 
 It needs no key.  People without one share a limit, so a request can be turned away for a moment: it is tried
 twice more, and what was found is kept in .cache/related/ so that opening the list again asks nothing.
@@ -118,6 +118,23 @@ def find(meta: dict) -> dict | None:
         if p.get("paperId") and biblio.norm_title(p.get("title")) == title:
             return p
     return None
+
+
+def search(words: list) -> dict:
+    """Papers that match a few words, the closest first.  Only these words are sent.  When nothing has them all, the last ones are left out."""
+    with _one:
+        for n in dict.fromkeys((len(words), min(3, len(words)), min(2, len(words)))):
+            q = {"query": " ".join(words[:n]), "limit": 20}
+            try:
+                got = ask("graph/v1/paper/search", **q, fields=FIELDS + ",tldr")
+            except urllib.error.HTTPError as e:
+                if e.code != 400:
+                    raise
+                got = ask("graph/v1/paper/search", **q, fields=FIELDS)  # it won't give the summaries, so take the papers without them
+            l = [{**t, "short": re.sub(r"\s+", " ", str((p.get("tldr") or {}).get("text") or "")).strip()} for p in (got or {}).get("data") or [] if (t := tidy(p))]
+            if l:
+                break
+    return {"words": " ".join(words), "used": " ".join(words[:n]), "at": time.strftime("%Y-%m-%dT%H:%M"), "list": l}
 
 
 def look_up(meta: dict) -> dict:
