@@ -417,9 +417,17 @@ class Desk:
         meta, f = self.paper(key)["meta"], self.root / ".cache" / "related" / f"{self.check_id(key)}.json"
         of = [str(meta.get(k) or "") for k in ("doi", "arxiv", "title")]
         out = self.json(f, {})
-        if again or out.get("of") != of or not out.get("found"):
-            out = {**related.look_up(meta), "of": of}
-            if out["found"] and not out["failed"]:
+        old = out if out.get("found") and out.get("of") == of and out.get("v", 1) < related.VERSION else None
+        if again or old or out.get("of") != of or not out.get("found"):
+            try:
+                out = {**related.look_up(meta), "of": of}
+            except (related.Busy, OSError, ValueError):
+                if again or not old:
+                    raise
+                out = {"found": False}
+            if old and not again and (not out["found"] or out["failed"]):
+                out = {**old, "old": True}  # better than nothing until it answers
+            elif out["found"] and not out["failed"]:
                 self.dump(f, out)
         if out["found"]:
             mine = {}
@@ -433,6 +441,21 @@ class Desk:
                 l = [{**x, "have": mine.get(x["doi"].lower()) or mine.get(x["arxiv"]) or mine.get(biblio.norm_title(x["title"])) or ""} for x in out[name]]
                 out[name] = sorted((x for x in l if x["have"] != key), key=lambda x: not x["have"])
         return out
+
+    def summaries(self, key) -> dict:
+        """One line on each related paper, looked up once and kept with its lists."""
+        self.need("paper", key)
+        f = self.root / ".cache" / "related" / f"{self.check_id(key)}.json"
+        r = self.json(f, {})
+        if r.get("v") != related.VERSION:
+            return {}
+        if "short" not in r:
+            short = related.summaries(r)
+            now = self.json(f, {})
+            if now.get("at") == r["at"]:
+                self.dump(f, {**now, "short": short})
+            return short
+        return r["short"]
 
     def add_paper(self, meta: dict, pdf: Path | None = None, pdf_url: str | None = None) -> dict:
         meta = {k: v for k, v in meta.items() if not k.startswith("_") and k != "bibkey"}

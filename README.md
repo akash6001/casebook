@@ -21,7 +21,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 |---|---|
 | To follow a question without losing my place | Select a passage and ask about it. The question remembers its exact spot, follow-ups are numbered under it (1, 1.1, 1.2), and a bar at the bottom takes you back to the line you left. Write down what you learned right there on the page. |
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference. Click it to go there, or to a figure, table or equation, then press **Back to page 4** to return to the same line. This works in PDFs that have these links. |
-| To find the papers around this one | A paper's **Related** tab lists what it cites, what has cited it since, and similar papers. The ones you have come first and open in one click, and the rest have an **Add** button. |
+| To find the papers around this one | A paper's **Related** tab lists what it cites, what has cited it since, and similar papers, with the sentence that cites each one and a one-line summary. The ones you have come first and open in one click, and the rest have an **Add** button. |
 | A standard way to keep what AI explains | One research-note format, with the same sections in the same order every time. Paste a note and the app files it under the right paper, question or tag. The AI's words are pink and yours are green, so they never get mixed up. |
 | AI help ready to use inside the app | **AI prompts** has five ready messages: summarise a paper and what to know before it, compare papers, review one critically, write a script for one of its results, or save a chat as a note. They are filled in with the papers you pick and carry their own instructions, so they work in any AI chat, such as Claude, ChatGPT or Gemini. You can add your own prompts, and edit or hide any of them. |
 | To remember what terms and abbreviations mean | Select one in a paper and add it to the glossary with its meaning. Select it again in any paper to see what it means. |
@@ -61,15 +61,19 @@ Open a paper's **Related** tab to see the papers around it, in three lists from 
 - **Cited by:** the papers that have cited it since.
 - **Similar:** up to 20 computer science papers that Semantic Scholar suggests.
 
-![The Related tab beside an open paper, with two papers marked "You have it" and the others with an Add button](docs/related.png)
+![The Related tab beside an open paper, showing for each paper the sentence that cites it and a one-line AI summary, with key citations marked](docs/related.png)
 
-**What comes first:** papers you already have are at the top of every list, and a click opens them. After those, **Cites** and **Cited by** go from the most cited to the least, among the first 1,000 papers Semantic Scholar sends. **Similar** keeps Semantic Scholar's own order.
+**Why a paper is there:** under each paper in **Cites** and **Cited by** is the sentence that cites it, and whether that was for background, method or results. Click the line to read it in full, with any other sentences that cite the same paper. Semantic Scholar can only show this when it has the full text, so some papers have none.
+
+**What it's about:** a line marked **AI** is a one-line summary written by Semantic Scholar's AI. It helps you decide what to open, but it can be wrong, and not every paper has one. In very long lists, only the papers near the top get one.
+
+**What comes first:** papers you already have are at the top of every list, and a click opens them. In **Cites** and **Cited by**, the ones marked **Key citation** come next. Those are the citations Semantic Scholar thinks shaped the citing paper most. The rest go from the most cited to the least, among the first 1,000 papers Semantic Scholar sends. **Similar** keeps Semantic Scholar's own order.
 
 **Saved lists:** once all three lists have loaded, Casebook keeps them, so the tab opens straight away next time, even offline. Choose **Look again** to get newer ones.
 
-**If it doesn't load:** you don't need a key, but everyone without one shares the same limit, so Semantic Scholar is sometimes too busy to answer. Casebook tries twice more by itself. If you still see **Try again**, wait a minute and press it. It can take a few tries.
+**If it doesn't load:** you don't need a key, but everyone without one shares the same limit, so Semantic Scholar is sometimes too busy to answer. Casebook tries twice more by itself. If you still see **Try again**, wait a minute and press it. It can take a few tries. The summaries load after the lists, so the lists show even when the summaries don't.
 
-It finds the paper by its arXiv ID or DOI, or else by its exact title. If it can't, add the ID or DOI under **Edit details**. The papers in this picture are made up too.
+It finds the paper by its arXiv ID or DOI, or else by its exact title. If it can't, add the ID or DOI under **Edit details**. The papers, sentences and summaries in this picture are made up too.
 
 ## How Casebook compares
 

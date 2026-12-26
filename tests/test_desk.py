@@ -742,6 +742,7 @@ class Related(DeskCase):
 
         def get(url, *a, **k):
             self.asked.append(url)
+            self.sent = k.get("data")
             if self.busy:
                 self.busy -= 1
                 raise urllib.error.HTTPError(url, 429, "busy", {}, None)
@@ -780,6 +781,59 @@ class Related(DeskCase):
         self.assertFalse(list((self.d.root / ".cache/related").glob("*")))  # so that opening it again retries
         other = self.paper(title="Something else entirely")
         self.assertEqual(self.call("related?key=" + other)["found"], False)  # a near match isn't it
+
+
+    def test_how_a_paper_is_cited(self):
+        k, x = self.paper(title="Flying small robots"), self.web["me/references"]["data"]
+        x[0].update(isInfluential=True, intents=["methodology"], contexts=["We follow  [1].", "As in [1]."], contextsWithIntent=[{"context": "As in [1].", "intents": None}, {"context": "We follow [1].", "intents": ["methodology"]}])
+        x[2].update(isInfluential=False, intents=None, contexts=None, contextsWithIntent=None)
+        x[3].update(intents=["background", "result", "new kind"], contexts=["See [3]."])
+        r = self.call("related?key=" + k)
+        self.assertEqual([(c["title"], c["key"], c["why"]) for c in r["cites"]], [("Seldom cited paper", True, ["method"]), ("Often cited paper", False, []), ("One that is here", False, ["background", "results"])])
+        self.assertEqual(r["cites"][0]["said"], [{"text": "We follow [1].", "why": ["method"]}, {"text": "As in [1].", "why": []}])  # once each, the clearest first
+        self.assertEqual((r["cites"][1]["said"], r["cites"][2]["said"]), ([], [{"text": "See [3].", "why": []}]))
+        self.assertEqual([("contexts" in u, "tldr" in u) for u in self.asked], [(False, False), (True, False), (True, False), (False, False)])  # nothing extra is asked for
+
+    def test_lists_without_the_details(self):
+        k, get = self.paper(title="Flying small robots"), biblio._get
+
+        def refuse(url, *a, **q):
+            if "contexts" in url:
+                raise urllib.error.HTTPError(url, 400, "no such field", {}, None)
+            return get(url, *a, **q)
+        biblio._get = refuse
+        r = self.call("related?key=" + k)
+        self.assertEqual((len(r["cites"]), r["failed"], r["cites"][0]["said"]), (3, [], []))
+
+    def test_summaries(self):
+        k = self.paper(title="Flying small robots")
+        self.assertEqual(self.call("related_summaries?key=" + k), {"short": {}})  # no lists yet: nothing is asked
+        self.assertFalse(self.asked)
+        self.assertNotIn("short", self.call("related?key=" + k))
+        self.busy = 99
+        self.assertIn("summaries", self.fails(400, "related_summaries?key=" + k))
+        self.busy, self.web["paper/batch"] = 0, [{"paperId": "b", "tldr": {"model": "m", "text": " Says  it all. "}}, None, {"paperId": "a", "tldr": None}]
+        self.assertEqual(self.call("related_summaries?key=" + k), {"short": {"b": "Says it all."}})
+        self.assertEqual(json.loads(self.sent), {"ids": ["b", "d", "a", "c"]})  # the top of each list first
+        n = len(self.asked)
+        self.assertEqual((self.call("related_summaries?key=" + k)["short"], self.call("related?key=" + k)["short"], len(self.asked)), ({"b": "Says it all."}, {"b": "Says it all."}, n))  # kept
+        self.assertEqual(len(related.summaries({"cites": [{"id": str(i)} for i in range(900)], "citedBy": [], "similar": []})) <= 3 and len(json.loads(self.sent)["ids"]), 500)
+
+    def test_lists_saved_before_the_details(self):
+        k = self.paper(title="Flying small robots")
+        self.call("related?key=" + k)
+        f = next((self.d.root / ".cache/related").glob("*.json"))
+        old = json.loads(f.read_text())
+        del old["v"]
+        old["cites"] = [{a: b for a, b in x.items() if a not in ("key", "why", "said")} for x in old["cites"]]
+        f.write_text(json.dumps(old))
+        self.busy = 99
+        r = self.call("related?key=" + k)
+        self.assertEqual((r["old"], len(r["cites"])), (True, 3))  # busy: the saved ones are still shown
+        self.assertIn("Try again", self.fails(400, f"related?key={k}&again=1"))
+        self.busy = 0
+        r = self.call("related?key=" + k)
+        self.assertEqual(("old" in r, r["cites"][0]["said"], json.loads(f.read_text())["v"]), (False, [], related.VERSION))
 
 
 class Papers(DeskCase):

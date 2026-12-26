@@ -1,9 +1,14 @@
 // The Related tab of a paper: what it cites, what cites it, and papers like it.
-// Semantic Scholar is asked when the tab is opened, and the answer is kept.
+// Semantic Scholar is asked when the tab is opened, and the answer is kept.  The one-line summaries are asked for
+// once the lists are on the page, and slip in under each paper when they come.
 import { $, $$, api, authors, esc, guard, paperUrl, refresh, toast, when } from './ui.js';
 import { lookup } from './papers.js';
 
 const LISTS = [['cites', 'Cites'], ['citedBy', 'Cited by'], ['similar', 'Similar']], STEP = 10;
+const why = l => { const t = (l || []).join(', ') || 'cited'; return t[0].toUpperCase() + t.slice(1); };
+const KEY = { cites: 'Semantic Scholar counts this among the works that shaped this paper most', citedBy: 'Semantic Scholar thinks this paper shaped that one' };
+// Why it is there: the sentence that cites it on one line, and all of them when opened.
+const said = x => !x.said?.length ? x.why?.length ? `<p class="how"><b>${why(x.why)}</b></p>` : '' : `<details class="how"><summary><b>${why(x.why)}</b> <span>“${esc(x.said[0].text)}”</span></summary>${x.said.map(s => `<p>${s.why.length && x.said.length > 1 ? `<b>${why(s.why)}</b> ` : ''}“${esc(s.text)}”</p>`).join('')}</details>`;
 const num = n => n.toLocaleString('en-US');
 const link = x => x.arxiv ? 'https://arxiv.org/abs/' + x.arxiv : x.doi ? 'https://doi.org/' + x.doi : 'https://www.semanticscholar.org/paper/' + encodeURIComponent(x.id);
 
@@ -15,15 +20,35 @@ export async function relatedPanel(el, key, again = false) {
   if (!here.isConnected) return;  // another tab is open by now
   if (!r.found) { el.innerHTML = '<p class="sub">Semantic Scholar doesn\'t have this paper. If its DOI or arXiv id is missing, add it under Edit details and try again.</p><button class="btn" data-again>Try again</button>'; return $('[data-again]', el).addEventListener('click', () => relatedPanel(el, key, true)); }
   el.innerHTML = `${LISTS.map(([k, t]) => `<details class="rel" data-l="${k}"${k === 'cites' ? ' open' : ''}><summary><b>${t}</b>${r.failed.includes(k) ? '' : `<span class="sub">${num(Math.max(r.total[k] || 0, r[k].length))}</span>`}</summary><div></div></details>`).join('')}
-    <p class="sub" style="margin:14px 0 0">From <a href="https://www.semanticscholar.org/paper/${encodeURIComponent(r.id)}" target="_blank" rel="noopener noreferrer">Semantic Scholar</a>, ${esc(when(r.at).toLowerCase())}. <button class="lnk" data-again>Look again</button></p>`;
+    ${r.old ? '<p class="sub" style="margin:14px 0 0">These lists were saved earlier and don\'t show how each paper is cited. Semantic Scholar didn\'t answer just now, so choose “Look again” in a minute.</p>' : ''}
+    <p class="sub" id="relai" role="status" style="margin:14px 0 0" hidden></p>
+    <p class="sub" style="margin:14px 0 0">From <a href="https://www.semanticscholar.org/paper/${encodeURIComponent(r.id)}" target="_blank" rel="noopener noreferrer">Semantic Scholar</a>, ${esc(when(r.at).toLowerCase())}. <button class="lnk" data-again>Look again</button>${r.old ? '' : '<br>Its key citations and reasons are worked out by software, so some can be wrong or missing.'}</p>`;
   $('[data-again]', el).addEventListener('click', () => relatedPanel(el, key, true));
   for (const [k] of LISTS) list($(`[data-l=${k}] > div`, el), k, STEP);
+  if (!r.old && !r.failed.length) summaries();
+
+  async function summaries() {
+    const p = $('#relai', el), say = h => { p.hidden = !h; p.innerHTML = h; };
+    if (!r.short) {
+      say('Getting the one-line summaries…');
+      try { r.short = (await api(`related_summaries?key=${encodeURIComponent(key)}`)).short; }
+      catch { say('The one-line summaries didn\'t load. <button class="lnk">Get the summaries</button>'); return $('button', p).addEventListener('click', summaries); }
+      if (!p.isConnected) return;
+    }
+    say(Object.keys(r.short).length ? '<b class="ai">AI</b> marks a one-line summary written by Semantic Scholar\'s AI. It can be wrong.' : '');
+    $$('.rel .row', el).forEach(summary);
+  }
+  function summary(row) {
+    const t = r.short?.[r[row.closest('.rel').dataset.l][+row.dataset.i].id];
+    if (t && !$('.tldr', row)) $('.grow', row).insertAdjacentHTML('beforeend', `<p class="tldr"><b class="ai">AI</b> ${esc(t)}</p>`);
+  }
 
   function list(box, k, most) {
     const l = r[k], total = r.total[k] || 0;
     if (r.failed.includes(k)) { box.innerHTML = '<p class="sub">This list didn\'t load. Choose “Look again” in a minute.</p>'; return; }
     if (!l.length) { box.innerHTML = `<p class="sub">${total ? k === 'cites' ? 'The publisher doesn\'t share this list.' : 'Semantic Scholar didn\'t name any of them.' : 'None listed yet.'}</p>`; return; }
-    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">The most cited of the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => `<div class="row" data-i="${i}"><div class="grow"><a class="t" href="${esc(x.have ? paperUrl(x.have) : link(x))}"${x.have ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(x.title)}</a><small>${[esc([authors(x.authors), x.year].filter(Boolean).join(' ')), x.count && `cited ${num(x.count)} ${x.count === 1 ? 'time' : 'times'}`].filter(Boolean).join(' · ')}</small></div>${x.have ? '<span class="pill">You have it</span>' : `<button class="btn sm" data-add aria-label="Add ${esc(x.title)}">Add</button>`}</div>`).join('')}${l.length > most ? `<button class="btn sm" data-more style="margin-top:8px">Show ${Math.min(l.length - most, most === STEP ? 40 : 100)} more</button>` : ''}`;
+    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">Key citations first, then the most cited, from the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => `<div class="row" data-i="${i}"><div class="grow"><a class="t" href="${esc(x.have ? paperUrl(x.have) : link(x))}"${x.have ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(x.title)}</a><small>${[x.key && `<b class="key" title="${KEY[k]}">Key citation</b>`, esc([authors(x.authors), x.year].filter(Boolean).join(' ')), x.count && `cited ${num(x.count)} ${x.count === 1 ? 'time' : 'times'}`].filter(Boolean).join(' · ')}</small>${said(x)}</div>${x.have ? '<span class="pill">You have it</span>' : `<button class="btn sm" data-add aria-label="Add ${esc(x.title)}">Add</button>`}</div>`).join('')}${l.length > most ? `<button class="btn sm" data-more style="margin-top:8px">Show ${Math.min(l.length - most, most === STEP ? 40 : 100)} more</button>` : ''}`;
+    $$('.row', box).forEach(summary);
     $('[data-more]', box)?.addEventListener('click', () => list(box, k, most + (most === STEP ? 40 : 100)));
     $$('[data-add]', box).forEach(b => b.addEventListener('click', guard(async () => {
       const x = l[+b.closest('.row').dataset.i]; b.disabled = true; b.textContent = 'Adding…';
