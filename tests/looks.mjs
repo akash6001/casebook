@@ -25,7 +25,7 @@ await Promise.all(['light', 'dark'].map(async mode => {
   const cx = await b.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: mode }), p = await cx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => ok(false, mode + ' error ' + e.message));
   await p.goto(BASE); await p.evaluate(() => { localStorage.setItem('pd.skin', 'blueprint'); localStorage.setItem('pd.mode', 'auto'); localStorage.setItem('pd.narrow', '1'); }); await p.reload(); await p.waitForSelector('body[data-ready]');
   ok(await p.evaluate(() => !localStorage.getItem('pd.skin') && !localStorage.getItem('pd.mode')), 'old theme settings are cleared'); const bg = () => p.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  ok(await bg() === (mode === 'light' ? 'rgb(246, 246, 244)' : 'rgb(21, 22, 25)'), mode + ' follows the computer: ' + await bg());
+  ok(await bg() === (mode === 'light' ? 'rgb(246, 246, 244)' : 'rgb(10, 10, 11)'), mode + ' follows the computer: ' + await bg());
   const rel = (n, have = '') => ({ id: 'r' + n, title: 'A related paper with a rather long title, number ' + n, authors: ['Sample, Ada', 'Example, Bo'], year: 2020, doi: '', arxiv: '', count: 1200 - n, have });
   await p.route('**/api/related?*', r => r.fulfill({ json: { found: true, id: 'me', at: '2026-12-25T10:00', failed: [], total: { cites: 12, citedBy: 5234 }, cites: [rel(1, K), ...Array.from({ length: 11 }, (_, i) => rel(i + 2))], citedBy: [rel(20)], similar: [] } }));
   for (const [n, h] of Object.entries(pages)) {
@@ -44,7 +44,7 @@ await Promise.all(['light', 'dark'].map(async mode => {
     ok(!bad, `${mode} ${h}${x.id} highlight: ${bad}`);
   }
   if (mode === 'light') {
-    await p.goto(BASE + '/#/desk'); await p.waitForTimeout(300); await p.click('#theme'); ok(await bg() === 'rgb(21, 22, 25)', 'switch to dark'); await p.reload(); await p.waitForTimeout(400); ok(await bg() === 'rgb(21, 22, 25)', 'dark is remembered'); await p.click('#theme'); ok(await p.evaluate(() => !localStorage.getItem('pd.mode')), 'back to light');
+    await p.goto(BASE + '/#/desk'); await p.waitForTimeout(300); await p.click('#theme'); ok(await bg() === 'rgb(10, 10, 11)', 'switch to dark'); await p.reload(); await p.waitForTimeout(400); ok(await bg() === 'rgb(10, 10, 11)', 'dark is remembered'); await p.click('#theme'); ok(await p.evaluate(() => !localStorage.getItem('pd.mode')), 'back to light');
     // keyboard only: open the Add menu, choose a question, type it, send it, come back out
     await p.focus('#addm summary'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await p.waitForSelector('#aq'); await p.screenshot({ path: `${SHOTS}/light-ask.png` }); await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok(!await p.$('dialog'), 'Escape closes a dialog');
     await p.keyboard.press('?'); await p.waitForSelector('dialog .steps'); await p.screenshot({ path: `${SHOTS}/light-help.png` }); ok(!(await p.evaluate(audit)).low.length, 'help contrast'); await p.keyboard.press('Escape');
