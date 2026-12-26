@@ -1,6 +1,5 @@
-// Statistics from the reading clock, your questions and your tags.
-import { S, api, dur, esc, paperUrl, plural, setMain, today, tagUrl } from './ui.js';
-import { waiting } from './tags.js';
+// Statistics from the reading clock and your questions.
+import { S, api, dur, esc, paperUrl, plural, setMain, today } from './ui.js';
 
 const shift = (day, n) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
 /** Pure numbers, so they can be tested. A session on a question, or on a paper opened from one, is detour time. */
@@ -34,7 +33,7 @@ export async function viewStats() {
   const answered = S.questions.filter(q => q.status === 'answered'), open = S.questions.filter(q => q.status === 'open').sort((a, b) => a.created.localeCompare(b.created));
   const waits = answered.filter(q => q.closed && q.created).map(q => (Date.parse(q.closed) - Date.parse(q.created)) / 864e5).sort((a, b) => a - b), med = waits.length ? waits[waits.length >> 1] : null;
   const pages = S.papers.reduce((n, p) => n + Object.values(p.pages).filter(x => x >= 20).length, 0);
-  const top = S.papers.filter(p => p.secs).sort((a, b) => b.secs - a.secs).slice(0, 8), gaps = S.tags.filter(t => waiting(t).length).sort((a, b) => waiting(b).length - waiting(a).length).slice(0, 6);
+  const top = S.papers.filter(p => p.secs).sort((a, b) => b.secs - a.secs).slice(0, 8);
   const num = (b, l) => `<div class="card"><b>${b}</b><span>${l}</span></div>`, nice = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const slow = S.papers.flatMap(p => Object.entries(p.pages).map(([n, x]) => ({ p, n: +n, x }))).filter(x => x.x >= 120).sort((a, b) => b.x - a.x).slice(0, 6);
   setMain(`<h1>Statistics</h1><p class="lede">${s.total ? 'Only reading counts: a quick look at a paper isn\'t recorded, and the clock pauses when you stop.' : 'Nothing to count yet. Open a paper and this fills itself in.'}</p>
@@ -43,8 +42,7 @@ export async function viewStats() {
       <div class="xl"><span>${nice(range[0])}</span><span class="key"><i style="background:var(--teal)"></i>reading<i style="background:var(--gold)"></i>detours</span><span>today · top of chart ${dur(max)}</span></div>
       ${s.total ? `<p class="sub" style="margin:10px 0 0">Detours take ${Math.round(s.detour / s.total * 100)}% of your time.</p>` : ''}</div></div>
     <div class="two even" style="margin-top:14px"><div class="card"><h3>Time per paper</h3>${top.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><div class="pbar" style="margin-top:5px"><i style="width:${p.secs / top[0].secs * 100}%"></i></div></div><span class="sub">${dur(p.secs)}</span></div>`).join('') || '<p class="sub">Open a paper and this fills itself in.</p>'}</div>
-    <div><div class="card"><h3>Most common prerequisites</h3>${gaps.map(c => `<div class="row"><div class="grow"><a class="t" href="${tagUrl(c.title)}">${esc(c.title)}</a></div><span class="sub">${plural(waiting(c).length, 'unfinished paper')}</span></div>`).join('') || '<p class="sub">None right now.</p>'}</div>
-      <div class="card" style="margin-top:12px"><h3>Pages that took the longest</h3>${slow.map(x => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(x.p.id, x.n)}">${esc(x.p.meta.title)}, p. ${x.n}</a></div><span class="sub">${dur(x.x)}</span></div>`).join('') || '<p class="sub">Pages over 2 minutes show up here.</p>'}</div>
+    <div><div class="card"><h3>Pages that took the longest</h3>${slow.map(x => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(x.p.id, x.n)}">${esc(x.p.meta.title)}, p. ${x.n}</a></div><span class="sub">${dur(x.x)}</span></div>`).join('') || '<p class="sub">Pages over 2 minutes show up here.</p>'}</div>
       <div class="card" style="margin-top:12px"><h3>Questions open the longest</h3>${open.slice(0, 5).map(q => `<div class="row"><div class="grow"><a class="t" href="#/question/${q.id}">${esc(q.title)}</a></div><span class="sub">since ${nice(q.created)}</span></div>`).join('') || '<p class="sub">No open questions.</p>'}</div></div></div>
     <p class="sub" style="margin-top:16px">When the timer starts and pauses is in <a href="#/settings">Settings</a>.</p>`);
 }

@@ -1114,12 +1114,12 @@ class Desk:
                                            "at": time.strftime("%Y-%m-%dT%H:%M")}
                 self.dump(pp, places)
 
-    RESETS = {"time", "progress", "highlights", "questions", "notes", "claude"}
+    RESETS = {"time", "status", "progress", "highlights", "questions", "notes", "claude"}
 
     def reset(self, keys, what) -> str:
         """Start papers over. The PDF, details and tags stay, and what is cleared is kept in .trash.
         "time" is the reading time and the page you were on, so the paper no longer counts as started.
-        "progress" is that, when it was opened, and any status. keys=None clears the time of everything."""
+        "status" puts it back to To read. "progress" is both, and when it was opened. keys=None clears the time of everything."""
         what = set(what)
         if not what or what - self.RESETS or (keys is None and what != {"time"}):
             raise ValueError("nothing to reset")
@@ -1173,9 +1173,9 @@ class Desk:
                 p = self.path("paper", k)
                 if "highlights" in what:
                     save(p.with_name("annotations.json"), move=True)
-                if what & {"notes", "progress"}:
+                if what & {"notes", "status", "progress"}:
                     save(p)
-                    m = {"status": "to-read", "finished": ""} if "progress" in what else {}
+                    m = {"status": "to-read", "finished": ""} if what & {"status", "progress"} else {}
                     body = None
                     if "notes" in what:
                         ab = re.search(r"(?ms)^## Abstract\s*\n.*?(?=^## |\Z)", self.paper(k)["body"])

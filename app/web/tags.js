@@ -19,12 +19,13 @@ async function remove(t) {
 }
 export function viewTags() {
   const el = setMain(`<h1>Tags</h1><p class="lede">Label papers to find them again, and mark the ones that are prerequisite knowledge for a paper.</p>
-    ${S.tags.length ? '<div class="toolbar"><input class="inp" id="tf" type="search" placeholder="Find a tag" aria-label="Find a tag"></div><div id="tl"></div>' : '<p class="sub">No tags yet. Open a paper and choose its Tags tab, or tick several papers on the Papers page to tag them together.</p>'}`);
+    ${S.tags.length ? '<div class="libbar"><input id="tf" type="search" placeholder="Find a tag" aria-label="Find a tag"><span class="sub" id="tc"></span></div><div id="tl"></div>' : '<div class="card"><h3>No tags yet</h3><p class="sub" style="margin:0">Open a paper and choose its Tags tab, or tick several papers on the Papers page to tag them together.</p></div>'}`);
   if (!S.tags.length) return;
   const draw = () => {
     const f = $('#tf').value.toLowerCase(), l = S.tags.filter(t => t.title.toLowerCase().includes(f)), todo = l.filter(t => waiting(t).length).sort((a, b) => waiting(b).length - waiting(a).length), rest = l.filter(t => !todo.includes(t)).sort((a, b) => b.papers.length - a.papers.length || a.title.localeCompare(b.title));
+    $('#tc').textContent = l.length === S.tags.length ? plural(l.length, 'tag') : `${l.length} of ${S.tags.length}`;
     const row = t => `<div class="row"><div class="grow"><a class="t" href="${tagUrl(t.title)}">${esc(t.title)}</a><small>${[waiting(t).length && `prerequisite for ${plural(waiting(t).length, 'paper')}`, plural(t.papers.length, 'paper'), t.questions.length && plural(t.questions.length, 'question'), t.notes.length && plural(t.notes.length, 'AI note')].filter(Boolean).join(' · ')}</small></div>${menu(ICON.more, `<button data-rn="${t.id}">Rename or merge</button><button data-rm="${t.id}" class="danger">Remove everywhere</button>`, 'right')}</div>`;
-    $('#tl').innerHTML = `${todo.length ? `<h2 class="sec" style="margin-top:8px">Prerequisite knowledge</h2><div class="card">${todo.map(row).join('')}</div>` : ''}${rest.length ? `<h2 class="sec">${todo.length ? 'All other tags' : 'All tags'}</h2><div class="card">${rest.map(row).join('')}</div>` : ''}${l.length ? '' : '<p class="sub">No tag matches.</p>'}`;
+    $('#tl').innerHTML = `${todo.length ? `<h2 class="sec" style="margin-top:8px">Prerequisite knowledge</h2><div class="card">${todo.map(row).join('')}</div>` : ''}${rest.length ? `<h2 class="sec">${todo.length ? 'All other tags' : 'All tags'}</h2><div class="card">${rest.map(row).join('')}</div>` : ''}${l.length ? '' : '<p class="sub">Nothing matches.</p>'}`;
     $$('[data-rn]', el).forEach(b => b.addEventListener('click', guard(async () => { if (await rename(S.tag.get(b.dataset.rn))) draw(); })));
     $$('[data-rm]', el).forEach(b => b.addEventListener('click', guard(async () => { if (await remove(S.tag.get(b.dataset.rm))) draw(); })));
   };

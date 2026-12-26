@@ -1,10 +1,10 @@
 // Casebook: navigation, the desk page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, copy, dialog, stopped, sure, toast, ICON } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, stopped, sure, toast, ICON } from './ui.js';
 import { activeId, ask, drawTrail } from './trail.js';
 import { flush, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
 import { addBox } from './add.js';
-import { addPapers, viewPapers } from './papers.js';
+import { hubBox, viewPapers } from './papers.js';
 import { boxUnsaved } from './qbox.js';
 import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
 import { viewTag, viewTags } from './tags.js';
@@ -43,10 +43,9 @@ async function shutDown() {
   await flush(); await api('shutdown', {}); stopped(true);
 }
 function help() {
-  const d = dialog('How Casebook works', `<ol class="steps"><li><b>Add anything</b><span class="sub">Drop files anywhere in this window, or press Add and paste links, references or an AI note. Each goes to the right page.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for the AI. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep books apart</b><span class="sub">Books holds textbooks and manuals, in a folder for each subject.</span></li><li><b>Save videos</b><span class="sub">Videos keeps YouTube links, by category.</span></li><li><b>Keep code</b><span class="sub">Code holds scripts, simulations and GitHub links, by category.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what a paper expects you to know.</span></li><li><b>Ask AI</b><span class="sub">AI prompts has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste the AI's note, or write what you learned. Pink is the AI's words, green is yours.</span></li></ol>
+  dialog('How Casebook works', `<ol class="steps"><li><b>Add anything</b><span class="sub">Drop files anywhere in this window, or press Add and paste links, references or an AI note. Each goes to the right page.</span></li><li><b>Select what you don't understand</b><span class="sub">Highlight it, or ask a question about it. Save the question for later or follow it now.</span></li><li><b>Follow the question</b><span class="sub">Look through your papers, or copy a message for the AI. The bar at the bottom takes you back to the line you left.</span></li><li><b>Keep books apart</b><span class="sub">Books holds textbooks and manuals, in a folder for each subject.</span></li><li><b>Save videos</b><span class="sub">Videos keeps YouTube links, by category.</span></li><li><b>Keep code</b><span class="sub">Code holds scripts, simulations and GitHub links, by category.</span></li><li><b>Keep a glossary</b><span class="sub">Select a word or abbreviation and add what it means. Select it again in any paper to see it.</span></li><li><b>Tag papers</b><span class="sub">Find them again by topic, and mark what a paper expects you to know.</span></li><li><b>Ask AI</b><span class="sub">AI prompts has ready messages to summarise, compare and check papers.</span></li><li><b>Keep what you find</b><span class="sub">Paste the AI's note, or write what you learned. Pink is the AI's words, green is yours.</span></li></ol>
     <h2 class="sec">Keys</h2><p style="margin:0;line-height:2"><kbd>/</kbd> search &nbsp; <kbd>q</kbd> ask a question &nbsp; <kbd>t</kbd> add a term &nbsp; <kbd>v</kbd> paste an AI note &nbsp; <kbd>?</kbd> this help</p>
-    <h2 class="sec">Your files</h2><p style="margin:0"><code style="overflow-wrap:anywhere">${esc(S.root)}</code> <button class="btn sm" data-c>Copy</button></p><p class="sub"><a href="#/settings">Settings</a> has a backup button. Anything you delete goes to .trash inside it.</p>`);
-  $('[data-c]', d).addEventListener('click', () => copy(S.root));
+    <p class="sub" style="margin:14px 0 0">Your files, backups and resets are in <a href="#/settings">Settings</a>. Anything you delete goes to the .trash folder there.</p>`);
 }
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
 const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } : k === 'question' ? { question: i, paper: S.question.get(i)?.paper } : k === 'tag' ? { tag: S.tag.get(i)?.title } : {}; };
@@ -56,14 +55,15 @@ const askHere = () => page?.ask ? page.ask() : ask();
 /** The Add box, knowing the page that is open. A page being read stays as it is. */
 const add = more => addBox({ note: text => pasteNote({ ...here(), text }), ask: title => ask({ title, ...page?.spot?.() }), term: termHere, done: () => { if (!/^(paper|question|note)$/.test(seg()[0])) route(); }, ...more });
 
+addEventListener('desk-add', () => add(shelfHere()));
 function firstRun() {
   const el = setMain(`<h1>Welcome to Casebook</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
       <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" data-t="ref">Paste them</button></div>
       <div class="card"><h3 style="margin:0">Copy from your robotics hub</h3><p class="sub">Brings PDFs, highlights and notes. The hub isn't changed.</p><button class="btn" data-t="hub">Choose papers</button></div></div>
     <h2 class="sec">Then</h2><ol class="steps" style="max-width:640px"><li><b>Select a passage that stops you</b><span class="sub">Highlight it, or ask a question about it.</span></li><li><b>Follow the question wherever it goes</b><span class="sub">Into other papers, or a chat with an AI.</span></li><li><b>Go back with one click</b><span class="sub">You return to the exact line you left.</span></li></ol>`);
-  $$('[data-t]', el).forEach(b => b.addEventListener('click', () => addPapers(route, { tab: b.dataset.t })));
-  $('#fd input').addEventListener('change', e => addPapers(route, { files: [...e.target.files] }));
+  $$('[data-t]', el).forEach(b => b.addEventListener('click', () => b.dataset.t === 'hub' ? hubBox(route) : add()));
+  $('#fd input').addEventListener('change', e => add({ files: [...e.target.files] }));
 }
 function viewDesk() {
   if (!S.papers.length) return firstRun();

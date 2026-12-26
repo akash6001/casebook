@@ -2,8 +2,8 @@
 // beside the PDF.
 import { toBooks, toPapers } from './books.js';
 import { relatedPanel } from './related.js';
-import { resetPapers, resetTime } from './reset.js';
-import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, tagPill, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, short, slug } from './ui.js';
+import { resetPapers } from './reset.js';
+import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, short, slug } from './ui.js';
 import { COLORS, inOrder, openReader, readerHtml } from './reader.js';
 import { ask } from './trail.js';
 import { questionBox, questionList } from './qbox.js';
@@ -21,7 +21,7 @@ export async function viewPaper(key, params) {
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
   const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
      <h1>${esc(m.title)}</h1><p class="sub" style="margin:0 0 10px" title="${esc((m.authors || []).join('; '))}">${esc([authors(m.authors), m.year, m.venue].filter(Boolean).join(' · '))}${ext ? ' · ' + ext : ''}</p>
-     <div class="toolbar" style="margin:0 0 8px">${d.book ? `<button class="btn" id="fold" title="Change folder">${ICON.folder}${esc(d.folder || 'No folder')}</button>` : statusSelect(d)}${d.hasPdf ? '' : '<button class="btn pri" id="askb">Ask a question</button>'}<span style="flex:1"></span>${menu(ICON.more, `<button id="ed">Edit details</button><button id="bib">Copy BibTeX</button><button id="cite">Copy citation link</button><button id="shelf">${d.book ? 'Move to Papers' : 'Move to Books'}</button><button id="rst">Reset reading time</button><button id="rsp" class="danger">Reset ${d.book ? 'book' : 'paper'}</button><button id="del" class="danger">Delete ${d.book ? 'book' : 'paper'}</button>`, 'right')}</div>
+     <div class="toolbar" style="margin:0 0 8px">${d.book ? `<button class="btn" id="fold" title="Change folder">${ICON.folder}${esc(d.folder || 'No folder')}</button>` : statusSelect(d)}<span style="flex:1"></span>${menu(ICON.more, `<button id="ed">Edit details</button><button id="bib">Copy BibTeX</button><button id="cite">Copy citation link</button><button id="shelf">${d.book ? 'Move to Papers' : 'Move to Books'}</button><button id="rsp" class="danger">Reset ${d.book ? 'book' : 'paper'}</button><button id="del" class="danger">Delete ${d.book ? 'book' : 'paper'}</button>`, 'right')}</div>
      <div class="tabs" role="tablist" id="tabs"></div><div id="panel" role="tabpanel"></div></div>
      ${d.hasPdf ? readerHtml : `<label class="drop" id="drop" style="cursor:pointer;padding:40px"><b style="color:var(--ink)">This paper has no PDF yet</b><br>Drop it here or choose the file<br><br><span class="btn pri">Choose the PDF</span><input type="file" accept="application/pdf" hidden id="file"></label>`}</div>`, true);
   wireStatus(el);
@@ -36,22 +36,29 @@ export async function viewPaper(key, params) {
   const show = t => { if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words here. Leave them?')) return; S.dirty = false; tab = t; drawTabs(); draw(); };
   const draw = () => ({ about, first: tags, tags, questions, ai, related: () => relatedPanel(panel, key) }[tab] || about)();
 
+  const toNotes = async q => {
+    if (typeof S.dirty === 'function' && S.dirty()) return toast('Save or cancel what you\'re writing first.');
+    const body = d.body.trimEnd() + (/^## My notes/m.test(d.body) ? '' : '\n\n## My notes') + '\n\n' + q + '\n', r = await api('paper', { key, body, base: d.body }, 'PUT'); d.body = r.body; if (tab === 'about') draw(); toast('Added to your notes');
+  };
   // every highlight with its note, under the person's own notes. A click shows it in the PDF
   const highlights = () => {
     const box = $('#hls'), l = inOrder(d.annotations.items); if (!box) return;
-    box.innerHTML = l.length ? `<h3 class="tgh">Highlights <span class="sub">${l.length}</span></h3><div class="hls">${l.map((a, i) => { const y = a.rects?.[0]?.[1] || 0; return `<a class="${a.note ? 'noted' : ''}" data-i="${i}" href="${paperUrl(key, a.page, y && y.toFixed(4))}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><q>${esc(short(a.text.replace(/\s+/g, ' ').trim(), 300))}</q>${a.note ? `<span class="hn">${esc(a.note)}</span>` : ''}<small>p. ${esc(a.page)}</small></a>`; }).join('')}</div>` : '';
-    $$('a', box).forEach(x => x.addEventListener('click', e => { if (!reader || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); const a = l[x.dataset.i]; reader.go(a.page, a.rects?.[0]?.[1] || 0); }));
+    box.innerHTML = l.length ? `<h3 class="tgh">Highlights <span class="sub">${l.length}</span></h3><div class="hls">${l.map((a, i) => { const y = a.rects?.[0]?.[1] || 0; return `<div data-i="${i}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><a class="${a.note ? 'noted' : ''}" href="${paperUrl(key, a.page, y && y.toFixed(4))}"><q>${esc(short(a.text.replace(/\s+/g, ' ').trim(), 300))}</q>${a.note ? `<span class="hn">${esc(a.note)}</span>` : ''}<small>p. ${esc(a.page)}</small></a>${reader ? menu(ICON.more, `<button data-hn>${a.note ? 'Edit note' : 'Add a note'}</button><button data-hc>Copy to My notes</button><button data-hd class="danger">Delete</button>`, 'right') : ''}</div>`; }).join('')}</div>` : '';
+    $$('.hls>div', box).forEach(r => {
+      const a = l[r.dataset.i], on = (s, f) => $(s, r)?.addEventListener('click', f); $('summary', r)?.setAttribute('aria-label', 'More for ' + short(a.text, 50));
+      on('a', e => { if (!reader || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); reader.go(a.page, a.rects?.[0]?.[1] || 0); });
+      on('[data-hn]', () => reader.note(a, r.getBoundingClientRect())); on('[data-hd]', () => reader.remove(a));
+      on('[data-hc]', guard(() => toNotes(`> ${a.text.replace(/\s+/g, ' ').trim()} [@${key}, p. ${a.page}]${a.note ? '\n\n' + a.note : ''}`)));
+    });
   };
   const annotated = () => d.annotations.changed || (d.annotations.items || []).map(a => a.created || '').sort().pop() || '';
   function about() {
     const p = me(), done = Object.values(p.pages).filter(s => s >= 20).length;
     const ab = /^## Abstract\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(d.body), rest = d.body.replace(ab?.[0] || '', '').trim();
     panel.innerHTML = `<div id="own"></div><div id="hls"></div>${ab ? `<details class="card" style="margin-bottom:12px;padding:11px 14px"><summary style="cursor:pointer;font-weight:600">Abstract</summary><div class="md">${md(ab[1])}</div></details>` : ''}
-      <div class="chips" id="ptags"></div>
       <label class="f">Reading time</label><p style="margin:0;font-size:14.5px">${p.secs ? dur(p.secs) : 'Not started'}${p.place?.of && p.secs ? `, ${done} of ${plural(p.place.of, 'page')} read` : ''}</p><div id="pgs"></div>
       <label class="f">Dates</label><dl class="facts">${[['Added', p.meta.added], ['Last opened', before, 'First time now'], ['Last annotated', annotated(), 'Not yet'], ...(p.meta.finished ? [['Finished', p.meta.finished]] : [])].map(([k, v, none]) => `<dt>${k}</dt><dd title="${esc(String(v || '').replace('T', ' ').slice(0, 16))}">${esc(when(v) || none || 'Unknown')}</dd>`).join('')}</dl>`;
-    const mine = () => { $('#ptags').innerHTML = me().meta.tags.map(tagPill).join(''); }; mine();
-    ownWords($('#own'), { title: 'My notes', shown: el => addTags(el, key, mine), text: rest.replace(/^## My notes[ \t]*\n?/, '').trim(), hint: 'Your notes on this paper', ready: true, save: async v => { const r = await api('paper', { key, body: (ab ? ab[0].trim() + '\n\n' : '') + '## My notes\n\n' + v, base: d.body }, 'PUT'); d.body = r.body; } });
+    ownWords($('#own'), { title: 'My notes', shown: el => addTags(el, key), text: rest.replace(/^## My notes[ \t]*\n?/, '').trim(), hint: 'Your notes on this paper', ready: true, save: async v => { const r = await api('paper', { key, body: (ab ? ab[0].trim() + '\n\n' : '') + '## My notes\n\n' + v, base: d.body }, 'PUT'); d.body = r.body; } });
     highlights();
     // one bar for the whole paper, filled where they've read, and the pages that took longest
     const slow = Object.entries(p.pages).filter(([, s]) => s >= 60).sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -76,18 +83,17 @@ export async function viewPaper(key, params) {
   const reopen = () => dispatchEvent(new HashChangeEvent('hashchange')), clean = () => !(typeof S.dirty === 'function' && S.dirty()) || (toast('Save or cancel what you\'re writing first.'), false);
   $('#fold')?.addEventListener('click', guard(async () => { if (clean() && await toBooks([key])) reopen(); }));
   $('#shelf').addEventListener('click', guard(async () => { if (clean() && await (d.book ? toPapers([key]) : toBooks([key]))) reopen(); }));
-  $('#rst').addEventListener('click', () => resetTime(key)); $('#rsp').addEventListener('click', () => resetPapers([key]));
+  $('#rsp').addEventListener('click', () => resetPapers([key]));
   $('#del').addEventListener('click', guard(() => trash('paper', key, `“${m.title}”, with its PDF and highlights`, d.book ? '#/books' : '#/papers')));
   const paste = () => pasteNote({ paper: key, done: r => { if (r.on === 'paper:' + key) { fresh = r.id; show('ai'); } else drawTabs(); } });
   const askHere = () => { if (reader) return reader.askPage(); const s = reader?.pos(); ask({ paper: key, page: s?.page || 0, y: s?.y || 0 }); };
-  $('#askb')?.addEventListener('click', askHere);
   drawTabs(); draw();
   if (params.get('fix')) editDetails(key, m, () => { history.replaceState(null, '', paperUrl(key)); viewPaper(key, new URLSearchParams()); });
   if (d.hasPdf) reader = await openReader(d, params, {
-    tab: show, marked: highlights, asked: () => { if (!(typeof S.dirty === 'function' && S.dirty())) show('questions'); },
-    toNotes: async q => { const body = d.body.trimEnd() + (/^## My notes/m.test(d.body) ? '' : '\n\n## My notes') + '\n\n' + q + '\n'; const r = await api('paper', { key, body, base: d.body }, 'PUT'); d.body = r.body; if (tab === 'about') draw(); toast('Added to your notes'); }
+    tab: show, marked: highlights, asked: () => { if (!(typeof S.dirty === 'function' && S.dirty())) show('questions'); }
   });
-  else {
+  if (reader) highlights();  // now that they can be changed
+  if (!d.hasPdf) {
     const take = guard(async f => { if (!f) return; const u = await api('upload', await f.arrayBuffer()); await api('attach', { key, upload: u.upload }); await refresh(); viewPaper(key, params); });
     const z = $('#drop'); z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); }); z.addEventListener('dragleave', () => z.classList.remove('over'));
     z.addEventListener('drop', e => { e.preventDefault(); take(e.dataTransfer.files[0]); }); $('#file').addEventListener('change', e => take(e.target.files[0]));

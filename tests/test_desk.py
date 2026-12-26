@@ -417,6 +417,12 @@ class Clock(DeskCase):
             with self.assertRaises(urllib.error.HTTPError):
                 self.call("reset", bad)
 
+    def test_reset_the_status_alone(self):
+        k = self.paper(status="read")
+        self.call("reset", {"keys": [k], "what": ["status"]})
+        m = self.d.paper(k)["meta"]
+        self.assertEqual((m["status"], m.get("finished", "")), ("to-read", ""))
+
     def test_reset_paper_keeps_the_paper_and_a_copy(self):
         k = self.call("paper", {"meta": {"title": "Start over", "year": 2020, "abstract": "What it says.", "tags": ["slam"]}})["key"]
         other = self.paper()

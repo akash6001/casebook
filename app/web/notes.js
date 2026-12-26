@@ -8,31 +8,42 @@ const KIND = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note'
 export const targetUrl = on => { const [k, i] = [on.split(':')[0], on.slice(on.indexOf(':') + 1)]; return k === 'paper' ? paperUrl(i, 0, 0, 'ai') : k === 'question' ? '#/question/' + i : '#/tag/' + i; };
 export const targetName = on => { const i = on.slice(on.indexOf(':') + 1); return on.startsWith('paper') ? S.paper.get(i)?.meta.title : on.startsWith('question') ? S.question.get(i)?.title : S.tag.get(i)?.title; };
 
+/** Turn each #tag in a note's text into a label. Not in code, links or quotes, and not #1 or a colour like #1c6b48. */
+function hashTags(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), l = []; while (w.nextNode()) if (w.currentNode.data.includes('#') && !w.currentNode.parentElement.closest('a,button,code,pre,blockquote,.katex,.nhead')) l.push(w.currentNode);
+  for (const n of l) n.replaceWith(...n.data.split(/(?<![^\s([,;])(#[\p{L}\d][\p{L}\d_-]*)/u).map((s, i) => {
+    const t = s.slice(1).replace(/[-_]+$/, ''); if (!(i % 2) || !/[a-z]/i.test(t) || /^(?=.*\d)([\da-f]{3}|[\da-f]{6})$/i.test(t)) return s;
+    const x = document.createElement('span'); x.dataset.tag = t.replace(/_/g, ' '); x.dataset.hash = ''; x.textContent = s; return x;
+  }));
+}
 /**
- * Let the tags a note names be put on its paper: a button for each one the paper lacks, and one for all of them.
- * el holds one or more tagRows(). changed() is called after a tag went on.
+ * Let the tags a note names be put on its paper: a button for each one the paper lacks, and one for all in a header.
+ * el holds one or more tagRows(), and may have #tags in its text.
  */
-export function addTags(el, key, changed) {
-  const groups = [...new Set($$('[data-tags]', el).map(r => r.parentElement))];
+export function addTags(el, key) {
+  $$('.md', el).forEach(hashTags); const groups = [...new Set($$('[data-tags]', el).map(r => r.parentElement))];
   const draw = () => {
     const m = S.paper.get(key)?.meta; if (!m) return; const on = { tag: new Set(m.tags.map(slug)), first: new Set(m.prereqs.map(slug)) };
+    const label = (x, kind, add) => {
+      const t = x.dataset.tag, as = kind === 'first' ? 'prerequisite' : 'tag', have = on[kind].has(slug(t)), n = document.createElement(have ? 'a' : 'button'); n.className = `pill ${have ? 'has' : 'add'}`; Object.assign(n.dataset, x.dataset); n.textContent = x.textContent;
+      if (have) { n.href = tagUrl(t); n.title = `Already a ${as} of this paper`; } else { n.type = 'button'; n.title = `Add as a ${as}`; n.setAttribute('aria-label', `Add ${t} as a ${as}`); n.addEventListener('click', add); }
+      x.replaceWith(n); return have;
+    };
+    $$('[data-hash]', el).forEach((x, i) => label(x, 'tag', () => put([[x.dataset.tag, false]], () => $$('[data-hash]', el)[i])));
     for (const g of groups) {
-      const left = [];
+      const left = [], next = () => $('.pill.add', g) || $('.pill.has', g);
       for (const r of $$('[data-tags]', g)) for (const x of $$('[data-tag]', r)) {
-        const t = x.dataset.tag, first = r.dataset.tags === 'first', as = first ? 'prerequisite' : 'tag'; if (!/[a-z0-9]/i.test(t)) continue;  // the app can't use it as a tag
-        const have = on[r.dataset.tags].has(slug(t)), n = document.createElement(have ? 'a' : 'button'); n.className = `pill ${have ? 'has' : 'add'}`; n.dataset.tag = t; n.textContent = t;
-        if (have) { n.href = tagUrl(t); n.title = `Already a ${as} of this paper`; }
-        else { n.type = 'button'; n.title = `Add as a ${as}`; n.setAttribute('aria-label', `Add ${t} as a ${as}`); left.push([t, first]); n.addEventListener('click', () => put([[t, first]], g)); }
-        x.replaceWith(n);
+        const one = [x.dataset.tag, r.dataset.tags === 'first']; if (!/[a-z0-9]/i.test(one[0])) continue;  // the app can't use it as a tag
+        if (!label(x, r.dataset.tags, () => put([one], next))) left.push(one);
       }
       $('[data-all]', g)?.remove();
-      if (left.length > 1) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.dataset.all = ''; b.textContent = `Add all ${left.length} to this paper`; b.addEventListener('click', () => put(left, g)); $$('[data-tags]', g).pop().after(b); }
+      if (left.length > 1) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.dataset.all = ''; b.textContent = `Add all ${left.length} to this paper`; b.addEventListener('click', () => put(left, next)); $$('[data-tags]', g).pop().after(b); }
     }
   };
   let busy = false;
-  const put = guard(async (l, g) => {
+  const put = guard(async (l, next) => {
     if (busy) return; busy = true;
-    try { for (const [name, first] of l) await api('tag/papers', { name, keys: [key], first }); } finally { busy = false; await refresh(); if (el.isConnected) { draw(); ($('.pill.add', g) || $('.pill.has', g))?.focus(); changed?.(); } }
+    try { for (const [name, first] of l) await api('tag/papers', { name, keys: [key], first }); } finally { busy = false; await refresh(); if (el.isConnected) { draw(); next()?.focus({ preventScroll: true }); } }
     toast(l.length > 1 ? `Added ${l.length} tags` : `Added “${l[0][0]}”`);
   });
   draw();
@@ -45,7 +56,7 @@ export async function noteCard(el, id, { open = false, changed } = {}) {
     <div class="ntags">${tagRows(n.tags, n.prereqs, tagUrl)}</div><div class="chips"><span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
   wireMd(el); if (n.on.startsWith('paper:')) addTags($('.ntags', el), n.on.slice(6));
   ownWords($('[data-own]', el), { title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
-  $('[data-del]', el).addEventListener('click', guard(async () => { if (!await sure(`Delete “${n.title}”?`, 'Your own words in it go too. It moves to the .trash folder, so you can still get it back.', 'Delete')) return; await api('item?kind=note&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); changed?.(); }));
+  $('[data-del]', el).addEventListener('click', guard(async () => { if (!await sure(`Delete “${n.title}”?`, 'Your own words in it go too. You can still get it back from the .trash folder.', 'Delete')) return; await api('item?kind=note&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Deleted'); changed?.(); }));
 }
 
 export async function viewNote(id) {

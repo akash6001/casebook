@@ -110,10 +110,10 @@ function editSkill(s) {
     <label for="kp">Papers</label><select id="kp"><option value="one">One paper</option><option value="several">Several papers</option><option value="none">No paper</option></select></div>
     <label class="f" for="kx">Message for the AI</label><textarea class="big" id="kx" style="min-height:210px" placeholder="Explain {papers} to me as if I'm new to the field. Use one everyday example."></textarea>
     <p class="sub" style="margin:6px 0 12px"><code>{papers}</code> is where the papers you choose go. Without it, they're added at the end. <code>{library}</code> lists your other papers.</p>
-    <label class="chk"><input type="checkbox" id="kn"> <span>Ask for a research note, so you can bring the answer back here</span></label>`, '<button class="btn" data-no>Cancel</button><button class="btn pri" id="ks">Save prompt</button>');
+    <label class="chk"><input type="checkbox" id="kn"> <span>Ask for a research note, so you can bring the answer back here</span></label>`, '<button class="btn pri" id="ks">Save</button>');
   const F = { title: $('#kt', d), when: $('#kw', d), papers: $('#kp', d), text: $('#kx', d) }; for (const k in F) F[k].value = now[k]; $('#kn', d).checked = now.note;
   const changed = () => Object.keys(F).some(k => F[k].value.trim() !== now[k].trim()) || $('#kn', d).checked !== now.note, stay = () => changed() && !confirm('Discard what you wrote?');
-  d.addEventListener('cancel', e => { if (stay()) e.preventDefault(); }); $('[data-x]', d).addEventListener('click', e => { if (stay()) e.stopImmediatePropagation(); }, true); $('[data-no]', d).addEventListener('click', () => { if (!stay()) d.close(); });
+  d.addEventListener('cancel', e => { if (stay()) e.preventDefault(); }); $('[data-x]', d).addEventListener('click', e => { if (stay()) e.stopImmediatePropagation(); }, true);
   $('#ks', d).addEventListener('click', guard(async () => { for (const [k, t] of [['title', 'Give the prompt a name first.'], ['text', 'Write the message for the AI first.']]) if (!F[k].value.trim()) { F[k].focus(); return toast(t); }
     await api('skill', { id: s?.id || '', title: F.title.value, when: F.when.value, papers: F.papers.value, note: $('#kn', d).checked, text: F.text.value }, 'PUT'); d.close(); await again('Saved'); }));
   F[s ? 'text' : 'title'].focus();
@@ -133,6 +133,6 @@ export function viewPrompts() {
   $('#knew').addEventListener('click', () => editSkill()); on('ed', id => editSkill(skill(id)));
   on('hide', async id => { await api('skill/hide', { id, hidden: true }, 'PUT'); await again('Hidden. It\'s at the bottom of this page if you want it back.'); });
   on('show', async id => { await api('skill/hide', { id, hidden: false }, 'PUT'); await again('Shown again'); });
-  on('back', async id => { if (await sure(`Go back to the original ${name(id)}?`, 'Your version moves to the .trash folder.', 'Go back')) { await api('item?kind=skill&id=' + id, undefined, 'DELETE'); await again('Back to the original'); } });
-  on('del', async id => { if (await sure(`Delete ${name(id)}?`, 'It moves to the .trash folder, so you can still get it back.', 'Delete')) { await api('item?kind=skill&id=' + id, undefined, 'DELETE'); await again('Deleted'); } });
+  on('back', async id => { if (await sure(`Go back to the original ${name(id)}?`, 'You can still get your version back from the .trash folder.', 'Go back')) { await api('item?kind=skill&id=' + id, undefined, 'DELETE'); await again('Back to the original'); } });
+  on('del', async id => { if (await sure(`Delete ${name(id)}?`, 'You can still get it back from the .trash folder.', 'Delete')) { await api('item?kind=skill&id=' + id, undefined, 'DELETE'); await again('Deleted'); } });
 }

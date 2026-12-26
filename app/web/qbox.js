@@ -58,7 +58,7 @@ export function questionBox(id, at) {
       <div id="qa">${q.answer ? `<div class="md">${md(q.answer)}</div><button class="link" data-w>Edit</button>` : '<button class="link" data-w>Add what you learned</button>'}${notes ? ` · <a class="link" href="#/question/${q.id}">${notes} AI note${notes > 1 ? 's' : ''}</a>` : ''}</div>
       ${kids.length ? `<ul class="qk">${kids.map(k => `<li class="qi ${k.status}">${circle(k)}<span class="qn">${num.get(k.id) || ''}</span><button class="qkt" data-q="${esc(k.id)}">${esc(k.title)}</button></li>`).join('')}</ul>` : ''}
       <input class="inp" id="qf" placeholder="Add a follow-up" aria-label="Add a follow-up" autocomplete="off">
-      <div class="f2"><button class="btn sm" data-s>${q.status === 'open' ? '✓ Mark answered' : 'Open it again'}</button><button class="btn sm danger" data-del>Delete</button><span style="flex:1"></span>${q.status === 'open' ? '<button class="btn sm" data-f>Look into it</button>' : `<a class="btn sm" href="#/question/${q.id}">Full page</a>`}</div>`;
+      <div class="f2"><button class="btn sm" data-s>${q.status === 'open' ? 'Mark as answered' : 'Open it again'}</button><button class="btn sm danger" data-del>Delete</button><span style="flex:1"></span>${q.status === 'open' ? '<button class="btn sm" data-f>Look into it now</button>' : `<a class="btn sm" href="#/question/${q.id}">Full page</a>`}</div>`;
     wireMd(el); const fu = $('#qf', el); dirty = () => !!fu.value.trim() || !!$('#qa textarea', el); settle();
     $$('.qk [data-done]', el).forEach(b => b.addEventListener('click', guard(async () => { const k = S.question.get(b.dataset.done); await setStatus(k, k.status === 'open' ? 'answered' : 'open'); draw(id); })));
     $$('[data-q]', el).forEach(b => b.addEventListener('click', () => draw(b.dataset.q)));
@@ -67,7 +67,7 @@ export function questionBox(id, at) {
     $('[data-del]', el).addEventListener('click', guard(async () => {
       const also = [q.answer && 'What you learned from it goes too.', kids.length && `Its ${plural(kids.length, 'follow-up')} will stay.`].filter(Boolean).join(' ');
       if (!await sure('Delete this question?', `“${short(q.title, 120)}” ${also ? also + ' ' : ''}You can still get it back from the .trash folder.`, 'Delete')) return;
-      await api('item?kind=question&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Question deleted'); up && S.question.has(up.id) ? draw(up.id) : closeBox();
+      await api('item?kind=question&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Deleted'); up && S.question.has(up.id) ? draw(up.id) : closeBox();
     }));
     onEnter(fu, guard(async () => { if (!fu.value.trim()) return; await addFollowUp(q, fu.value); draw(id, true); }));
     $('[data-w]', el).addEventListener('click', () => {
@@ -103,7 +103,7 @@ export function numbersFor(q) {
   while (S.question.has(top.parent) && !seen.has(top.id)) { seen.add(top.id); top = S.question.get(top.parent); }
   return numbers(family(top.paper));
 }
-const circle = q => `<button class="qs" data-done="${esc(q.id)}" aria-label="${q.status === 'open' ? 'Mark as answered' : 'Open again'}: ${esc(q.title)}" title="${q.status === 'open' ? 'Mark as answered' : 'Open again'}">${q.status === 'answered' ? '✓' : q.status === 'dropped' ? '–' : ''}</button>`;
+const circle = q => `<button class="qs" data-done="${esc(q.id)}" aria-label="${q.status === 'open' ? 'Mark as answered' : 'Open it again'}: ${esc(q.title)}" title="${q.status === 'open' ? 'Mark as answered' : 'Open it again'}">${q.status === 'answered' ? '✓' : q.status === 'dropped' ? '–' : ''}</button>`;
 /** Questions as a short numbered list, follow-ups indented. show(q) opens one; ask, if given, adds a new one. */
 export function questionList(el, { key, num: given, list = () => family(key), show, ask, empty = '' }) {
   let adding = '';
