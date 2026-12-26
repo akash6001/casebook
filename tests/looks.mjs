@@ -32,6 +32,15 @@ await Promise.all(['light', 'dark'].map(async mode => {
     await p.goto(BASE + '/' + h); await p.waitForTimeout(/reading|question$|papertags|claude|code$|asked/.test(n) ? 1100 : 450); const a = await p.evaluate(audit);
     ok(!a.low.length, `${mode} ${n} contrast: ${a.low.slice(0, 6).join(' | ')}`); ok(!a.wide.length && !a.scroll, `${mode} ${n} overflow: ${a.wide}`); ok(!a.nameless.length, `${mode} ${n} unnamed: ${a.nameless}`); await p.screenshot({ path: `${SHOTS}/${mode}-${n}.png` });
   }
+  // the entry just added is a band across its card: no wider, no taller, and nothing else moves
+  const now = await (await fetch(BASE + '/api/state')).json();
+  for (const [h, x] of [...now.codes.map(x => ['code?code=', x]), ...now.videos.map(x => ['videos?video=', x]), ...now.terms.map(x => ['glossary?term=', x])]) {
+    await p.goto('about:blank'); await p.goto(BASE + '/#/' + h + encodeURIComponent(x.id)); await p.waitForSelector('.here', { timeout: 4000 }).catch(() => {});
+    const bad = await p.evaluate(() => { const e = document.querySelector('.here'); if (!e) return 'nothing marked'; const box = x => x.getBoundingClientRect(), r = box(e), c = box(e.parentElement), rest = [...e.parentElement.children], i = rest.indexOf(e), off = (a, b) => Math.abs(a - b) > .6, tall = c.height;
+      const out = [getComputedStyle(e).boxShadow !== 'none' && 'shadow', off(r.left, c.left + 1) && 'left', off(r.right, c.right - 1) && 'right', off(r.top, i ? box(rest[i - 1]).bottom : c.top + 1) && 'top', off(r.bottom, rest[i + 1] ? box(rest[i + 1]).top : c.bottom - 1) && 'bottom'];
+      e.classList.remove('here'); return [...out, off(box(rest[0].parentElement).height, tall) && 'moves the page'].filter(Boolean).join(); });
+    ok(!bad, `${mode} ${h}${x.id} highlight: ${bad}`);
+  }
   if (mode === 'light') {
     await p.goto(BASE + '/#/desk'); await p.waitForTimeout(300); await p.click('#theme'); ok(await bg() === 'rgb(21, 22, 25)', 'switch to dark'); await p.reload(); await p.waitForTimeout(400); ok(await bg() === 'rgb(21, 22, 25)', 'dark is remembered'); await p.click('#theme'); ok(await p.evaluate(() => !localStorage.getItem('pd.mode')), 'back to light');
     // keyboard only: open the Add menu, choose a question, type it, send it, come back out
