@@ -138,7 +138,7 @@ dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 .rbar input{width:56px;height:30px;border:1px solid var(--line);border-radius:6px;background:var(--bg);text-align:center}
 .rbar .sp{flex:1}
 .rbody{display:grid;grid-template-columns:minmax(0,1fr) 0;flex:1;min-height:0}
-.rbody.anns{grid-template-columns:minmax(0,1fr) 240px}.rbody:not(.anns) .annlist{display:none}
+
 .pages{overflow:auto;background:var(--soft);padding:12px}
 .pg{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .pg canvas{display:block}
@@ -148,11 +148,6 @@ dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;borde
 .pg .textLayer ::selection{background:rgba(178,206,255,.99);color:transparent}
 .pg .textLayer .endOfContent{display:block;position:absolute;inset:100% 0 0;z-index:-1;cursor:default;user-select:none}
 .pg .hl{position:absolute;inset:0;z-index:1;mix-blend-mode:multiply;opacity:.55;pointer-events:none}.pg .hl i{position:absolute;border-radius:2px}
-.annlist{overflow:auto;border-left:1px solid var(--line);padding:8px}
-.ann{border:1px solid var(--line);border-left:4px solid var(--hc);border-radius:8px;padding:6px 8px;margin-bottom:8px;font-size:13px;background:var(--bg);cursor:pointer}
-.ann q{display:block;color:var(--mut);font-style:italic;quotes:none}
-.ann .an{margin-top:4px}
-.ann .ap{font-size:11px;color:var(--mut);display:flex;gap:6px;margin-top:4px}
 .selpop{position:fixed;z-index:50;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 .selpop button.c{width:26px;height:26px;border-radius:50%;border:2px solid var(--panel);cursor:pointer}
 
@@ -402,9 +397,9 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 /* The tags a note names: the ones the paper lacks can be added with a click. */
 .ntrow{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:baseline;margin-top:8px}.ntrow .chips{gap:5px}.ntags:has(.ntrow){margin:16px 0 12px;padding-top:4px;border-top:1px solid var(--line)}
 button.pill.add{cursor:pointer;font-family:inherit;line-height:inherit;background:none;border:1px dashed var(--edge);color:var(--ink)}button.pill.add::before{content:"+";color:var(--acc)}button.pill.add:hover{border:1px solid var(--acc);color:var(--acc)}
-.pill.has::before{content:"✓"}.pill.has,.md .nhead .pill.has{color:var(--green);text-decoration:none}.md .nhead .pill.add{color:var(--ink)}[data-all]{margin:10px 0 0 92px}
+.pill.has::before{content:"✓"}.pill.has,.md .nhead .pill.has{color:var(--green);text-decoration:none}.md .nhead .pill.add{color:var(--ink)}:is(.nhead,.ntags)>[data-all]{margin:10px 0 0 92px}
 /* Highlights on the Notes tab: one line each, or the passage and its note. */
-#hls .tgh{margin:18px 0 6px}.hls{margin-bottom:16px}.hls a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:5px 8px 5px 11px;margin-bottom:5px;border-left:3px solid var(--hc);border-radius:0 7px 7px 0;text-decoration:none;color:var(--ink);font-size:14px;line-height:1.45}.hls a:hover{background:var(--soft)}
+#hls .tgh{margin:18px 0 6px}.hls{margin-bottom:16px}.hls>div{display:flex;align-items:flex-start;margin-bottom:5px;border-left:3px solid var(--hc);border-radius:0 7px 7px 0}.hls>div:hover,.hls>div:focus-within{background:var(--soft)}.hls a{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;padding:5px 4px 5px 11px;text-decoration:none;color:var(--ink);font-size:14px;line-height:1.45}.hls .menu>summary{height:30px;min-width:30px;padding:0;border-color:transparent;background:none}
 .hls q{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hls .noted q{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.hls small{grid-column:2;grid-row:1;color:var(--mut);font-size:12.5px}.hls .hn{grid-column:1/-1;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:550}
 /* Lists to choose from and boxes to tick, drawn in the theme's colours instead of the browser's. */
 :root select:not([multiple]){appearance:none;padding-right:30px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23898983' stroke-width='1.800' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.500 4.300L6 7.800l3.500-3.500'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center}:root .ltable select{padding:0 24px 0 6px;margin-left:-7px;background-position:right 7px center}
@@ -413,3 +408,6 @@ main>h1+:not(.lede),.pagehead+:not(.lede){margin-top:16px}
 /* A paper without a PDF: one readable column, with the tabs together at its left. */
 .paper.nopdf{max-width:860px}.paper.nopdf .tabs{justify-content:flex-start;gap:16px}
 @media (min-width:861px){body.reading .navlink{white-space:nowrap;padding-inline:0;letter-spacing:-.01em}}
+.md [data-hash]{font-size:.86em;padding:1px 7px;vertical-align:baseline;text-decoration:none}.md .pill.add[data-hash]{color:var(--ink)}
+.paper.nopdf .drop{margin:0 6px 0 2px}
+input[type=checkbox]:disabled{opacity:.4;cursor:default}

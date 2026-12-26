@@ -89,11 +89,13 @@ document.addEventListener('toggle', e => { if (e.target.matches?.('details.menu'
 document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => { if (m.classList.contains('stay')) place(m); else if (!m.contains(e.target) || e.target === document) m.open = false; }), true);
 addEventListener('resize', () => $$('details.menu[open]').forEach(place));
 
+/** The Add box, as the side menu opens it. */
+export const openAdd = () => dispatchEvent(new Event('desk-add'));
 /** A short text from the person, or null if they close the box. */
 export const askText = (title, value = '', ok = 'Save') => new Promise(done => {
-  const d = dialog(title, `<textarea class="big" aria-label="${esc(title)}"></textarea>`, `<button class="btn pri" data-ok>${ok}</button>`), t = $('textarea', d); t.value = value; t.focus();
+  const d = dialog(title, `<textarea class="big" style="min-height:64px" aria-label="${esc(title)}"></textarea>`, `<button class="btn pri" data-ok>${ok}</button>`), t = $('textarea', d); t.value = value; t.focus();
   let r = null; const go = () => { r = t.value.trim(); d.close(); };
-  $('[data-ok]', d).addEventListener('click', go); t.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') go(); }); d.addEventListener('close', () => done(r));
+  $('[data-ok]', d).addEventListener('click', go); t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } }); d.addEventListener('close', () => done(r));
 });
 export const sure = (title, text, ok) => new Promise(done => {
   const d = dialog(title, `<p style="margin:0">${esc(text)}</p>`, `<button class="btn" data-no>Cancel</button><button class="btn danger" data-ok>${esc(ok)}</button>`); let r = false;
@@ -179,6 +181,6 @@ export function ownWords(el, { title, text, hint = '', save, ready, small, shown
   show();
 }
 export async function trash(kind, id, what, then) {
-  if (!await sure(`Delete ${what}?`, `It moves to the .trash folder in ${S.root}, so you can still get it back.`, 'Delete')) return;
-  await api(`item?kind=${kind}&id=${encodeURIComponent(id)}`, undefined, 'DELETE'); await refresh(); toast('Moved to .trash'); location.hash = then;
+  if (!await sure(`Delete ${what}?`, 'You can still get it back from the .trash folder.', 'Delete')) return;
+  await api(`item?kind=${kind}&id=${encodeURIComponent(id)}`, undefined, 'DELETE'); await refresh(); toast('Deleted'); location.hash = then;
 }

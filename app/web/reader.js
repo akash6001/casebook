@@ -13,9 +13,9 @@ export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.m
 export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
   <span class="grp2"><input id="pgn" aria-label="Page number"><span id="pgc" class="sub"></span></span>
   <span class="grp2"><button class="btn sm" id="zo" title="Zoom out" aria-label="Zoom out">−</button><button class="btn sm" id="zi" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" id="fw" title="Fit the page to the window">Fit</button></span><span style="flex:1"></span>
-  <button class="clock off" id="clock">just looking</button><button class="btn sm" id="annb" aria-expanded="false">Highlights <span id="annc"></span></button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
+  <button class="clock off" id="clock">just looking</button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
   <div class="tip" id="tip" hidden><span style="flex:1"><b>Stuck on something?</b> Select the text to highlight it or ask about it.</span><button class="btn sm" id="tipx">Got it</button></div>
-  <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div><div class="annlist" id="annlist"></div></div></div>`;
+  <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div></div></div>`;
 
 /** A picture of the passage around a spot, for the question's page. */
 export async function passage(el, key, page, y) {
@@ -25,14 +25,14 @@ export async function passage(el, key, page, y) {
     cv.width = vp.width | 0; cv.height = vp.height | 0; await p.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     const top = Math.max(0, Math.min(vp.height / r - 230, y * vp.height / r - 80)); cv.style.top = -top + 'px'; el.append(cv);
     const m = document.createElement('i'); m.style.top = y * vp.height / r - top - 4 + 'px'; el.append(m);
-  } finally { doc.destroy(); }
+  } finally { doc.destroy().catch(() => {}); }
 }
 
 export async function openReader(d, params, hooks) {
   let resized = () => {};  // hiding the notes works while the PDF is still loading
   const side = hide => { $('#pp').classList.toggle('noside', hide); $('#wide').textContent = hide ? 'Show notes' : 'Hide notes'; $('#wide').setAttribute('aria-pressed', hide); };
   $('#wide').addEventListener('click', () => { const hide = !$('#pp').classList.contains('noside'); hide ? localStorage.setItem('pd.noside', 1) : localStorage.removeItem('pd.noside'); side(hide); setTimeout(() => resized(), 40); });
-  const pagesEl = $('#pages'), listEl = $('#annlist'), lib = await pdfjs();
+  const pagesEl = $('#pages'), lib = await pdfjs();
   let doc;
   try { doc = await lib.getDocument({ url: '/pdf/' + d.id, cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: './vendor/pdfjs/standard_fonts/' }).promise; }
   catch (e) {
@@ -89,20 +89,12 @@ export async function openReader(d, params, hooks) {
       p.href = '#/question/' + q.id; p.dataset.q = q.id; p.title = q.title; p.setAttribute('aria-label', `Question ${num.get(q.id)}: ${q.title}`); p.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); questionBox(q.id, p.getBoundingClientRect()); });
     }
   }
-  function list() {
-    $('#annc').textContent = ann.items.length ? `(${ann.items.length})` : ''; hooks.marked?.();
-    const it = inOrder(ann.items);
-    listEl.innerHTML = it.map(a => `<div class="ann" data-id="${esc(a.id)}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><q>${esc(short(a.text, 220))}</q>${a.note ? `<div class="an">${esc(a.note)}</div>` : ''}<div class="ap">p. ${a.page}<span style="flex:1"></span><a href="javascript:void 0" data-act="note">note</a><a href="javascript:void 0" data-act="copy">to my notes</a><a href="javascript:void 0" data-act="del">delete</a></div></div>`).join('')
-      || '<p class="sub" style="margin:4px">No highlights yet. Select text in the paper to make one.</p>';
-    $$('.ann', listEl).forEach(el => el.addEventListener('click', guard(async e => {
-      const a = ann.items.find(x => x.id === el.dataset.id), act = e.target.dataset.act;
-      if (act === 'del') { if (!await sure('Delete this highlight?', a.text.slice(0, 160), 'Delete')) return; ann.items = ann.items.filter(x => x !== a); await save(); }
-      else if (act === 'note') return noteBox(a, el.getBoundingClientRect());
-      else if (act === 'copy') return hooks.toNotes(`> ${a.text.replace(/\s+/g, ' ').trim()} [@${d.id}, p. ${a.page}]${a.note ? '\n\n' + a.note : ''}`);
-      else return go(a.page, a.rects[0]?.[1] || 0);
-      marks(a.page); list();
-    })));
-  }
+  const list = () => hooks.marked?.();
+  /** Take a highlight off. It asks first when there's a note to lose. */
+  const remove = async a => {
+    if (a.note && !await sure('Delete this highlight?', 'Its note goes too, and you can\'t get this one back.', 'Delete')) return false;
+    ann.items = ann.items.filter(x => x !== a); await save(); marks(a.page); list(); toast('Deleted'); return true;
+  };
   // write or change the note right beside the passage
   let nb = null; const closeNote = () => { nb?.remove(); nb = null; };
   function noteBox(a, at) {
@@ -114,7 +106,7 @@ export async function openReader(d, params, hooks) {
     let color = a.color; const done = () => { closeNote(); marks(a.page); list(); if (back?.isConnected) back.focus(); };
     $$('[data-c]', nb).forEach(b => b.addEventListener('click', () => { color = b.dataset.c; $$('[data-c]', nb).forEach(x => x.setAttribute('aria-pressed', x === b)); }));
     const ok = guard(async () => { a.note = t.value.trim(); a.color = color; if (isNew) ann.items.push(a); await save(); done(); toast('Saved'); });
-    $('[data-ok]', nb).addEventListener('click', ok); $('[data-d]', nb)?.addEventListener('click', guard(async () => { ann.items = ann.items.filter(x => x !== a); await save(); done(); toast('Highlight deleted'); }));
+    $('[data-ok]', nb).addEventListener('click', ok); $('[data-d]', nb)?.addEventListener('click', guard(async () => { if (await remove(a)) done(); }));
     const start = t.value; nb.dirty = () => t.value !== start;
     nb.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); done(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) ok(); });
   }
@@ -146,7 +138,6 @@ export async function openReader(d, params, hooks) {
   $('#pgn').addEventListener('change', e => { go(+e.target.value); e.target.blur(); });
   const zoom = s => { const p = { ...pos }; scale = Math.min(5, Math.max(.3, s)); Math.abs(scale - fit()) < .01 ? localStorage.removeItem(zk) : localStorage.setItem(zk, scale); layout(); go(p.page, p.y, false); };
   $('#zi').addEventListener('click', () => zoom(scale * 1.15)); $('#zo').addEventListener('click', () => zoom(scale / 1.15)); $('#fw').addEventListener('click', () => zoom(fit()));
-  $('#annb').addEventListener('click', () => { $('#annb').setAttribute('aria-expanded', $('#rbody').classList.toggle('anns')); setTimeout(() => zoom(fit()), 40); });
   resized = () => zoom(fit());
   hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
   if (!localStorage.getItem('pd.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('pd.tip', 1); $('#tip').hidden = true; }); }
@@ -179,11 +170,11 @@ export async function openReader(d, params, hooks) {
       ann.items.push(a); sel.removeAllRanges(); await save(); marks(page); list(); toast('Highlight saved');
     })));
   }, 10));
-  const away = e => { if (pop && !pop.contains(e.target)) kill(); if (nb && !nb.contains(e.target) && !nb.dirty()) closeNote(); };
+  const away = e => { if (e.target.closest?.('dialog')) return; if (pop && !pop.contains(e.target)) kill(); if (nb && !nb.contains(e.target) && !nb.dirty()) closeNote(); };
   document.addEventListener('mousedown', away);
   const redraw = () => divs.forEach((_, i) => marks(i + 1));
   addEventListener('desk-state', redraw);
-  addEventListener('hashchange', () => { closeBox(); kill(); closeNote(); cites.close(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy(); }, { once: true });
+  addEventListener('hashchange', () => { closeBox(); kill(); closeNote(); cites.close(); document.removeEventListener('mousedown', away); removeEventListener('desk-state', redraw); io.disconnect(); doc.destroy().catch(() => {}); }, { once: true });
 
   const cites = citations(doc, pagesEl, { go, pos: () => pos });
   layout(); list();
@@ -193,7 +184,7 @@ export async function openReader(d, params, hooks) {
   fixTitle(doc, d);
   /** Scroll to a question and open it there. */
   const showQuestion = q => { go(q.page, q.y, false); const top = samePlace(q) ? S.question.get(q.parent) : q; setTimeout(() => { const p = $(`.qpin[data-q="${CSS.escape(top.id)}"]`, pagesEl); questionBox(q.id, p ? p.getBoundingClientRect() : { left: 200, top: 120, bottom: 140 }); }, 350); };
-  return { go, pos: () => pos, redraw, askPage, showQuestion };
+  return { go, pos: () => pos, redraw, askPage, showQuestion, note: noteBox, remove: guard(remove) };
 }
 function merge(rs) {  // the browser gives one box per piece of text: join them into one box per line and column
   const out = [];

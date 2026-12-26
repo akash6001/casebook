@@ -1,6 +1,5 @@
 // Books and other reference material: kept apart from the papers you read through, in one folder per subject.
-import { $, $$, S, ICON, api, askText, byline, dialog, esc, guard, menu, paperUrl, plural, refresh, setMain, sure, tagPill, toast, when } from './ui.js';
-import { addPapers } from './papers.js';
+import { $, $$, S, ICON, api, askText, openAdd, byline, dialog, esc, guard, menu, paperUrl, plural, refresh, setMain, sure, tagPill, toast, when } from './ui.js';
 
 const books = () => S.papers.filter(p => p.book), url = f => '#/books?folder=' + encodeURIComponent(f);
 /** Ask for a folder. Gives its name, '' for no folder, or null if they close the box. */
@@ -23,7 +22,6 @@ export const toPapers = keys => put(keys, 'paper', '', 'Moved to Papers');
 export function viewBooks(params) {
   const want = params.get('folder'), folder = want && S.folders.find(f => f.toLowerCase() === want.toLowerCase()), again = () => viewBooks(params);
   if (want && !folder) return void (location.hash = '#/books');
-  const add = () => addPapers(again, { book: true, folder: folder || '' });
   const el = setMain(`${folder ? '<div class="crumb"><a href="#/books">Books</a></div>' : ''}<div class="pagehead"><h1>${folder ? esc(folder) : 'Books'}</h1>${folder ? menu(ICON.more, '<button id="frn">Rename folder</button><button id="frm" class="danger">Remove folder</button>', 'right') : '<button class="btn" id="fnew">New folder</button>'}<button class="btn pri" id="badd">Add books</button></div>
     ${folder ? '' : '<p class="lede">Textbooks, manuals and other things you look up, by subject. Everything works as it does in a paper.</p>'}
     ${books().length ? `<div class="libbar"><input id="bq" type="search" placeholder="${folder ? 'Find in this folder' : 'Find a book'}" aria-label="Find a book"><span class="sub" id="bc"></span></div>` : ''}<div id="bl"></div>`);
@@ -33,7 +31,7 @@ export function viewBooks(params) {
     const words = ($('#bq')?.value || '').toLowerCase().split(/\s+/).filter(Boolean), all = books().filter(p => !folder || p.folder === folder);
     const l = all.filter(p => words.every(w => `${p.meta.title} ${(p.meta.authors || []).join(' ')} ${p.meta.tags.join(' ')} ${p.folder} ${p.meta.year}`.toLowerCase().includes(w))), loose = all.filter(p => !p.folder);
     if ($('#bc')) $('#bc').textContent = words.length ? `${l.length} of ${all.length}` : plural(all.length, 'book');
-    $('#bl').innerHTML = words.length ? l.length ? list(l, !folder) : '<p class="sub">No book matches.</p>'
+    $('#bl').innerHTML = words.length ? l.length ? list(l, !folder) : '<p class="sub">Nothing matches.</p>'
       : folder ? l.length ? list(l) : '<div class="card"><p class="sub" style="margin:0">This folder is empty. Add books here, or open a book and choose its folder.</p></div>'
       : `${S.folders.length ? `<div class="folders">${S.folders.map(f => `<a class="card folder" href="${url(f)}">${ICON.folder}<span><b>${esc(f)}</b><small>${plural(all.filter(p => p.folder === f).length, 'book')}</small></span></a>`).join('')}</div>` : ''}${loose.length ? `${S.folders.length ? '<h2 class="sec">Not in a folder</h2>' : ''}${list(loose)}` : ''}${S.folders.length || loose.length ? '' : '<div class="card"><h3>No books yet</h3><p class="sub" style="margin:0">Add PDFs here, or open a long one in Papers and choose “Move to Books” in its … menu. Its highlights, questions and notes come along.</p></div>'}`;
     $$('#bl details.menu summary').forEach(s => s.setAttribute('aria-label', 'More for ' + $('.t', s.closest('.row')).textContent));
@@ -44,7 +42,7 @@ export function viewBooks(params) {
     $$('[data-mv]', el).forEach(b => b.addEventListener('click', guard(async () => { if (await toBooks([b.dataset.mv])) again(); })));
     $$('[data-pp]', el).forEach(b => b.addEventListener('click', guard(async () => { await toPapers([b.dataset.pp]); again(); })));
   };
-  $('#bq')?.addEventListener('input', draw); $('#badd').addEventListener('click', add); draw();
+  $('#bq')?.addEventListener('input', draw); $('#badd').addEventListener('click', openAdd); draw();
   $('#fnew')?.addEventListener('click', guard(async () => { const n = await askText('New folder', '', 'Make folder'); if (!n) return; await api('folder', { name: n }); await refresh(); again(); }));
   $('#frn')?.addEventListener('click', guard(async () => {
     const n = await askText(`Rename “${folder}”`, folder, 'Rename'); if (!n || n === folder) return;
