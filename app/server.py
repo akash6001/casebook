@@ -16,6 +16,7 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 from . import biblio, related
 from .notes import parse_note
@@ -482,6 +483,11 @@ def make_handler(casebook: Casebook):
 
 class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"  # on Windows that would let two copies share a port
+
+    def server_bind(self):
+        """The usual way also looks up this computer's name, which nothing here uses and which can take half a minute on a Mac."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def handle_error(self, request, client_address):
         """A browser that closes a connection early is normal, so only print real problems."""
