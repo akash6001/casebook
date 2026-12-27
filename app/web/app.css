@@ -259,7 +259,9 @@ h2.sec{text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
 .rail-foot .navlink{width:100%;border:0;background:none;cursor:pointer;font-size:14px;color:var(--mut)}.rail-foot .navlink:hover{background:var(--soft);color:var(--ink)}
 .menu{position:relative}.menu>summary{list-style:none}.menu>summary::-webkit-details-marker{display:none}
 .menu .pop{position:absolute;z-index:45;top:calc(100% + 5px);left:0;min-width:225px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:5px;box-shadow:0 10px 30px rgba(0,0,0,.22)}
-.menu.right .pop{left:auto;right:0}
+.menu.right .pop{left:auto;right:0}.menu[data-float]{position:fixed;left:0;top:0}.menu[data-float]>summary{display:none}
+.ctx{background:var(--soft)}tr.ctx td{background:var(--soft)}
+.libbar input[type=checkbox]{width:17px;height:17px;padding:0;border-radius:5px}
 .menu .pop>*{display:flex;width:100%;border:0;background:none;text-align:left;padding:9px 11px;border-radius:7px;font-size:14.5px;font-weight:550;cursor:pointer;text-decoration:none;align-items:center;gap:8px}
 .menu .pop>*:hover,.menu .pop>*:focus-visible{background:var(--soft)}.menu .pop .danger{color:var(--red)}
 .menu .pop kbd{margin-left:auto}kbd{font:12px "Geist Mono",monospace;border:1px solid var(--edge);border-radius:4px;padding:0 5px;color:var(--mut)}

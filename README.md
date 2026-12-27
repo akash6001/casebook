@@ -114,6 +114,8 @@ It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, cho
 
 **Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` these shortcuts.
 
+**Right click** something in a list to open its menu. On the Books page, tick several books to move or delete them together, and hold Shift to tick a whole run.
+
 ## Good to know
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
