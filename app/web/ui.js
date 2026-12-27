@@ -80,7 +80,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.menu[open
 
 /** Open a menu where the pointer is. on: what was clicked, marked while the menu is open. href: a page it can open in a new tab. */
 function openAt(m, e, on, href) {
-  $$('details.menu[open]').forEach(x => { x.open = false; });
+  $$('details.menu[open]').forEach(x => { x.open = false; }); if (!picked) getSelection().removeAllRanges();
   const keys = e.pointerType !== 'mouse' && !e.clientX && !e.clientY, r = keys && on.getBoundingClientRect(), x = r ? r.left + 20 : e.clientX, y = r ? r.top + 20 : e.clientY;
   const tab = href && document.createElement('a'); if (tab) { Object.assign(tab, { href, target: '_blank', rel: 'noopener', textContent: 'Open in a new tab' }); $('.pop', m).prepend(tab); }
   m.at = { left: x, right: x, top: y, bottom: y - 4 }; m.open = true; on.classList.add('ctx'); place(m); if (keys) $('.pop > *', m)?.focus();
@@ -93,7 +93,12 @@ export function menuAt(e, on, items, href) {
   const m = document.body.lastElementChild; m.dataset.float = '1'; $$('[data-i]', m).forEach(b => b.addEventListener('click', () => items[b.dataset.i][1]())); openAt(m, e, on, href);
 }
 /** Is this right click ours? Text boxes, selected text, pictures and links to other sites keep the browser's own menu. */
-export const ours = e => !e.defaultPrevented && !e.shiftKey && !e.target.closest('input:not([type=checkbox]),textarea,img,video,dialog,a[target=_blank]') && !(getSelection().toString().trim() && getSelection().containsNode(e.target, true));
+export const ours = e => !e.defaultPrevented && !e.shiftKey && !e.target.closest('input:not([type=checkbox]),textarea,img,video,dialog,a[target=_blank]') && !picked;
+// Was the text under the pointer selected before the click? A Mac selects the word you right click, and that one doesn't count.
+let picked = false;
+addEventListener('pointerdown', e => { const s = getSelection(); picked = !!s.toString().trim() && s.containsNode(e.target, true); }, true);
+// Only one menu at a time: a right click anywhere else closes the one that is open, also where the browser shows its own.
+addEventListener('contextmenu', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }), true);
 // A right click in a list opens the same menu as the … button there.
 document.addEventListener('contextmenu', e => {
   if (e.target.closest?.('details.menu .pop')) return e.preventDefault();
