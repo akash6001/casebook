@@ -23,7 +23,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 import unicodedata
@@ -201,7 +200,7 @@ def code_kind(name: str) -> str:
     return next((k for k, v in CODE_KINDS.items() if ext in v), "file")
 
 
-# ---------------------------------------------------------------- the desk
+# ---------------------------------------------------------------- the person's files
 
 def split_hub_body(body: str):
     """(summary, own notes and abstract) of a robotics-hub entry."""
@@ -235,7 +234,7 @@ def data_folder(home=None) -> Path:
     return new
 
 
-class Desk:
+class Casebook:
     FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "skills", "videos", "code", "reading")
 
     def __init__(self, root: Path):
@@ -253,8 +252,15 @@ class Desk:
     def write(self, p: Path, text: str):
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(f".{p.name}.{threading.get_ident()}.tmp")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, p)
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:  # the same bytes on every system
+            f.write(text)
+        for left in range(20, -1, -1):
+            try:
+                return os.replace(tmp, p)
+            except PermissionError:  # Windows, while something else has the file open for a moment
+                if not left:
+                    raise
+                time.sleep(.05)
 
     def read(self, p: Path):
         """(meta, body, raw), cached until the file changes."""
@@ -294,6 +300,8 @@ class Desk:
         return sorted(p.stem for p in self.path(kind, "x").parent.glob("*.md") if not p.name.startswith(".") and (kind, p.stem) != ("code", "README"))
 
     def free_id(self, kind, base):
+        if re.fullmatch(r"con|prn|aux|nul|(com|lpt)\d", base, re.I):  # Windows keeps these names for itself
+            base += "-1"
         i, n = base, 2
         while self.path(kind, i).exists() or (kind == "paper" and self.path(kind, i).parent.exists()):
             i, n = f"{base}-{n}", n + 1
@@ -324,6 +332,8 @@ class Desk:
                 f = self.code_path(code["file"])
                 shutil.move(str(f), str(dst.with_name(f"{dst.stem}-{f.name}")))
             shutil.move(str(src), str(dst))
+            if kind == "paper":
+                self.words_file(i).unlink(missing_ok=True)  # another paper can get this name
         return dst
 
     # ----- papers -----
@@ -502,7 +512,7 @@ class Desk:
         if old:
             (self.root / ".trash").mkdir(exist_ok=True)
             shutil.move(str(old), str(self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{old.name}"))
-            (self.root / ".cache" / "words" / f"{key}.txt").unlink(missing_ok=True)
+            self.words_file(key).unlink(missing_ok=True)
         self.pdf_trouble(key, "")
         shutil.move(str(pdf), str(d / f"{key}.pdf"))
         self.edit("paper", key, {"pdf": f"{key}.pdf"})
@@ -902,7 +912,10 @@ class Desk:
     # ----- code -----
     def code_path(self, rel) -> Path:
         base = (self.root / "code").resolve()
-        p = (base / str(rel)).resolve()
+        try:
+            p = (base / str(rel)).resolve()
+        except OSError:  # a link that Windows can't follow
+            raise ValueError("that path can't be read") from None
         if base not in p.parents:
             raise ValueError("that path is outside the code folder")
         return p
@@ -1307,29 +1320,31 @@ class Desk:
         return (m.group(1) if m else re.sub(r"[#>*]+", "", t))[:240].strip()
 
     # ----- search -----
+    def words_file(self, key) -> Path:
+        return self.root / ".cache" / "words" / f"{key}.txt"
+
     def text_of(self, key) -> str:
-        """The PDF's words, taken out once and kept in .cache."""
-        out = self.root / ".cache" / "words" / f"{key}.txt"
-        pdf = self.pdf(key)
+        """The PDF's words, a page at a time.  The browser takes them out once and they are kept in .cache."""
+        pdf, out = self.pdf(key), self.words_file(key)
         if not pdf:
             return ""
-        if out.exists() and out.stat().st_mtime >= pdf.stat().st_mtime:
-            return out.read_text(encoding="utf-8", errors="replace")
-        if shutil.which("pdftotext"):
-            try:
-                r = subprocess.run(["pdftotext", "-q", str(pdf), "-"], capture_output=True, timeout=120)
-                t = r.stdout.decode("utf-8", "replace")
-                self.write(out, t)
-                return t
-            except (OSError, subprocess.SubprocessError):
-                pass
         old = self.root / ".cache" / "text" / f"{key}.txt"  # earlier versions, with spaces inside some words
-        return old.read_text(encoding="utf-8", errors="replace") if old.exists() else ""
+        f = out if out.exists() else old
+        return f.read_text(encoding="utf-8", errors="replace") if f.exists() else ""
 
-    def needs_text(self, key) -> bool:
-        """Should the browser send this PDF's words the next time it opens?"""
-        self.text_of(key)
-        return bool(self.pdf(key)) and not (self.root / ".cache" / "words" / f"{key}.txt").exists()
+    def unread(self) -> list:
+        """The PDFs whose words haven't been taken out yet, and which file each one is."""
+        out = []
+        for k in self.ids("paper"):
+            pdf, f = self.pdf(k), self.words_file(k)
+            if pdf and not (f.exists() and f.stat().st_mtime >= pdf.stat().st_mtime):
+                out.append((pdf.stat().st_size, {"key": k, "pdf": self.pdf_id(pdf)}))
+        return [x for _, x in sorted(out, key=lambda x: x[0])]  # small ones first, so one big book doesn't hold up the rest
+
+    @staticmethod
+    def pdf_id(pdf: Path) -> str:
+        s = pdf.stat()
+        return f"{s.st_size}-{s.st_mtime_ns}"
 
     def folded_text(self, key) -> str:
         t = self.text_of(key)
@@ -1338,9 +1353,12 @@ class Desk:
             hit = self._cache["text:" + key] = (t, fold(t))
         return hit[1]
 
-    def set_text(self, key, text):
+    def set_text(self, key, text, pdf=""):
+        """Keep a PDF's words.  pdf: the file they came from, so that a PDF replaced in the meantime is read again."""
         self.need("paper", key)
-        self.write(self.root / ".cache" / "words" / f"{key}.txt", text)
+        now = self.pdf(key)
+        if now and (not pdf or pdf == self.pdf_id(now)):
+            self.write(self.words_file(key), text)
 
     def search(self, q: str, limit=40) -> list:
         words = [spellings(w) for w in re.findall(r"\w+", fold(q)) if len(w) > 1]

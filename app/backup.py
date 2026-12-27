@@ -17,26 +17,26 @@ ICLOUD = Path("Library/Mobile Documents/com~apple~CloudDocs")
 
 
 class Backups:
-    def __init__(self, desk):
-        self.desk, self.lock, self.error = desk, threading.Lock(), ""
-        self.conf = desk.root / "backup.json"
+    def __init__(self, casebook):
+        self.casebook, self.lock, self.error = casebook, threading.Lock(), ""
+        self.conf = casebook.root / "backup.json"
 
     # ----- settings -----
     def settings(self) -> dict:
-        c = self.desk.json(self.conf, {})
-        return {"auto": c.get("auto") is not False, "folder": c.get("folder") or str(self.desk.root.parent / "CasebookBackups"),
+        c = self.casebook.json(self.conf, {})
+        return {"auto": c.get("auto") is not False, "folder": c.get("folder") or str(self.casebook.root.parent / "CasebookBackups"),
                 "made": [x for x in c.get("made") or [] if isinstance(x, str)], "sign": c.get("sign") or "", "at": c.get("at") or ""}
 
     def save(self, **ch):
-        with self.desk.lock:
-            self.desk.dump(self.conf, {**self.desk.json(self.conf, {}), **ch})
+        with self.casebook.lock:
+            self.casebook.dump(self.conf, {**self.casebook.json(self.conf, {}), **ch})
 
     def set_folder(self, folder: str):
         p = Path(str(folder).strip()).expanduser()
         if not str(folder).strip() or not p.is_absolute():
             raise ValueError("Type the whole path, starting with / or ~.")
         p = p.resolve()
-        if p == self.desk.root or self.desk.root in p.parents:
+        if p == self.casebook.root or self.casebook.root in p.parents:
             raise ValueError("Pick a folder outside your files, or one accident could take both.")
         if p == APP or APP in p.parents:
             raise ValueError("Pick a folder outside the app, so your papers can't end up on GitHub.")
@@ -65,8 +65,8 @@ class Backups:
 
     # ----- making one -----
     def items(self):
-        for f in self.desk.FOLDERS:
-            for p in sorted((self.desk.root / f).rglob("*")):
+        for f in self.casebook.FOLDERS:
+            for p in sorted((self.casebook.root / f).rglob("*")):
                 if p.is_file() and not p.is_symlink() and not p.name.endswith(".tmp"):
                     yield p
 
@@ -85,7 +85,7 @@ class Backups:
         with zipfile.ZipFile(out, "w", strict_timestamps=False) as z:
             for p in self.items():
                 try:
-                    z.write(p, p.relative_to(self.desk.root), zipfile.ZIP_STORED if p.suffix.lower() == ".pdf" else zipfile.ZIP_DEFLATED)
+                    z.write(p, p.relative_to(self.casebook.root), zipfile.ZIP_STORED if p.suffix.lower() == ".pdf" else zipfile.ZIP_DEFLATED)
                 except FileNotFoundError:
                     pass  # removed while we were copying
 
@@ -113,7 +113,7 @@ class Backups:
             made = [x for x in s["made"] if Path(x).name == x and (d / x).is_file()] + [name]
             for old in made[:-KEEP]:
                 (d / old).unlink(missing_ok=True)
-            self.save(made=made[-KEEP:], sign=sign, at=self.desk.now())
+            self.save(made=made[-KEEP:], sign=sign, at=self.casebook.now())
             self.error = ""
             return name
 
@@ -139,7 +139,7 @@ class Backups:
         """Replace everything with a backup. What was there goes to .trash."""
         if Path(name).name != name or not name.endswith(".zip"):
             raise ValueError("not a backup")
-        src, d = Path(self.settings()["folder"]) / name, self.desk
+        src, d = Path(self.settings()["folder"]) / name, self.casebook
         if not src.is_file():
             raise ValueError("That backup isn't there any more.")
         new = d.root / ".cache" / f"restore-{time.time_ns()}"

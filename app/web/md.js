@@ -1,5 +1,5 @@
 // Markdown rendering: marked + KaTeX + highlight.js, plus
-//   [@key, p. 4]      a link to a paper on the desk, at that page
+//   [@key, p. 4]      a link to a paper here, at that page
 //   > [!type] Title   callouts ("-" after the type folds it)
 //   $inline$, $$display$$ maths, also as \(inline\) and \[display\], which some AI chats write
 //   a research note's header, shown as one line and its tags

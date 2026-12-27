@@ -1,0 +1,38 @@
+# Runs the tests on each pull request, on the three systems Casebook is for. The tests only use throwaway folders.
+name: Tests
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.x"]
+        exclude:
+          - {os: ubuntu-latest, python: "3.9"}
+        include:
+          - {os: ubuntu-22.04, python: "3.9"}  # the newest Linux there no longer has it
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Python tests
+        run: python tests/test_casebook.py
+      - name: The app in Chrome
+        if: matrix.python == '3.x'
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1
+          node tests/quick.mjs
+        env:
+          PYTHON: python

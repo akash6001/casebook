@@ -19,7 +19,7 @@ export async function viewPaper(key, params) {
   api('opened?key=' + encodeURIComponent(key), {}, 'PUT').then(r => { const p = S.paper.get(key); if (p) p.opened = r.opened; }).catch(() => {});
   let reader = null, tab = { first: 'tags', code: 'about', claude: 'ai' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
-  const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
+  const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('casebook.noside') ? ' noside' : ''}" id="pp"><div class="side1">
      <h1>${esc(m.title)}</h1><p class="sub" style="margin:0 0 10px" title="${esc((m.authors || []).join('; '))}">${esc([authors(m.authors), m.year, m.venue].filter(Boolean).join(' · '))}${ext ? ' · ' + ext : ''}</p>
      <div class="toolbar" style="margin:0 0 8px">${d.book ? `<button class="btn" id="fold" title="Change folder">${ICON.folder}${esc(d.folder || 'No folder')}</button>` : statusSelect(d)}<span style="flex:1"></span>${menu(ICON.more, `<button id="ed">Edit details</button><button id="bib">Copy BibTeX</button><button id="cite">Copy citation link</button><button id="shelf">${d.book ? 'Move to Papers' : 'Move to Books'}</button><button id="rsp" class="danger">Reset ${d.book ? 'book' : 'paper'}</button><button id="del" class="danger">Delete ${d.book ? 'book' : 'paper'}</button>`, 'right')}</div>
      <div class="tabs" role="tablist" id="tabs"></div><div id="panel" role="tabpanel"></div></div>
@@ -58,7 +58,7 @@ export async function viewPaper(key, params) {
     panel.innerHTML = `<div id="own"></div><div id="hls"></div>${ab ? `<details class="card" style="margin-bottom:12px;padding:11px 14px"><summary style="cursor:pointer;font-weight:600">Abstract</summary><div class="md">${md(ab[1])}</div></details>` : ''}
       <label class="f">Reading time</label><p style="margin:0;font-size:14.5px">${p.secs ? dur(p.secs) : 'Not started'}${p.place?.of && p.secs ? `, ${done} of ${plural(p.place.of, 'page')} read` : ''}</p><div id="pgs"></div>
       <label class="f">Dates</label><dl class="facts">${[['Added', p.meta.added], ['Last opened', before, 'First time now'], ['Last annotated', annotated(), 'Not yet'], ...(p.meta.finished ? [['Finished', p.meta.finished]] : [])].map(([k, v, none]) => `<dt>${k}</dt><dd title="${esc(String(v || '').replace('T', ' ').slice(0, 16))}">${esc(when(v) || none || 'Unknown')}</dd>`).join('')}</dl>`;
-    ownWords($('#own'), { title: 'My notes', shown: el => addTags(el, key), text: rest.replace(/^## My notes[ \t]*\n?/, '').trim(), hint: 'Your notes on this paper', ready: true, save: async v => { const r = await api('paper', { key, body: (ab ? ab[0].trim() + '\n\n' : '') + '## My notes\n\n' + v, base: d.body }, 'PUT'); d.body = r.body; } });
+    ownWords($('#own'), { at: 'paper:' + key, title: 'My notes', shown: el => addTags(el, key), text: rest.replace(/^## My notes[ \t]*\n?/, '').trim(), hint: 'Your notes on this paper', ready: true, save: async v => { const r = await api('paper', { key, body: (ab ? ab[0].trim() + '\n\n' : '') + '## My notes\n\n' + v, base: d.body }, 'PUT'); d.body = r.body; } });
     highlights();
     // one bar for the whole paper, filled where they've read, and the pages that took longest
     const slow = Object.entries(p.pages).filter(([, s]) => s >= 60).sort((a, b) => b[1] - a[1]).slice(0, 3);
@@ -67,8 +67,8 @@ export async function viewPaper(key, params) {
   function tags() { paperTags(panel, key, () => { drawTabs(); if (tab === 'tags') tags(); }); }
   let qlist = null;
   // keep the list right when a question changes on the page
-  const sync = () => { if (!panel.isConnected) return removeEventListener('desk-state', sync); if (!me()) return; drawTabs(); if (tab === 'questions' && qlist && !qlist.busy() && !panel.contains(document.activeElement)) qlist.draw(); };
-  addEventListener('desk-state', sync);
+  const sync = () => { if (!panel.isConnected) return removeEventListener('casebook-state', sync); if (!me()) return; drawTabs(); if (tab === 'questions' && qlist && !qlist.busy() && !panel.contains(document.activeElement)) qlist.draw(); };
+  addEventListener('casebook-state', sync);
   function questions() {
     qlist = questionList(panel, { key, ask: () => { const s = reader?.pos(); return { paper: key, page: s?.page || 0, y: s?.y || 0 }; }, show: q => q.page && reader ? reader.showQuestion(q) : questionBox(q.id, panel.getBoundingClientRect()), empty: d.hasPdf ? 'Or select a passage in the paper and choose “Ask about this”.' : '' });
   }

@@ -3,12 +3,12 @@ import { $, $$, S, ICON, api, esc, guard, paperUrl, refresh, short, toast, today
 
 // A detour that nothing has happened in for an hour is paused, in case it was forgotten: until the person carries on,
 // papers and time stop counting for it, and new questions aren't follow-ups.  The question itself never changes.
-const KEY = 'pd.detour', AT = 'pd.detour.at', OFF = 'pd.detour.off', HOUR = 60 * 60e3;
+const KEY = 'casebook.detour', AT = 'casebook.detour.at', OFF = 'casebook.detour.off', HOUR = 60 * 60e3;
 // The questions being followed, outermost first. A question can have a parent that was never followed itself.
 const stack = () => { const v = localStorage.getItem(KEY) || ''; let l; try { l = v[0] === '[' ? JSON.parse(v) : v ? chain(v).map(q => q.id) : []; } catch { l = []; } return l.filter(i => S.question?.has(i)); };
 const keep = l => {
   if (l.length) { localStorage.setItem(KEY, JSON.stringify(l)); localStorage.setItem(AT, Date.now()); } else for (const k of [KEY, AT, OFF]) localStorage.removeItem(k);
-  drawTrail(); dispatchEvent(new Event('desk-detour'));
+  drawTrail(); dispatchEvent(new Event('casebook-detour'));
 };
 const late = () => Date.now() - (+localStorage.getItem(AT) || 0) > HOUR;
 export const activeId = () => late() ? '' : stack().pop() || '';
@@ -21,13 +21,13 @@ export const readFor = key => { const id = activeId(); return id && S.question.g
 /** Take a paper off a question's list, with its time, or put it back. */
 export async function listPaper(id, key, on) {
   const rest = offs().filter(x => x !== id + ' ' + key); localStorage.setItem(OFF, JSON.stringify(on ? rest : [...rest, id + ' ' + key]));
-  dispatchEvent(new Event('desk-detour'));
+  dispatchEvent(new Event('casebook-detour'));
   await api('question', on ? { id, visit: key, undo: true } : { id, unvisit: key }, 'PUT'); await refresh();
 }
 /** Stop following, and stay on this page. */
 const end = () => { const open = stack().some(i => S.question.get(i).status === 'open'); keep([]); toast(open ? 'Detour ended. The question is still open.' : 'Detour ended.'); };
 let was = null;
-const check = () => { const now = late(); if (was !== null && now !== was && stack().length) { drawTrail(); dispatchEvent(new Event('desk-detour')); } was = now; };
+const check = () => { const now = late(); if (was !== null && now !== was && stack().length) { drawTrail(); dispatchEvent(new Event('casebook-detour')); } was = now; };
 setInterval(check, 5000); addEventListener('focus', check); document.addEventListener('visibilitychange', check);
 /** Questions from the outermost to this one. */
 export function chain(id) { const out = []; for (let q = S.question.get(id); q && !out.includes(q); q = S.question.get(q.parent)) out.unshift(q); return out; }

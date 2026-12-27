@@ -4,6 +4,8 @@
 import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sharedHead, sure, toast, discard } from './ui.js';
 
 const NOTE = 'Follow the note format below.';
+/** AI chats like to say what they are about to do, which has no place in what gets saved. */
+export const STRAIGHT = 'Show your reasoning where it helps, but leave out lines about what you\'re going to do, such as “I\'ll find the passage first”, or about what you did.';
 let guide;
 /** The research-note skill's instructions, without the header that only an AI app's own list of skills needs. */
 export const noteFormat = () => guide ||= fetch('skills/research-note/SKILL.md').then(r => { if (!r.ok) throw new Error('The note format is missing. Run git pull to get it back.'); return r.text(); }).then(t => t.replace(/^---\n[\s\S]*?\n---\n/, '').trim()).catch(e => { guide = null; throw e; });
@@ -15,11 +17,11 @@ const cite = p => `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + auth
 const LIMITS = { none: [0, 0], one: [1, 1], several: [2, 8] };
 const BUILT_IN = [
   { id: 'summary', icon: 'papers', title: 'Summarise a paper', when: 'What it says, how it was tested, and what you need to know before reading it.', papers: 'one', note: true,
-    text: `Summarise this paper for me: {papers}.\n\nCover the main idea, how it works with its key equation, how it was tested with the main numbers, and the limits the authors state. Leave your own criticism out. ${RULE}\n\nPut what I need to know first in prereqs, at most five topics, most basic first. End Key points with one line for each: what it is, and where the paper relies on it. If one of the papers in my library explains it, name that paper.\n\n{library}\n\nWrite it as a research note (note: paper). ${NOTE}` },
+    text: `Summarise this paper for me: {papers}.\n\nCover the main idea, how it works with its key equation, how it was tested with the main numbers, and the limits the authors state. Leave your own criticism out. ${RULE} ${STRAIGHT}\n\nPut what I need to know first in prereqs, at most five topics, most basic first. End Key points with one line for each: what it is, and where the paper relies on it. If one of the papers in my library explains it, name that paper.\n\n{library}\n\nWrite it as a research note (note: paper). ${NOTE}` },
   { id: 'compare', icon: 'compare', title: 'Compare papers', when: 'Two or more on the same problem, side by side in one table.', papers: 'several', note: true,
-    text: `Compare these papers:\n\n{papers}\n\nUnder Key points, make one table with a row for each paper and columns for the problem, method, hardware or data used, main result with its numbers, and main limit. Below it, say where they agree, where they disagree, and which results can't be compared directly and why. ${RULE}\n\nWrite it as a research note (note: detour, title: How do these papers compare?). ${NOTE}` },
+    text: `Compare these papers:\n\n{papers}\n\nUnder Key points, make one table with a row for each paper and columns for the problem, method, hardware or data used, main result with its numbers, and main limit. Below it, say where they agree, where they disagree, and which results can't be compared directly and why. ${RULE} ${STRAIGHT}\n\nWrite it as a research note (note: detour, title: How do these papers compare?). ${NOTE}` },
   { id: 'check', icon: 'check', title: 'Review a paper', when: 'Whether its claims hold up, before you rely on it or review it for others.', papers: 'one', note: true,
-    text: `Review this paper critically: {papers}.\n\nI don't need a summary. Check its assumptions, whether the experiments support each main claim, missing baselines or ablations, and what I'd need to reproduce the main result. Keep limits the authors state apart from ones you infer. Say what is solid too. ${RULE}\n\nWrite it as a research note (note: paper). ${NOTE}` },
+    text: `Review this paper critically: {papers}.\n\nI don't need a summary. Check its assumptions, whether the experiments support each main claim, missing baselines or ablations, and what I'd need to reproduce the main result. Keep limits the authors state apart from ones you infer. Say what is solid too. ${RULE} ${STRAIGHT}\n\nWrite it as a research note (note: paper). ${NOTE}` },
   { id: 'script', icon: 'code', title: 'Write a script', when: 'Python that reproduces one of a paper\'s results, and says where its data came from.', papers: 'one', note: false,
     text: `Write a Python script that reproduces one result from {papers}.
 
@@ -50,12 +52,12 @@ What should come out: what the paper reports
 What came out:
 """
 
-Give me the script as one .py file to download, named after the result, such as fig_5_coverage.py. If you can't make files, give the whole script in one code block and tell me that name. After it, list in a few lines what it can't reproduce and which guesses matter most.` },
+Give me the script as one .py file to download, named after the result, such as fig_5_coverage.py. If you can't make files, give the whole script in one code block and tell me that name. After it, list in a few lines what it can't reproduce and which guesses matter most. ${STRAIGHT}` },
   { id: 'chat', icon: 'chat', title: 'Save a chat as a note', when: 'Keeps what you worked out with an AI. Paste it at the end of that chat.', papers: 'none', note: true,
-    text: `Turn what we just discussed into one research note. ${NOTE}` },
+    text: `Turn what we just discussed into one research note. ${NOTE} ${STRAIGHT}` },
 ];
 /** Every skill as the person has it: ours with their changes on top, then their own. */
-const skills = () => {
+export const skills = () => {
   const saved = new Map(S.skills.map(x => [x.id, x])), ours = BUILT_IN.map(b => { const x = saved.get(b.id); saved.delete(b.id); return x ? { ...b, ...(x.text ? { title: x.title, when: x.when, papers: x.papers, note: x.note, text: x.text, edited: true } : {}), hidden: x.hidden } : b; });
   return [...ours, ...[...saved.values()].filter(x => x.text).map(x => ({ ...x, icon: 'chat', own: true }))].map(x => ({ ...x, min: LIMITS[x.papers][0], max: LIMITS[x.papers][1] }));
 };

@@ -3,7 +3,7 @@ import { $, $$, S, ICON, api, askText, chipEditor, tagUrl, menu, dur, esc, guard
 import { activeId, ask, chain, drawTrail, follow, goBack, listPaper, place, spotUrl } from './trail.js';
 import { noteCard, pasteNote, targetName } from './notes.js';
 import { termUrl } from './glossary.js';
-import { noteFormat, withFormat } from './prompts.js';
+import { noteFormat, STRAIGHT, withFormat } from './prompts.js';
 import { videoUrl } from './videos.js';
 import { codeUrl } from './code.js';
 import { passage } from './reader.js';
@@ -56,7 +56,7 @@ export async function viewQuestion(id) {
         <div class="part" id="fs"></div>
         <div class="part toolbar"><button class="btn" id="prompt">Copy a message for an AI</button><button class="btn" id="paste">Paste its note</button></div></div>
       <details class="card read" id="read" hidden></details></div></div>`);
-  ownWords($('#own'), { title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
+  ownWords($('#own'), { at: 'question:' + id, title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
   chipEditor($('#qt'), q.tags, { draw: (t, x) => `<span class="pill"><a href="${tagUrl(t)}" style="text-decoration:none">${esc(t)}</a>${x}</span>`, options: S.tags.map(t => t.title), placeholder: 'Add a tag', save: tags => api('question', { id, tags }, 'PUT') });
   $('#tg')?.addEventListener('click', () => { $('#qt').hidden = false; $('#qt input').focus(); });
   if (pic) passage($('#crop'), q.paper, q.page, q.y).catch(() => { $('#crop')?.remove(); if ($('#oq')) $('#oq').hidden = false; });
@@ -72,13 +72,13 @@ export async function viewQuestion(id) {
   $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   noteFormat().catch(() => {});
-  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. When I say I'm done, write a research note (a detour note with this question as its title), following the note format below.`, await noteFormat()), 'Copied. Paste it into any AI chat.')));
+  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. ${STRAIGHT} When I say I'm done, write a research note (a detour note with this question as its title), following the note format below.`, await noteFormat()), 'Copied. Paste it into any AI chat.')));
   $('#del').addEventListener('click', guard(() => trash('question', id, `“${short(q.title)}”`, '#/questions')));
   readList($('#read'), id);
   for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); noteCard(b, n.id, { open: true, changed: again }).catch(() => {}); }
 
   // what is here already
-  const fq = $('#fq'), fr = $('#fr'), KEEP = 'pd.fq.' + id; let t, hints = [];
+  const fq = $('#fq'), fr = $('#fr'), KEEP = 'casebook.fq.' + id; let t, hints = [];
   const find = guard(async () => {
     const v = fq.value.trim(); sessionStorage.setItem(KEEP, v); online.words(); drawHints();
     if (!v) { fr.innerHTML = ''; return; }

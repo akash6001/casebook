@@ -55,7 +55,7 @@ export async function noteCard(el, id, { open = false, changed } = {}) {
     <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">The AI marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
     <div class="ntags">${tagRows(n.tags, n.prereqs, tagUrl)}</div><div class="chips"><span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
   wireMd(el); if (n.on.startsWith('paper:')) addTags($('.ntags', el), n.on.slice(6));
-  ownWords($('[data-own]', el), { title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
+  ownWords($('[data-own]', el), { at: 'note:' + id, title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
   $('[data-del]', el).addEventListener('click', guard(async () => { if (!await sure(`Delete “${n.title}”?`, 'Your own words in it go too. You can still get it back from the .trash folder.', 'Delete')) return; await api('item?kind=note&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Deleted'); changed?.(); }));
 }
 
@@ -63,7 +63,7 @@ export async function viewNote(id) {
   const n = S.notes.find(x => x.id === id); if (!n) throw new Error('That note isn\'t here any more.');
   const name = targetName(n.on);
   setMain(`<div class="crumb">AI note${name ? ` on <a href="${targetUrl(n.on)}">${esc(name)}</a>` : ''}</div><div id="n" style="max-width:860px;margin-top:12px"></div>`);
-  await noteCard($('#n'), id, { open: true, changed: () => location.hash = name ? targetUrl(n.on) : '#/desk' });
+  await noteCard($('#n'), id, { open: true, changed: () => location.hash = name ? targetUrl(n.on) : '#/home' });
 }
 
 export function pasteNote({ paper = '', question = '', tag = '', text = '', done } = {}) {
@@ -88,7 +88,7 @@ export function pasteNote({ paper = '', question = '', tag = '', text = '', done
     const lost = m.note === 'paper' && !r.match.paper && !paper;
     box.innerHTML = `${r.warnings.length ? `<div class="warnbox"><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
       ${r.missing.length ? `<p class="sub" style="margin:12px 0 0">Not in this note: ${esc(r.missing.join(', '))}. You can save it as it is.</p>` : ''}
-      ${lost ? `<div class="warnbox">This paper isn't on your desk yet${m.paper ? ': ' + esc(m.paper) : ''}. Pick where to save the note, or add the paper first.</div>` : ''}
+      ${lost ? `<div class="warnbox">This paper isn't in Casebook yet${m.paper ? ': ' + esc(m.paper) : ''}. Pick where to save the note, or add the paper first.</div>` : ''}
       <p style="margin:12px 0 0"><b>${esc(KIND[m.note])}:</b> ${esc(m.title)}</p>
       <label class="f" for="nw">Save it under</label><select class="inp" id="nw" style="width:100%">${lost ? '<option value="">Choose…</option>' : ''}${c.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
       ${m.tags.length || m.prereqs.length ? `<label class="chk" style="margin-top:12px" id="nal"><input type="checkbox" id="na" checked> <span>Add its tags too: ${esc([...m.tags, ...m.prereqs.map(t => t + ' (prerequisite)')].join(', '))}</span></label>` : ''}

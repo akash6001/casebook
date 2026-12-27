@@ -17,10 +17,10 @@ export async function api(path, body, method) {
 /** The page can't reach the app: say how to start it, and carry on by itself once it's back. */
 export function stopped(chosen) {
   if ($('#stopped')) return;
-  const b = document.createElement('div'); b.id = 'stopped'; b.setAttribute('role', 'alert'); const cmd = S.start || 'python3 desk.py';
+  const b = document.createElement('div'); b.id = 'stopped'; b.setAttribute('role', 'alert'); const cmd = S.start || 'python3 casebook.py';
   b.innerHTML = `${chosen ? '<b>Casebook is shut down</b><span>Everything is saved, and you can close this tab. To use it again, open Terminal and run this.</span>' : '<b>The app has stopped</b><span>Your papers and notes are safe. Open Terminal and run this. The page carries on by itself.</span>'}<span class="cmd"><code>${esc(cmd)}</code><button class="btn sm">Copy</button></span>`;
   document.body.append(b); $('button', b).addEventListener('click', () => copy(cmd));
-  const t = setInterval(async () => { try { if (!(await fetch('/api/ping')).ok) return; } catch { return; } clearInterval(t); b.remove(); toast('Connected again'); dispatchEvent(new Event('desk-back')); }, 2000);
+  const t = setInterval(async () => { try { if (!(await fetch('/api/ping')).ok) return; } catch { return; } clearInterval(t); b.remove(); toast('Connected again'); dispatchEvent(new Event('casebook-back')); }, 2000);
 }
 export async function refresh() {
   Object.assign(S, await api('state'));
@@ -28,7 +28,7 @@ export async function refresh() {
   S.question = new Map(S.questions.map(q => [q.id, q]));
   S.term = new Map(S.terms.map(t => [t.id, t]));
   S.tag = new Map(S.tags.map(t => [t.id, t]));
-  dispatchEvent(new Event('desk-state'));
+  dispatchEvent(new Event('casebook-state'));
 }
 export const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '') || 'untitled';
 export const paperUrl = (key, page, y, tab) => { const q = new URLSearchParams(); if (page) q.set('page', page); if (y) q.set('y', y); if (tab) q.set('tab', tab); const s = q.toString(); return `#/paper/${key}${s ? '?' + s : ''}`; };
@@ -121,7 +121,7 @@ addEventListener('resize', () => $$('details.menu[open]').forEach(place));
 
 export const KEYS = `<dl class="keys">${[['/', 'Search'], ['q', 'Ask a question'], ['t', 'Add a term to the glossary'], ['v', 'Paste an AI note']].map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`).join('')}</dl>`;
 /** The Add box, as the side menu opens it. */
-export const openAdd = () => dispatchEvent(new Event('desk-add'));
+export const openAdd = () => dispatchEvent(new Event('casebook-add'));
 /** A short text from the person, or null if they close the box. */
 export const askText = (title, value = '', ok = 'Save') => new Promise(done => {
   const d = dialog(title, `<textarea class="big" style="min-height:64px" aria-label="${esc(title)}"></textarea>`, `<button class="btn pri" data-ok>${ok}</button>`), t = $('textarea', d); t.value = value; t.focus();
@@ -135,7 +135,17 @@ export const sure = (title, text, ok, no = 'Cancel') => new Promise(done => {
 /** Before words that aren't saved are lost: true if there are none, or if the person lets them go. */
 export const discard = () => sure('Discard what you wrote?', 'It hasn\'t been saved.', 'Discard', 'Keep writing');
 export const unsaved = () => typeof S.dirty === 'function' && S.dirty();
-export const mayLeave = async () => !unsaved() || discard();
+export const mayLeave = async () => !unsaved() || await discard() && (S.forget?.(), true);
+/** Words being written are kept in this browser until they are saved or discarded, so a closed tab doesn't lose them.
+ *  was: the saved words they started from. */
+const draft = at => {
+  const k = 'casebook.draft.' + at;
+  return {
+    get() { try { const d = JSON.parse(localStorage.getItem(k)); return d && typeof d.text === 'string' ? d : null; } catch { return null; } },
+    keep(text, was) { try { localStorage.setItem(k, JSON.stringify({ text, was, at: new Date().toISOString() })); } catch { } },  // no room left in the browser
+    drop() { localStorage.removeItem(k); }
+  };
+};
 
 /**
  * The app's own list of suggestions under a text box. options() is asked each time it opens.
@@ -215,11 +225,11 @@ const SHARED = {
   Topics: [['tags', 'Tags', () => S.tags.length], ['glossary', 'Glossary', () => S.terms.length]],
 };
 /** The page of these that was open last, on this computer. */
-export const lastTab = name => { const k = localStorage.getItem('pd.tab.' + name); return (SHARED[name].find(([x]) => x === k) || SHARED[name][0])[0]; };
+export const lastTab = name => { const k = localStorage.getItem('casebook.tab.' + name); return (SHARED[name].find(([x]) => x === k) || SHARED[name][0])[0]; };
 export const sharedBy = k => Object.keys(SHARED).find(n => SHARED[n].some(([x]) => x === k));
 /** The top of such a page: the shared name, the buttons of the open tab, the tabs, and what this one is for. */
 export const sharedHead = (on, buttons, about) => {
-  const name = sharedBy(on); localStorage.setItem('pd.tab.' + name, on);
+  const name = sharedBy(on); localStorage.setItem('casebook.tab.' + name, on);
   return `<div class="pagehead"><h1>${name}</h1>${buttons}</div><nav class="tabs" aria-label="${name}">${SHARED[name].map(([k, t, n]) => `<a href="#/${k}"${k === on ? ' aria-current="page"' : ''}>${t}${n?.() ? ` <span class="n">${n()}</span>` : ''}</a>`).join('')}</nav><p class="lede">${about}</p>`;
 };
 
@@ -241,24 +251,35 @@ export function chipEditor(el, list, { draw, options = [], placeholder, save }) 
 
 /** A box for the person's own words: shows text, edits in place, warns before losing it. */
 /** ready: show an open box when empty. small: show only a button when empty. shown(el): called each time the text is drawn. */
-export function ownWords(el, { title, text, hint = '', save, ready, small, shown }) {
+export function ownWords(el, { at, title, text, hint = '', save, ready, small, shown }) {
+  const kept = draft(at), same = (a, b) => a.trim() === b.trim();
   const show = () => {
+    const d = kept.get(); if (d && (!d.text.trim() || same(d.text, text))) kept.drop();
+    else if (d && same(d.was || '', text)) return edit(false, d);
+    else if (d) setTimeout(() => older(d));
     if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); S.dirty = false; return; }
     if (ready && !text) return edit(true);
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span>${text ? '<button class="btn sm" data-e>Edit</button>' : ''}</div><div class="in">${text ? `<div class="md">${md(text)}</div>` : `<button class="btn" data-e>Write it</button> <span class="sub">${esc(hint)}</span>`}</div></div>`;
     wireMd(el); shown?.(el); $('[data-e]', el).addEventListener('click', edit); S.dirty = false;
   };
-  const edit = blank => {
+  /** The saved words have changed since, so these stay apart from them. */
+  const older = d => {
+    if (!el.isConnected || $('.kept', el)) return;
+    $('.mine .in', el)?.insertAdjacentHTML('afterbegin', `<details class="kept"><summary>You also wrote this and didn't save it, ${esc(when(d.at).toLowerCase())}</summary><p>${esc(d.text)}</p><button class="btn sm" data-kc>Copy</button> <button class="btn sm" data-kd>Discard</button></details>`);
+    $('[data-kc]', el)?.addEventListener('click', () => copy(d.text)); $('[data-kd]', el)?.addEventListener('click', async () => { if (await discard()) { kept.drop(); $('.kept', el)?.remove(); } });
+  };
+  const edit = (blank, d) => {
     blank = blank === true;
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span><small>Markdown and LaTeX</small></div><div class="in"><textarea class="big" aria-label="${esc(title)}" placeholder="${esc(hint)}"></textarea><div class="toolbar" style="margin-bottom:0"${blank ? ' hidden' : ''}><button class="btn pri" data-s>Save</button><button class="btn" data-c>Cancel</button></div></div></div>`;
-    const ta = $('textarea', el); ta.value = text; if (!blank) ta.focus();
-    ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; });
+    const ta = $('textarea', el); ta.value = d ? d.text : text; if (!blank && !d) ta.focus();
+    if (d) $('.toolbar', el).insertAdjacentHTML('beforeend', '<span class="sub">Not saved yet. This is from before.</span>');
+    ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; wrote() ? kept.keep(ta.value, text) : kept.drop(); });
     const wrote = () => ta.value.trim() && ta.value.trim() !== text.trim();  // an empty box has nothing to lose
-    S.dirty = () => ta.isConnected && !!wrote();
-    const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; show(); toast('Saved'); await refresh(); });
+    S.dirty = () => ta.isConnected && !!wrote(); S.forget = () => { kept.drop(); S.forget = null; };
+    const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; kept.drop(); show(); toast('Saved'); await refresh(); });
     $('[data-s]', el).addEventListener('click', go);
     ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); go(); } });
-    $('[data-c]', el).addEventListener('click', async () => { !wrote() || await discard() ? show() : ta.focus(); });
+    $('[data-c]', el).addEventListener('click', async () => { if (wrote() && !await discard()) return ta.focus(); kept.drop(); show(); });
   };
   show();
 }
