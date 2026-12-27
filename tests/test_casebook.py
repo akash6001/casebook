@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app import biblio, related, shortcut  # noqa: E402
 from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
-from app.server import serve, start_command  # noqa: E402
+from app.server import Tabs, serve, start_command  # noqa: E402
 from app.store import Casebook, data_folder, dump_md, parse_md, set_meta  # noqa: E402
 
 GOOD = """~~~~markdown
@@ -293,6 +293,28 @@ class Icon(unittest.TestCase):
         text = shortcut.WINDOWS_START.format(mark=shortcut.MARK, folder="C:\\it's\\casebook", gone="gone", args=["--port", "9"], log="C:\\log")
         compile(text, "start.pyw", "exec")
         self.assertIn("--from-icon", text)
+
+
+class LastTab(unittest.TestCase):
+    def test_when_it_is_over(self):
+        t = Tabs()
+        t.WAIT = 0
+        self.assertFalse(t.over())  # nothing has opened yet
+        for tab in "ab":
+            t.tell(tab, True)
+        t.tell("a", False)
+        self.assertFalse(t.over())
+        t.tell("b", False)
+        t.work(1)
+        self.assertFalse(t.over())  # still busy with something
+        t.work(-1)
+        time.sleep(.05)
+        self.assertTrue(t.over())
+        t.tell("c", True)  # opened again in time
+        self.assertFalse(t.over())
+        t.tell("c", False)
+        t.WAIT = 60
+        self.assertFalse(t.over())
 
 
 class ShutDown(unittest.TestCase):

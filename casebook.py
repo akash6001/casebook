@@ -11,6 +11,7 @@ replace the program without touching them.
 Needs Python 3.9 or newer and nothing else.
 """
 import argparse
+import os
 import sys
 import threading
 import webbrowser
@@ -53,6 +54,8 @@ def main():
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     casebook.backups.watch()
+    if os.environ.get("CASEBOOK_ICON"):  # started by the icon, so there is no Terminal to stop it in
+        threading.Thread(target=httpd.tabs.watch, args=(httpd.shutdown,), daemon=True).start()
     try:
         httpd.serve_forever()
         print("Shut down from the app.")

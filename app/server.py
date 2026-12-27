@@ -46,7 +46,38 @@ def start_command(args, folder=Path(__file__).resolve().parent.parent, windows=o
 START = start_command(sys.argv[1:])
 
 
-def make_handler(casebook: Casebook):
+class Tabs:
+    """The pages that are open in a browser.  A page says when it opens and when it closes, so with the icon Casebook can
+    quit after the last one.  A page that only went quiet, such as a sleeping tab, still counts as open."""
+    WAIT = 10  # seconds: a reload closes the page and opens it again
+
+    def __init__(self):
+        self.open, self.lock, self.busy, self.last, self.closed = set(), threading.Lock(), 0, 0.0, False
+
+    def tell(self, tab, is_open):
+        with self.lock:
+            if is_open:
+                self.open.add(tab)
+            else:
+                self.open.discard(tab)
+                self.closed = True
+
+    def work(self, n):
+        with self.lock:
+            self.busy += n
+            self.last = time.monotonic()
+
+    def over(self) -> bool:
+        with self.lock:
+            return self.closed and not self.open and not self.busy and time.monotonic() - self.last > self.WAIT
+
+    def watch(self, stop):
+        while not self.over():
+            time.sleep(.5)
+        stop()
+
+
+def make_handler(casebook: Casebook, tabs: Tabs):
     backups = casebook.backups
 
     class H(BaseHTTPRequestHandler):
@@ -140,6 +171,15 @@ def make_handler(casebook: Casebook):
             self.route("DELETE")
 
         def route(self, method):
+            if self.path == "/api/ping":  # only asks if the app is there
+                return self.answer(method)
+            tabs.work(1)
+            try:
+                self.answer(method)
+            finally:
+                tabs.work(-1)
+
+        def answer(self, method):
             u = urllib.parse.urlparse(self.path)
             path, q = u.path, {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
             try:
@@ -472,6 +512,10 @@ def make_handler(casebook: Casebook):
         def post_hub(self, b, q):
             self.ok(casebook.import_hub(b["folder"], b.get("keys")))
 
+        def post_tab(self, b, q):
+            tabs.tell(str(b["id"])[:80], bool(b.get("open")))
+            self.ok()
+
         def post_shutdown(self, b, q):
             """Answer first, then stop: the page needs to hear that it worked."""
             self.close_connection = True
@@ -507,6 +551,7 @@ def serve(root, port=8770):
     except BaseException:
         httpd.server_close()
         raise
-    httpd.RequestHandlerClass = make_handler(casebook)
+    httpd.tabs = Tabs()
+    httpd.RequestHandlerClass = make_handler(casebook, httpd.tabs)
     httpd.daemon_threads = True
     return casebook, httpd

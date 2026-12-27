@@ -44,6 +44,13 @@ async function shutDown() {
   await flush(); await api('shutdown', {}); stopped(true);
   close();  // browsers only allow this while the tab has shown a single page, so the message stays for the rest
 }
+/** Tell the app when this page opens and closes: started with the icon, it quits after the last one. */
+function sayOpen() {
+  const id = crypto.randomUUID(), say = open => navigator.sendBeacon('/api/tab', JSON.stringify({ id, open })), here = () => { if (!document.prerendering) say(true); };
+  here(); setInterval(here, 30000);  // again now and then, in case the app was started anew
+  for (const e of ['pageshow', 'casebook-back']) addEventListener(e, here); document.addEventListener('prerenderingchange', here);
+  addEventListener('pagehide', () => { if (!document.prerendering) say(false); });
+}
 const keys = () => dialog('Keyboard shortcuts', KEYS);
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
 const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } : k === 'question' ? { question: i, paper: S.question.get(i)?.paper } : k === 'tag' ? { tag: S.tag.get(i)?.title } : {}; };
@@ -131,5 +138,5 @@ addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault
   if (seg()[0] === 'code' && f.length < all.length) return void dropCode(all, e.target.closest?.('.vcat')?.querySelector('details[data-c]').dataset.c);
   if (all.length) add({ files: all, ...shelfHere(e.target) }); });
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
-try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
+try { sayOpen(); await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
 catch (e) { if (e.stopped) addEventListener('casebook-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Casebook couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }
