@@ -431,3 +431,4 @@ html:has(body.trailing){scroll-padding-bottom:90px}
 @media (max-width:700px){.ltable :is(th,td):nth-child(n+5){display:none}.ltable td{overflow-wrap:anywhere}.ltable .tps .pill{white-space:normal}}
 @media (max-width:440px){.ltable :is(th,td):nth-child(4){display:none}}
 .row small{overflow-wrap:anywhere} /* some PDFs give words without the spaces between them */
+.md [data-ask]{margin-left:8px;vertical-align:1px}.md [data-ask=all]{margin:2px 0 8px}

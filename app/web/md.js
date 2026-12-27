@@ -19,7 +19,7 @@ const CALLOUT_ICONS = {
 };
 
 function tex(src, display) {
-  try { return katex.renderToString(src, { displayMode: display, throwOnError: false, strict: 'ignore', trust: false, output: 'html' }); }
+  try { return katex.renderToString(src, { displayMode: display, throwOnError: false, strict: 'ignore', trust: false, output: 'html' }).replace('<span class="katex"', () => `<span class="katex" data-tex="${esc(src.trim())}"`); }
   catch (e) { return `<code class="err">${esc(src)}</code>`; }
 }
 

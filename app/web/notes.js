@@ -1,8 +1,9 @@
 // AI notes: the paste box, and showing a note with the AI's words and the
 // person's own words clearly apart.
-import { $, $$, S, api, tagUrl, dialog, sure, esc, guard, ownWords, paperUrl, refresh, setMain, short, slug, toast, trash, md, wireMd, byline } from './ui.js';
+import { $, $$, S, api, tagUrl, dialog, sure, esc, guard, ownWords, paperUrl, refresh, setMain, short, slug, toast, today, trash, md, wireMd, byline } from './ui.js';
 import { tagRows } from './md.js';
 import { activeId } from './trail.js';
+import { addFollowUp } from './qbox.js';
 
 const KIND = { paper: 'Paper note', concept: 'Topic note', detour: 'Detour note' };
 export const targetUrl = on => { const [k, i] = [on.split(':')[0], on.slice(on.indexOf(':') + 1)]; return k === 'paper' ? paperUrl(i, 0, 0, 'ai') : k === 'question' ? '#/question/' + i : '#/tag/' + i; };
@@ -49,12 +50,40 @@ export function addTags(el, key) {
   draw();
 }
 
-export async function noteCard(el, id, { open = false, changed } = {}) {
+/** The questions a note leaves open, each with a button that adds it: as a follow-up of the note's question, or on its paper. */
+function openQuestions(el, on, asked) {
+  const k = on.split(':')[0], id = on.slice(k.length + 1), has = k === 'question' ? S.question.has(id) : k === 'paper' && S.paper.has(id), h = has && $$('.md > :is(h1,h2,h3,h4)', el).find(x => /^open questions:?$/i.test(x.textContent.trim())); if (!h) return;
+  const l = []; for (let n = h.nextElementSibling; n && !/^H[1-4]$/.test(n.tagName); n = n.nextElementSibling) l.push(...(/^[UO]L$/.test(n.tagName) ? n.children : n.tagName === 'P' ? [n] : []));
+  const words = x => { const c = x.cloneNode(true); $$('ul,ol', c).forEach(y => y.replaceWith('')); $$('.katex', c).forEach(m => m.replaceWith(`$${m.dataset.tex || m.textContent}$`)); return c.textContent.replace(/\s+/g, ' ').replace(/\s*\(general knowledge\)\.?$/i, '').trim(); };
+  const same = s => s.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim(), rows = l.map(x => ({ x, title: words(x) })).filter(r => same(r.title) && !/^(none|n a|nothing)( .{0,20})?$/.test(same(r.title)));
+  const there = t => S.questions.find(q => same(q.title) === same(t) && (k === 'paper' ? q.paper === id : q.parent === id || q.id === id));
+  const draw = () => {
+    $$('[data-ask]', el).forEach(b => b.replaceWith(''));
+    for (const r of rows) {
+      const q = there(r.title), b = r.b = document.createElement(q ? 'a' : 'button'), sub = $('ul,ol', r.x); b.dataset.ask = 'one'; b.className = 'pill ' + (q ? 'has' : 'add');
+      if (q) { b.href = '#/question/' + q.id; b.textContent = 'Added'; b.setAttribute('aria-label', 'Added. Open it: ' + r.title); }
+      else { b.type = 'button'; b.textContent = k === 'paper' ? 'Add question' : 'Add follow-up'; b.setAttribute('aria-label', `${b.textContent}: ${r.title}`); b.addEventListener('click', () => put([r])); }
+      if (sub) sub.before(b); else r.x.append(b);
+    }
+    const left = rows.filter(r => !there(r.title)); if (left.length < 2) return;
+    const b = document.createElement('button'), last = rows.at(-1).x; b.type = 'button'; b.className = 'btn sm'; b.dataset.ask = 'all'; b.textContent = `Add all ${left.length}`; b.addEventListener('click', () => put(left)); (last.closest('ul,ol') || last).after(b);
+  };
+  let busy = false;
+  const put = guard(async some => {
+    if (busy) return; busy = true;
+    try { for (const r of some) if (k === 'paper') await api('question', { title: r.title, paper: id, date: today() }); else await addFollowUp(S.question.get(id), r.title); }
+    finally { busy = false; await refresh(); if (el.isConnected) { draw(); some[0].b.focus({ preventScroll: true }); } }
+    asked?.(); toast(some.length > 1 ? `Added ${some.length} questions` : k === 'paper' ? 'Question added' : 'Follow-up added');
+  });
+  draw();
+}
+
+export async function noteCard(el, id, { open = false, changed, asked } = {}) {
   const n = await api('note?id=' + encodeURIComponent(id));
   el.innerHTML = `<details class="claude"${open ? ' open' : ''}><summary class="who">Written by AI<span style="color:var(--ink)">${esc(n.title)}</span><span class="sp"></span><small>${esc([KIND[n.note], n.read && 'read: ' + n.read, n.place, n.date].filter(Boolean).join(' · ')) }</small></summary>
     <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">The AI marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
     <div class="ntags">${tagRows(n.tags, n.prereqs, tagUrl)}</div><div class="chips"><span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
-  wireMd(el); if (n.on.startsWith('paper:')) addTags($('.ntags', el), n.on.slice(6));
+  wireMd(el); openQuestions($('.in', el), n.on, asked); if (n.on.startsWith('paper:')) addTags($('.ntags', el), n.on.slice(6));
   ownWords($('[data-own]', el), { at: 'note:' + id, title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
   $('[data-del]', el).addEventListener('click', guard(async () => { if (!await sure(`Delete “${n.title}”?`, 'Your own words in it go too. You can still get it back from the .trash folder.', 'Delete')) return; await api('item?kind=note&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Deleted'); changed?.(); }));
 }
