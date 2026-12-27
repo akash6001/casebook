@@ -33,7 +33,7 @@ await step('every PDF is read by itself', async () => {
   let s = await state(); ok(!s.papers.some(x => x.opened || x.secs || x.place) && s.papers.every(x => x.meta.status !== 'reading'), 'without opening a paper or counting time'); ok((await p.evaluate(() => fetch('/api/search?q=olfactory').then(r => r.json()))).some(x => x.page > 1), 'and search finds words inside a paper nobody opened');
   const { key } = await p.evaluate(async () => { const { upload } = await fetch('/api/upload', { method: 'POST', body: '%PDF-1.4 cut short' }).then(r => r.json()); return fetch('/api/paper', { method: 'POST', body: JSON.stringify({ meta: { title: 'Zz damaged' }, upload }) }).then(r => r.json()); }); let asks = 0; const count = r => /\/pdf\//.test(r.url()) && asks++; p.on('request', count); const quiet = errors.length;
   await p.reload(); for (let i = 0; i < 15 && await left(); i++) await p.waitForTimeout(500); const once = asks; await p.reload(); await p.waitForTimeout(2500); ok(!await left() && once > 0 && asks === once, 'a damaged one is tried once'); p.off('request', count); errors.length = quiet;
-  await fetch(BASE + '/api/item?kind=paper&id=' + key, { method: 'DELETE' }); await go('#/home', 'h1'); await p.reload();
+  await fetch(BASE + '/api/item?kind=paper&id=' + key, { method: 'DELETE' }); await go('#/home', 'h1'); await p.reload(); await go('#/papers', '#tb tr');
 });
 await step('reference list offline', async () => {
   await p.click('#add');
@@ -355,7 +355,7 @@ await step('a forgotten detour', async () => {
 });
 await step('settings from before the new names', async () => {
   const { id } = await (await fetch(BASE + '/api/question', { method: 'POST', body: JSON.stringify({ title: 'Zz on the way', paper: A, page: 1 }) })).json(); await go('#/home', 'h1');
-  await p.evaluate(id => { localStorage.removeItem('casebook.mode'); for (const [k, v] of Object.entries({ mode: 'dark', detour: JSON.stringify([id]), 'detour.at': Date.now(), 'tab.Resources': 'videos', noside: '1', skin: 'x', tip: 'old' })) localStorage.setItem('pd.' + k, v); localStorage.setItem('casebook.tip', 'new'); sessionStorage.setItem('pd.filter', '{"q":"sonar"}'); }, id);
+  await p.evaluate(id => { for (const k of ['mode', 'tab.Resources']) localStorage.removeItem('casebook.' + k); for (const [k, v] of Object.entries({ mode: 'dark', detour: JSON.stringify([id]), 'detour.at': Date.now(), 'tab.Resources': 'videos', noside: '1', skin: 'x', tip: 'old' })) localStorage.setItem('pd.' + k, v); localStorage.setItem('casebook.tip', 'new'); sessionStorage.setItem('pd.filter', '{"q":"sonar"}'); }, id);
   await p.goto(BASE + '/#/desk'); await p.reload(); await p.waitForSelector('#trail [data-b]'); ok(p.url().endsWith('#/home') && await p.innerText('h1') === 'Home', 'the old address of Home still works');
   ok(await p.evaluate(() => document.documentElement.dataset.mode) === 'dark' && /Zz on the way/.test(await p.innerText('#trail')) && (await p.getAttribute('#nav a[href="#/videos"]', 'href')), 'dark, the detour and the last tab are still there');
   const [l, s] = await p.evaluate(() => [{ ...localStorage }, { ...sessionStorage }]); ok(!Object.keys({ ...l, ...s }).some(k => k.startsWith('pd.')) && l['casebook.tip'] === 'new' && !l['casebook.skin'] && s['casebook.filter'] === '{"q":"sonar"}', 'moved once, and newer settings win');

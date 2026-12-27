@@ -252,8 +252,15 @@ class Casebook:
     def write(self, p: Path, text: str):
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_name(f".{p.name}.{threading.get_ident()}.tmp")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, p)
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:  # the same bytes on every system
+            f.write(text)
+        for left in range(20, -1, -1):
+            try:
+                return os.replace(tmp, p)
+            except PermissionError:  # Windows, while something else has the file open for a moment
+                if not left:
+                    raise
+                time.sleep(.05)
 
     def read(self, p: Path):
         """(meta, body, raw), cached until the file changes."""
@@ -293,6 +300,8 @@ class Casebook:
         return sorted(p.stem for p in self.path(kind, "x").parent.glob("*.md") if not p.name.startswith(".") and (kind, p.stem) != ("code", "README"))
 
     def free_id(self, kind, base):
+        if re.fullmatch(r"con|prn|aux|nul|(com|lpt)\d", base, re.I):  # Windows keeps these names for itself
+            base += "-1"
         i, n = base, 2
         while self.path(kind, i).exists() or (kind == "paper" and self.path(kind, i).parent.exists()):
             i, n = f"{base}-{n}", n + 1

@@ -6,8 +6,10 @@ import mimetypes
 import os
 import re
 import secrets
-import sys
 import shlex
+import shutil
+import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -21,7 +23,8 @@ from .backup import Backups
 from .store import Casebook, as_list, paper_key
 
 WEB = Path(__file__).resolve().parent / "web"
-for t, e in (("text/javascript", ".mjs"), ("text/javascript", ".js"), ("font/woff2", ".woff2"), ("video/mp4", ".mp4"),
+# said here, because on Windows other programs can change what these are
+for t, e in (("text/javascript", ".mjs"), ("text/javascript", ".js"), ("text/css", ".css"), ("text/html", ".html"), ("image/svg+xml", ".svg"), ("application/pdf", ".pdf"), ("font/woff2", ".woff2"), ("video/mp4", ".mp4"),
              ("video/webm", ".webm"), ("application/wasm", ".wasm")):
     mimetypes.add_type(t, e)
 MAX_UPLOAD = 300 * 1024 * 1024
@@ -30,7 +33,16 @@ TEXTY = re.compile(r"\.(py|m|jl|r|js|mjs|ts|c|cc|cpp|h|hpp|rs|sh|java|lua|xml|ur
 
 # how to start this app again, shown when a page loses it
 PASS = secrets.token_urlsafe(16)
-START = f"cd {shlex.quote(str(Path(__file__).resolve().parent.parent))} && python3 casebook.py" + "".join(" " + shlex.quote(a) for a in sys.argv[1:] if a != "--no-browser")
+
+
+def start_command(args, folder=Path(__file__).resolve().parent.parent, windows=os.name == "nt") -> str:
+    args = [a for a in args if a != "--no-browser"]
+    if windows:  # one command that both PowerShell and the older prompt understand
+        return subprocess.list2cmdline(["py" if shutil.which("py") else "python", f"{folder}\\casebook.py", *args])
+    return f"cd {shlex.quote(str(folder))} && python3 casebook.py" + "".join(" " + shlex.quote(a) for a in args)
+
+
+START = start_command(sys.argv[1:])
 
 
 def make_handler(casebook: Casebook):
@@ -469,6 +481,8 @@ def make_handler(casebook: Casebook):
 
 
 class Server(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"  # on Windows that would let two copies share a port
+
     def handle_error(self, request, client_address):
         """A browser that closes a connection early is normal, so only print real problems."""
         if not isinstance(sys.exc_info()[1], ConnectionError):

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app import biblio, related  # noqa: E402
 from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
-from app.server import serve  # noqa: E402
+from app.server import serve, start_command  # noqa: E402
 from app.store import Casebook, data_folder, dump_md, parse_md, set_meta  # noqa: E402
 
 GOOD = """~~~~markdown
@@ -226,6 +226,17 @@ class AppCase(unittest.TestCase):
 
     def paper(self, title="NanoSLAM: Enabling Fully Onboard SLAM for Tiny Robots", **m):
         return self.call("paper", {"meta": {"title": title, "authors": "Niculescu, V.; Benini, L.", "year": "2024", **m}})["key"]
+
+
+class OtherSystems(AppCase):
+    def test_names_windows_keeps_for_itself(self):
+        i = self.call("question", {"title": "Con?"})["id"]
+        self.assertEqual(i, "con-1")
+        self.assertEqual(self.d.path("question", i).read_bytes().count(b"\r"), 0)
+
+    def test_how_to_start_it_again(self):
+        self.assertEqual(start_command(["--port", "9", "--no-browser"], "/a b/casebook", False), "cd '/a b/casebook' && python3 casebook.py --port 9")
+        self.assertRegex(start_command(["--data", "C:\\my files"], "C:\\a b", True), r'^(py|python) "C:\\a b\\casebook\.py" --data "C:\\my files"$')
 
 
 class ShutDown(unittest.TestCase):

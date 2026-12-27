@@ -14,13 +14,17 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.9", "3.x"]
+        exclude:
+          - {os: ubuntu-latest, python: "3.9"}
+        include:
+          - {os: ubuntu-22.04, python: "3.9"}  # the newest Linux there no longer has it
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - name: Python tests

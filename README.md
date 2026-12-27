@@ -40,7 +40,7 @@ cd casebook
 python3 casebook.py
 ```
 
-It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
+On Windows, the last line is `py casebook.py`. It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
 
 ## A look around
 
