@@ -94,7 +94,11 @@ if os.name == "nt":
     import ctypes
     check(until(waiting, 10), "it waits in the taskbar")
     ctypes.windll.user32.ShowWindowAsync(window(), 9)  # what a click there does
-    check(until(lambda: not waiting(), 5) and until(waiting, 10), "a click there opens the page, and it waits again")
+    up, end = False, time.time() + 5
+    while not up and time.time() < end:  # it's only up for a moment
+        up = not waiting()
+        time.sleep(.01)
+    check(up and until(waiting, 10), "a click there opens the page, and it waits again")
 s = ask("question", json.dumps({"title": "Still the same app?"}).encode())
 press(made)
 time.sleep(4)
