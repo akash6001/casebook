@@ -19,6 +19,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from . import window
+
 HERE = Path(__file__).resolve().parent.parent
 ICONS = Path(__file__).resolve().parent / "icons"
 MARK = "Made by casebook.py --make-app"  # how an icon of ours is told from anything else with this name
@@ -62,6 +64,8 @@ def click(args, url):
     for _ in range(300):
         if running(url):
             webbrowser.open(url)
+            if system() != "mac":  # there the app itself stays open
+                window.stay(app, url)
             return
         if app.poll() is not None:
             break
@@ -214,10 +218,12 @@ Comment=Read papers without losing your place
 Exec=/bin/sh "{path}"
 Icon={own / "casebook.png"}
 Terminal=false
+StartupWMClass=Casebook
 Categories=Education;Science;
 X-Casebook={MARK}
 """)
-    return f"Made {entry}\nCasebook is now in your applications menu.\nTo remove it, delete that file and the folder {own}"
+    shows = "It shows in the dock or taskbar while Casebook runs, and closing it there shuts Casebook down." if window.tk else "To see in the dock or taskbar that Casebook is running, install tkinter for Python (on Ubuntu, python3-tk)."
+    return f"Made {entry}\nCasebook is now in your applications menu. {shows}\nTo remove it, delete that file and the folder {own}"
 
 
 WINDOWS_START = '''# {mark}
@@ -262,4 +268,4 @@ def make_windows(args, home, python, folder):
     if word != "MADE":
         raise ValueError(f"Windows didn't make the shortcut. {r.stderr.strip()[:400]}")
     where = "on your desktop" if store else "in the Start menu, and you can pin it to the taskbar from there"
-    return f"Made {link}\nCasebook is now {where}.\nTo remove it, delete that shortcut and the folder {own}"
+    return f"Made {link}\nCasebook is now {where}. It shows in the taskbar while Casebook runs, and closing it there shuts Casebook down.\nTo remove it, delete that shortcut and the folder {own}"
