@@ -62,8 +62,6 @@ function tick() {
   }
   tell();
 }
-/** Save the reading time now, and wait until it is saved. */
-export const flush = () => send(false);
 function send(leaving) {
   if (!cur || cur.secs < 1) return;
   const b = JSON.stringify({ sid: cur.sid, day: cur.day, t0: cur.t0, secs: Math.round(cur.secs), pages: Object.fromEntries(Object.entries(cur.pages).map(([k, v]) => [k, Math.round(v)])), page: cur.page, y: cur.y, of: cur.of, ...cur.what });

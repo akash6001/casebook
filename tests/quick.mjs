@@ -8,11 +8,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const { chromium } = await import(process.env.PW || 'playwright-core');
 const port = await new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); }), BASE = 'http://127.0.0.1:' + port;
-const app = spawn(process.env.PYTHON || 'python3', [fileURLToPath(new URL('../casebook.py', import.meta.url)), '--data', join(mkdtempSync(join(tmpdir(), 'casebook-')), 'files'), '--port', port, '--no-browser'], { stdio: 'inherit' });
-const ended = new Promise(r => app.on('exit', r)), wait = ms => new Promise(r => setTimeout(r, ms));
+const files = join(mkdtempSync(join(tmpdir(), 'casebook-')), 'files'), start = () => spawn(process.env.PYTHON || 'python3', [fileURLToPath(new URL('../casebook.py', import.meta.url)), '--data', files, '--port', port, '--no-browser'], { stdio: 'inherit', env: { ...process.env, CASEBOOK_ICON: '1' } });
+const up = async () => { for (let i = 0; i < 100; i++) { try { return await get('ping'); } catch { await wait(200); } } }, end = a => new Promise(r => a.on('exit', r));
+let app = start(); const ended = end(app), wait = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? 'ok  ' : 'FAIL', m); };
 const get = async k => (await fetch(BASE + '/api/' + k)).json();
-for (let i = 0; i < 100; i++) { try { await get('ping'); break; } catch { await wait(200); } }
+await up();
 const b = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : { channel: 'chrome' }) });
 try {
   const cx = await b.newContext({ viewport: { width: 1300, height: 850 } }), p = await cx.newPage(); p.setDefaultTimeout(15000);
@@ -36,6 +37,12 @@ try {
 
   await p.goto(BASE + '/#/papers'); await p.locator('#tb tr').first().click({ button: 'right' }); await p.waitForSelector('.menu[open] .pop'); await p.locator('h1').click({ button: 'right' }); await wait(200); ok(!await p.locator('.menu[open]').count(), 'one menu at a time'); await p.keyboard.press('Escape');
 
-  await p.click('#off'); await p.click('dialog [data-ok]'); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'Shut down stops the app');
+  await fetch(BASE + '/api/shutdown', { method: 'POST', body: '{}' }); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'quitting from the Dock or taskbar stops the app');
+
+  await p.close(); app = start(); const again = end(app); await up();
+  const one = await cx.newPage(), two = await cx.newPage(); for (const t of [one, two]) { await t.goto(BASE); await t.waitForSelector('main h1'); }
+  const shut = t => t.close({ runBeforeUnload: true });  // as a person closes it
+  await shut(one); await two.reload(); await two.waitForSelector('main h1'); ok(await Promise.race([again, wait(13000).then(() => 'still running')]) === 'still running', 'it stays while a tab is open');
+  await shut(two); const t0 = Date.now(); ok(await Promise.race([again, wait(20000).then(() => 'still running')]) === 0 && Date.now() - t0 > 8000, 'and quits after the last one');
 } catch (e) { ok(false, e.message.split('\n').slice(0, 4).join(' | ')); }
 console.log(`${pass} passed, ${fail} failed`); await b.close(); app.kill(); process.exit(fail ? 1 : 0);

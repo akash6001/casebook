@@ -176,13 +176,6 @@ await step('the Add box', async () => {
   await p.click('#addm'); await p.fill('#ax', 'What is drift?'); ok(await p.isVisible('#aw') && !await p.isVisible('#ag'), 'plain words get a choice'); await p.click('[data-w=ask]'); ok(await p.inputValue('#aq') === 'What is drift?', 'a question'); await p.keyboard.press('Escape');
   await p.click('#addm'); await p.fill('#ax', 'zigzag filter'); await p.click('[data-w=term]'); ok(await p.inputValue('#gt') === 'zigzag filter', 'a term'); await p.keyboard.press('Escape'); await p.click('#addm'); await p.fill('#ax', NOTE); await p.click('#ag'); await p.waitForSelector('#nw'); ok(/Swarm gradient/.test(await p.innerText('#np')), 'an AI note'); await p.keyboard.press('Escape'); await p.unroute('**/api/video-check?*');
 });
-await step('shut down', async () => {
-  const n = errors.length; let asked = 0; await go('#/home', '#off');  // the tests still need the app, so only the page is told that it stopped
-  await p.route('**/api/shutdown', r => { asked++; r.fulfill({ json: { ok: true } }); }); await p.click('#off'); await p.click('dialog [data-no]'); await p.waitForTimeout(200); ok(!asked && !await p.$('#stopped'), 'Cancel keeps it running');
-  await go(`#/paper/${A}`, '.pg canvas'); await p.keyboard.press('q'); await p.fill('#aq', 'Half a question'); await p.click('#off'); await p.waitForTimeout(200); ok(!await p.$('dialog [data-ok].danger') && /Save or cancel/.test(await p.innerText('.toast')), 'words that aren\'t saved come first'); await p.fill('#aq', ''); await p.keyboard.press('Escape'); await go('#/tags', 'h1'); await p.reload(); await p.waitForSelector('#off');
-  await p.click('#off'); await p.click('dialog [data-ok]'); await p.waitForSelector('#stopped'); ok(asked === 1 && /shut down/.test(await p.innerText('#stopped b')) && /casebook\.py/.test(await p.innerText('#stopped code')), 'it says it is shut down, and how to start it again'); await shot('37-shut-down');
-  await p.unroute('**/api/shutdown'); await p.waitForSelector('#stopped', { state: 'detached', timeout: 9000 }); errors.splice(n);
-});
 await step('a note pasted into My notes', async () => {
   const key = 'burgard2005coordinated', text = NOTE.replace(/^~+markdown\n|\n~+$/g, '');
   for (const [how, t] of [['bare', text], ['in its fence', NOTE], ['under other words', 'My own line.\n\n' + text]]) {

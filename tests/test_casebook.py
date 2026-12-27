@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from app import biblio, related, shortcut  # noqa: E402
 from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
-from app.server import serve, start_command  # noqa: E402
+from app.server import Tabs, serve, start_command  # noqa: E402
 from app.store import Casebook, data_folder, dump_md, parse_md, set_meta  # noqa: E402
 
 GOOD = """~~~~markdown
@@ -295,6 +295,44 @@ class Icon(unittest.TestCase):
         self.assertIn("--from-icon", text)
 
 
+class LastTab(unittest.TestCase):
+    def test_when_it_is_over(self):
+        t = Tabs()
+        t.WAIT = -1
+        self.assertFalse(t.over())  # nothing has opened yet
+        for tab in "ab":
+            t.join(tab, 1)
+            t.tell(tab, "seen")
+        t.tell("a", "closing")
+        t.join("a", -1)
+        self.assertFalse(t.over())
+        t.join("b", -1)  # the browser quit without a word
+        t.work(1)
+        self.assertFalse(t.over())  # still busy with something
+        t.work(-1)
+        self.assertTrue(t.over())
+        t.join("c", 1)  # opened again in time
+        self.assertFalse(t.over())
+        t.join("c", -1)
+        t.WAIT = 60
+        self.assertFalse(t.over())
+
+    def test_a_sleeping_page_ends_nothing(self):
+        t = Tabs()
+        t.WAIT = -1
+        for tab in "ab":
+            t.join(tab, 1)
+            t.tell(tab, "seen")
+        t.tell("a", "hidden")
+        t.tell("b", "closing")
+        t.tell("b", "hidden")
+        t.join("b", -1)
+        t.join("a", -1)
+        self.assertFalse(t.over())
+        t.tell("a", "closing")  # its goodbye came after all
+        self.assertTrue(t.over())
+
+
 class ShutDown(unittest.TestCase):
     def test_from_the_app(self):
         tmp = Path(tempfile.mkdtemp())
@@ -322,7 +360,7 @@ class ShutDown(unittest.TestCase):
         with urllib.request.urlopen(urllib.request.Request(url + "shutdown", b"{}")) as f:
             self.assertEqual(json.loads(f.read()), {"ok": True})
         self.assertEqual(p.wait(10), 0)
-        self.assertIn("Shut down from the app.", p.stdout.read())
+        self.assertIn("Casebook has quit.", p.stdout.read())
 
 
 class Detours(AppCase):

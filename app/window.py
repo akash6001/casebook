@@ -56,7 +56,7 @@ def stay(app, url):
     row = tk.Frame(root)
     row.pack(padx=20, pady=(0, 20))
     tk.Button(row, text="Open Casebook", command=lambda: webbrowser.open(url)).pack(side="left", padx=4)
-    tk.Button(row, text="Shut down", command=close).pack(side="left", padx=4)
+    tk.Button(row, text="Quit", command=close).pack(side="left", padx=4)
     root.protocol("WM_DELETE_WINDOW", close)
     root.iconify()
     root.after(200, look, "iconic")
