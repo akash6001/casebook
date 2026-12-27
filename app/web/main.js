@@ -17,6 +17,7 @@ import { viewSettings } from './settings.js';
 import { flipTheme, isDark } from './theme.js';
 import { viewPrompts } from './prompts.js';
 import { viewVideos } from './videos.js';
+import { readWords, unread } from './words.js';
 
 addEventListener('desk-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
 
@@ -76,7 +77,7 @@ function viewDesk() {
   setMain(`<h1>Home</h1>${now ? `<div class="card" style="margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 320px"><span class="sub">Pick up where you left off</span><h2 style="margin:2px 0 4px;font-size:20px;line-height:1.3">${esc(now.meta.title)}</h2><span class="sub">${where(now)}</span></div><a class="btn pri" href="${paperUrl(now.id)}">Continue reading</a></div>` : ''}
     ${left && right ? `<div class="two"><div>${left}</div><div>${right}</div></div>` : left || right}`);
 }
-const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
+const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.${unread() ? ` ${unread() === 1 ? 'One new PDF is' : unread() + ' new PDFs are'} still being read, so more may turn up.` : ''}</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
 
 /** What the reading clock counts on the open page. */
 function setClock() {
@@ -121,7 +122,7 @@ addEventListener('keydown', e => {
   if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); keys(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 't') { e.preventDefault(); termHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
 });
 addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
-addEventListener('desk-state', () => { if (document.body.dataset.ready) { nav(); drawTrail(); } });
+addEventListener('desk-state', () => { readWords(); if (document.body.dataset.ready) { nav(); drawTrail(); } });
 // files dropped anywhere are added, and a missed drop never replaces the app with a file
 addEventListener('dragover', e => e.preventDefault());
 /** What is added while the Books tab is open is a book, in the folder that is open or that it was dropped on. */

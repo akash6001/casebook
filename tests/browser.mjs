@@ -28,6 +28,13 @@ await step('bulk PDFs', async () => {
   await shot('02-bulk'); const t = await p.innerText('#res'); console.log('  bulk:', t.replace(/\s+/g, ' ').slice(0, 420));
   const n = (await state()).papers.length; ok(n >= before + 2, `bulk add: ${before} -> ${n}`); await p.click('dialog [data-x]');
 });
+await step('every PDF is read by itself', async () => {
+  const left = () => p.evaluate(() => fetch('/api/unread').then(r => r.json()).then(x => x.length)), t0 = Date.now(); await go('#/desk', 'h1'); for (let i = 0; i < 90 && await left(); i++) await p.waitForTimeout(1000); ok(await left() === 0, `all read in the background, after ${Math.round((Date.now() - t0) / 1000)} s`);
+  let s = await state(); ok(!s.papers.some(x => x.opened || x.secs || x.place) && s.papers.every(x => x.meta.status !== 'reading'), 'without opening a paper or counting time'); ok((await p.evaluate(() => fetch('/api/search?q=olfactory').then(r => r.json()))).some(x => x.page > 1), 'and search finds words inside a paper nobody opened');
+  const { key } = await p.evaluate(async () => { const { upload } = await fetch('/api/upload', { method: 'POST', body: '%PDF-1.4 cut short' }).then(r => r.json()); return fetch('/api/paper', { method: 'POST', body: JSON.stringify({ meta: { title: 'Zz damaged' }, upload }) }).then(r => r.json()); }); let asks = 0; const count = r => /\/pdf\//.test(r.url()) && asks++; p.on('request', count); const quiet = errors.length;
+  await p.reload(); for (let i = 0; i < 15 && await left(); i++) await p.waitForTimeout(500); const once = asks; await p.reload(); await p.waitForTimeout(2500); ok(!await left() && once > 0 && asks === once, 'a damaged one is tried once'); p.off('request', count); errors.length = quiet;
+  await fetch(BASE + '/api/item?kind=paper&id=' + key, { method: 'DELETE' }); await go('#/desk', 'h1'); await p.reload();
+});
 await step('reference list offline', async () => {
   await p.click('#add');
   await p.fill('#ax', '[1] W. Burgard, M. Moors, C. Stachniss, and F. Schneider, “Coordinated Multi-Robot\nExploration,” IEEE Trans. Robot., vol. 21, no. 3, pp. 376–386, 2005.\n[2] B. Zhou, H. Xu, and S. Shen, “RACER: Rapid Collaborative Exploration With a\nDecentralized Multi-UAV System,” IEEE Trans. Robot., vol. 39, no. 3, pp. 1816–1835,\n2023.');

@@ -116,7 +116,7 @@ Zotero and Gemini Notebook are here because they are the well-known choices, one
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
 - It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab or for new papers when you press **Find new papers**, and to get a video's title from YouTube when you add one.
 - It never runs the files you keep under Code.
-- Search covers a PDF once you've opened it. Install `pdftotext` (part of Poppler) to search all of them from the start.
+- It reads each PDF in the background when you add it, so search covers all of them while the app is open. A scanned PDF has no text to search.
 
 ## Licence and credits
 

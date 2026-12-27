@@ -1,6 +1,6 @@
 // The PDF reader: highlights, margin notes, question pins, links.
 import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
-import { guessTitle, joined, oldGuess } from './pdftext.js';
+import { guessTitle, oldGuess } from './pdftext.js';
 import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
 import { findTerm, termBox } from './glossary.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
@@ -180,7 +180,6 @@ export async function openReader(d, params, hooks) {
   layout(); list();
   const pl = S.paper.get(d.id)?.place;
   if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0); else if (pl) go(pl.page, pl.y, false); else here();
-  if (d.needText) indexText(doc, d.id);
   fixTitle(doc, d);
   /** Scroll to a question and open it there. */
   const showQuestion = q => { go(q.page, q.y, false); const top = samePlace(q) ? S.question.get(q.parent) : q; setTimeout(() => { const p = $(`.qpin[data-q="${CSS.escape(top.id)}"]`, pagesEl); questionBox(q.id, p ? p.getBoundingClientRect() : { left: 200, top: 120, bottom: 140 }); }, 350); };
@@ -202,11 +201,4 @@ async function fixTitle(doc, d) {
     if (!good || good === d.meta.title || oldGuess(items) !== d.meta.title || good.replace(/\s/g, '') !== d.meta.title.replace(/\s/g, '')) return;
     await api('paper', { key: d.id, meta: { title: good } }, 'PUT'); d.meta.title = good; await refresh(); const h = $('.paper h1'); if (h) h.textContent = good;
   } catch (e) { console.warn('title not checked', e); }
-}
-async function indexText(doc, key) {  // so search covers the PDF even without pdftotext
-  try {
-    const t = [];
-    for (let i = 1; i <= doc.numPages; i++) { t.push(joined((await (await doc.getPage(i)).getTextContent()).items)); if (i % 20 === 0) await new Promise(r => setTimeout(r, 0)); }
-    await api('text', { key, text: t.join('\f') });
-  } catch (e) { console.warn('text not indexed', e); }
 }

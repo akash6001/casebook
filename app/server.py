@@ -183,7 +183,7 @@ def make_handler(desk: Desk):
         def get_paper(self, q):
             p = desk.paper(q["key"])
             ann = desk.json(desk.path("paper", q["key"]).parent / "annotations.json", {"items": []})
-            self.ok({**p, "annotations": ann, "needText": desk.needs_text(q["key"])})
+            self.ok({**p, "annotations": ann})
 
         def put_paper(self, b, q):
             m = {k: v for k, v in (b.get("meta") or {}).items() if re.fullmatch(r"[a-z]+", k) and k not in ("key", "pdf")}
@@ -204,8 +204,11 @@ def make_handler(desk: Desk):
             desk.dump(desk.need("paper", q["key"]).parent / "annotations.json", b)
             self.ok()
 
+        def get_unread(self, q):
+            self.ok(desk.unread())
+
         def post_text(self, b, q):
-            desk.set_text(b["key"], str(b.get("text", "")))
+            desk.set_text(b["key"], str(b.get("text", "")), str(b.get("pdf", "")))
             self.ok()
 
         def post_upload(self, q, data):

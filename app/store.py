@@ -23,7 +23,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 import unicodedata
@@ -324,6 +323,8 @@ class Desk:
                 f = self.code_path(code["file"])
                 shutil.move(str(f), str(dst.with_name(f"{dst.stem}-{f.name}")))
             shutil.move(str(src), str(dst))
+            if kind == "paper":
+                self.words_file(i).unlink(missing_ok=True)  # another paper can get this name
         return dst
 
     # ----- papers -----
@@ -502,7 +503,7 @@ class Desk:
         if old:
             (self.root / ".trash").mkdir(exist_ok=True)
             shutil.move(str(old), str(self.root / ".trash" / f"{time.strftime('%Y%m%d-%H%M%S')}-{old.name}"))
-            (self.root / ".cache" / "words" / f"{key}.txt").unlink(missing_ok=True)
+            self.words_file(key).unlink(missing_ok=True)
         self.pdf_trouble(key, "")
         shutil.move(str(pdf), str(d / f"{key}.pdf"))
         self.edit("paper", key, {"pdf": f"{key}.pdf"})
@@ -1307,29 +1308,31 @@ class Desk:
         return (m.group(1) if m else re.sub(r"[#>*]+", "", t))[:240].strip()
 
     # ----- search -----
+    def words_file(self, key) -> Path:
+        return self.root / ".cache" / "words" / f"{key}.txt"
+
     def text_of(self, key) -> str:
-        """The PDF's words, taken out once and kept in .cache."""
-        out = self.root / ".cache" / "words" / f"{key}.txt"
-        pdf = self.pdf(key)
+        """The PDF's words, a page at a time.  The browser takes them out once and they are kept in .cache."""
+        pdf, out = self.pdf(key), self.words_file(key)
         if not pdf:
             return ""
-        if out.exists() and out.stat().st_mtime >= pdf.stat().st_mtime:
-            return out.read_text(encoding="utf-8", errors="replace")
-        if shutil.which("pdftotext"):
-            try:
-                r = subprocess.run(["pdftotext", "-q", str(pdf), "-"], capture_output=True, timeout=120)
-                t = r.stdout.decode("utf-8", "replace")
-                self.write(out, t)
-                return t
-            except (OSError, subprocess.SubprocessError):
-                pass
         old = self.root / ".cache" / "text" / f"{key}.txt"  # earlier versions, with spaces inside some words
-        return old.read_text(encoding="utf-8", errors="replace") if old.exists() else ""
+        f = out if out.exists() else old
+        return f.read_text(encoding="utf-8", errors="replace") if f.exists() else ""
 
-    def needs_text(self, key) -> bool:
-        """Should the browser send this PDF's words the next time it opens?"""
-        self.text_of(key)
-        return bool(self.pdf(key)) and not (self.root / ".cache" / "words" / f"{key}.txt").exists()
+    def unread(self) -> list:
+        """The PDFs whose words haven't been taken out yet, and which file each one is."""
+        out = []
+        for k in self.ids("paper"):
+            pdf, f = self.pdf(k), self.words_file(k)
+            if pdf and not (f.exists() and f.stat().st_mtime >= pdf.stat().st_mtime):
+                out.append((pdf.stat().st_size, {"key": k, "pdf": self.pdf_id(pdf)}))
+        return [x for _, x in sorted(out, key=lambda x: x[0])]  # small ones first, so one big book doesn't hold up the rest
+
+    @staticmethod
+    def pdf_id(pdf: Path) -> str:
+        s = pdf.stat()
+        return f"{s.st_size}-{s.st_mtime_ns}"
 
     def folded_text(self, key) -> str:
         t = self.text_of(key)
@@ -1338,9 +1341,12 @@ class Desk:
             hit = self._cache["text:" + key] = (t, fold(t))
         return hit[1]
 
-    def set_text(self, key, text):
+    def set_text(self, key, text, pdf=""):
+        """Keep a PDF's words.  pdf: the file they came from, so that a PDF replaced in the meantime is read again."""
         self.need("paper", key)
-        self.write(self.root / ".cache" / "words" / f"{key}.txt", text)
+        now = self.pdf(key)
+        if now and (not pdf or pdf == self.pdf_id(now)):
+            self.write(self.words_file(key), text)
 
     def search(self, q: str, limit=40) -> list:
         words = [spellings(w) for w in re.findall(r"\w+", fold(q)) if len(w) > 1]

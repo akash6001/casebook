@@ -1,5 +1,6 @@
 """Run:  python3 tests/test_desk.py      (standard library only, uses throwaway folders)"""
 import json
+import os
 import re
 import shutil
 import socket
@@ -940,6 +941,29 @@ class Papers(DeskCase):
         self.d.set_text(k, "a centralized planner\fprecise noise")
         for w in ("centralised", "centralized", "centrali", "precis", "noise"):
             self.assertEqual(len(self.call("search?q=" + w)), 1, w)  # either spelling, and half-typed words
+
+    def test_each_pdf_is_read_once(self):
+        k = self.paper()
+        self.assertEqual(self.call("unread"), [])  # nothing to read without a PDF
+        f = self.d.path("paper", k).parent / "x.pdf"
+        f.write_bytes(b"%PDF one")
+        [x] = self.call("unread")
+        self.assertEqual(x["key"], k)
+        self.call("text", {**x, "text": "zeppelin\fpage two"})
+        self.assertEqual((self.call("unread"), self.call("search?q=zeppelin")[0]["page"]), ([], 1))
+        f.write_bytes(b"%PDF another")  # changed on disk, a little later
+        os.utime(f, (time.time() + 5, time.time() + 5))
+        [y] = self.call("unread")
+        self.assertNotEqual(x["pdf"], y["pdf"])
+        self.call("text", {**x, "text": "the old one"})  # words of the file that was there before
+        self.assertEqual(self.call("unread"), [y])
+        os.utime(f, (time.time() - 5, time.time() - 5))
+        [y] = self.call("unread") or [{**x, "pdf": ""}]
+        self.call("text", {**y, "text": ""})  # locked, damaged or scanned: not tried again
+        self.assertEqual((self.call("unread"), self.call("search?q=zeppelin")), ([], []))
+        self.assertEqual((self.d.paper(k)["meta"]["status"], self.call("state")["papers"][0]["opened"], self.call("state")["papers"][0]["secs"]), ("to-read", "", 0))
+        self.call("item?kind=paper&id=" + k, method="DELETE")
+        self.assertFalse(self.d.words_file(k).exists())  # another paper can get this name
 
     def test_what_helps_with_a_question(self):
         def pdf(title, text, **k):
