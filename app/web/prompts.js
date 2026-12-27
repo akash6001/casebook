@@ -5,7 +5,7 @@ import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, r
 
 const NOTE = 'Follow the note format below.';
 /** AI chats like to say what they are about to do, which has no place in what gets saved. */
-export const STRAIGHT = 'Start straight with the answer. Don\'t write a line about what you\'re going to do, such as “I\'ll find the passage first”, or about what you did.';
+export const STRAIGHT = 'Show your reasoning where it helps, but leave out lines about what you\'re going to do, such as “I\'ll find the passage first”, or about what you did.';
 let guide;
 /** The research-note skill's instructions, without the header that only an AI app's own list of skills needs. */
 export const noteFormat = () => guide ||= fetch('skills/research-note/SKILL.md').then(r => { if (!r.ok) throw new Error('The note format is missing. Run git pull to get it back.'); return r.text(); }).then(t => t.replace(/^---\n[\s\S]*?\n---\n/, '').trim()).catch(e => { guide = null; throw e; });

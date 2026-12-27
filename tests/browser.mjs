@@ -131,8 +131,8 @@ await step('AI prompts', async () => {
   await go(`#/paper/${A}?tab=ai`, '#paste'); await p.click('#panel .menu summary'); await shot('25-ask-claude'); await p.click('#panel [data-skill=summary]'); await p.waitForSelector('#ct'); const f = await p.inputValue('#ct'); ok(/OA-Bug/.test(f) && /My library:/.test(f) && /prereqs/.test(f), 'filled in from the open paper'); ok(await p.locator('#cp a[download]').count() === 1, 'its PDF is one click away');
   await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); await p.click('#cc'); await p.waitForTimeout(200); ok(await p.evaluate(() => navigator.clipboard.readText()).then(c => c.startsWith(f.trim()) && c.includes('## Not sure about') && !c.includes('description:')), 'copied whole, with the note format'); await p.keyboard.press('Escape');
 });
-await step('answers without a preamble', async () => {
-  const { all, guide } = await p.evaluate(async () => ({ all: (await import('/prompts.js')).skills().filter(s => !s.own && !s.edited).map(s => [s.id, s.text]), guide: await (await import('/prompts.js')).noteFormat() })); ok(all.length === 5 && all.every(([, t]) => /Start straight with the answer/.test(t)) && /Send the block straight away/.test(guide), 'every built-in prompt asks for the answer straight away');
+await step('answers without announcements', async () => {
+  const { all, guide } = await p.evaluate(async () => ({ all: (await import('/prompts.js')).skills().filter(s => !s.own && !s.edited).map(s => [s.id, s.text]), guide: await (await import('/prompts.js')).noteFormat() })); ok(all.length === 5 && all.every(([, t]) => /leave out lines about what you're going to do/.test(t)) && /Send the block straight away/.test(guide), 'every built-in prompt leaves out lines about what it will do');
 });
 await step('your own prompts', async () => {
   const open = async t => { await p.locator('.skills .card', { hasText: t }).locator('.menu summary').click(); }, cards = () => p.locator('.skills .card').count(), clip = () => p.evaluate(() => navigator.clipboard.readText());
