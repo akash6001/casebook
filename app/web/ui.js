@@ -135,7 +135,17 @@ export const sure = (title, text, ok, no = 'Cancel') => new Promise(done => {
 /** Before words that aren't saved are lost: true if there are none, or if the person lets them go. */
 export const discard = () => sure('Discard what you wrote?', 'It hasn\'t been saved.', 'Discard', 'Keep writing');
 export const unsaved = () => typeof S.dirty === 'function' && S.dirty();
-export const mayLeave = async () => !unsaved() || discard();
+export const mayLeave = async () => !unsaved() || await discard() && (S.forget?.(), true);
+/** Words being written are kept in this browser until they are saved or discarded, so a closed tab doesn't lose them.
+ *  was: the saved words they started from. */
+const draft = at => {
+  const k = 'casebook.draft.' + at;
+  return {
+    get() { try { const d = JSON.parse(localStorage.getItem(k)); return d && typeof d.text === 'string' ? d : null; } catch { return null; } },
+    keep(text, was) { try { localStorage.setItem(k, JSON.stringify({ text, was, at: new Date().toISOString() })); } catch { } },  // no room left in the browser
+    drop() { localStorage.removeItem(k); }
+  };
+};
 
 /**
  * The app's own list of suggestions under a text box. options() is asked each time it opens.
@@ -241,24 +251,35 @@ export function chipEditor(el, list, { draw, options = [], placeholder, save }) 
 
 /** A box for the person's own words: shows text, edits in place, warns before losing it. */
 /** ready: show an open box when empty. small: show only a button when empty. shown(el): called each time the text is drawn. */
-export function ownWords(el, { title, text, hint = '', save, ready, small, shown }) {
+export function ownWords(el, { at, title, text, hint = '', save, ready, small, shown }) {
+  const kept = draft(at), same = (a, b) => a.trim() === b.trim();
   const show = () => {
+    const d = kept.get(); if (d && (!d.text.trim() || same(d.text, text))) kept.drop();
+    else if (d && same(d.was || '', text)) return edit(false, d);
+    else if (d) setTimeout(() => older(d));
     if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); S.dirty = false; return; }
     if (ready && !text) return edit(true);
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span>${text ? '<button class="btn sm" data-e>Edit</button>' : ''}</div><div class="in">${text ? `<div class="md">${md(text)}</div>` : `<button class="btn" data-e>Write it</button> <span class="sub">${esc(hint)}</span>`}</div></div>`;
     wireMd(el); shown?.(el); $('[data-e]', el).addEventListener('click', edit); S.dirty = false;
   };
-  const edit = blank => {
+  /** The saved words have changed since, so these stay apart from them. */
+  const older = d => {
+    if (!el.isConnected || $('.kept', el)) return;
+    $('.mine .in', el)?.insertAdjacentHTML('afterbegin', `<details class="kept"><summary>You also wrote this and didn't save it, ${esc(when(d.at).toLowerCase())}</summary><p>${esc(d.text)}</p><button class="btn sm" data-kc>Copy</button> <button class="btn sm" data-kd>Discard</button></details>`);
+    $('[data-kc]', el)?.addEventListener('click', () => copy(d.text)); $('[data-kd]', el)?.addEventListener('click', async () => { if (await discard()) { kept.drop(); $('.kept', el)?.remove(); } });
+  };
+  const edit = (blank, d) => {
     blank = blank === true;
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span><small>Markdown and LaTeX</small></div><div class="in"><textarea class="big" aria-label="${esc(title)}" placeholder="${esc(hint)}"></textarea><div class="toolbar" style="margin-bottom:0"${blank ? ' hidden' : ''}><button class="btn pri" data-s>Save</button><button class="btn" data-c>Cancel</button></div></div></div>`;
-    const ta = $('textarea', el); ta.value = text; if (!blank) ta.focus();
-    ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; });
+    const ta = $('textarea', el); ta.value = d ? d.text : text; if (!blank && !d) ta.focus();
+    if (d) $('.toolbar', el).insertAdjacentHTML('beforeend', '<span class="sub">Not saved yet. This is from before.</span>');
+    ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; wrote() ? kept.keep(ta.value, text) : kept.drop(); });
     const wrote = () => ta.value.trim() && ta.value.trim() !== text.trim();  // an empty box has nothing to lose
-    S.dirty = () => ta.isConnected && !!wrote();
-    const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; show(); toast('Saved'); await refresh(); });
+    S.dirty = () => ta.isConnected && !!wrote(); S.forget = () => { kept.drop(); S.forget = null; };
+    const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; kept.drop(); show(); toast('Saved'); await refresh(); });
     $('[data-s]', el).addEventListener('click', go);
     ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); go(); } });
-    $('[data-c]', el).addEventListener('click', async () => { !wrote() || await discard() ? show() : ta.focus(); });
+    $('[data-c]', el).addEventListener('click', async () => { if (wrote() && !await discard()) return ta.focus(); kept.drop(); show(); });
   };
   show();
 }

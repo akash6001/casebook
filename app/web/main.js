@@ -1,5 +1,5 @@
 // Casebook: navigation, the home page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON, discard, unsaved } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON, mayLeave, unsaved } from './ui.js';
 import { activeId, ask, drawTrail, readFor, touch } from './trail.js';
 import { counting, flush, onTick, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
@@ -103,7 +103,7 @@ async function route() {
   if (location.hash === '#/desk') history.replaceState(null, '', '#/home');  // its address before
   if (unsaved() && location.hash !== shown) {  // stay here while asking
     const to = location.hash; history.replaceState(null, '', shown || '#/home');
-    if (!await discard()) return; history.replaceState(null, '', to || '#/home');
+    if (!await mayLeave()) return; history.replaceState(null, '', to || '#/home');
   }
   S.dirty = false; shown = location.hash; page = null; const my = ++turn;
   const [path, qs] = (location.hash || '#/home').slice(2).split('?'), params = new URLSearchParams(qs || ''), [k, id] = path.split('/').map(decodeURIComponent);
@@ -122,7 +122,6 @@ addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return;
   if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); keys(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 't') { e.preventDefault(); termHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
 });
-addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
 addEventListener('casebook-state', () => { readWords(); if (document.body.dataset.ready) { nav(); drawTrail(); } });
 // files dropped anywhere are added, and a missed drop never replaces the app with a file
 addEventListener('dragover', e => e.preventDefault());

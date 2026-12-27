@@ -56,7 +56,7 @@ export async function viewQuestion(id) {
         <div class="part" id="fs"></div>
         <div class="part toolbar"><button class="btn" id="prompt">Copy a message for an AI</button><button class="btn" id="paste">Paste its note</button></div></div>
       <details class="card read" id="read" hidden></details></div></div>`);
-  ownWords($('#own'), { title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
+  ownWords($('#own'), { at: 'question:' + id, title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
   chipEditor($('#qt'), q.tags, { draw: (t, x) => `<span class="pill"><a href="${tagUrl(t)}" style="text-decoration:none">${esc(t)}</a>${x}</span>`, options: S.tags.map(t => t.title), placeholder: 'Add a tag', save: tags => api('question', { id, tags }, 'PUT') });
   $('#tg')?.addEventListener('click', () => { $('#qt').hidden = false; $('#qt input').focus(); });
   if (pic) passage($('#crop'), q.paper, q.page, q.y).catch(() => { $('#crop')?.remove(); if ($('#oq')) $('#oq').hidden = false; });

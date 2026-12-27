@@ -38,7 +38,7 @@ export async function viewTag(id) {
     <div class="two"><div><div class="card"><h3>${plural(papers.length, 'paper')}</h3>${papers.sort((a, b) => t.first.includes(b.id) - t.first.includes(a.id)).map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a>${t.first.includes(p.id) ? '<small>needs this as prerequisite knowledge</small>' : ''}</div><span class="pill ${p.meta.status}">${STATUS[p.meta.status]}</span></div>`).join('') || '<p class="sub" style="margin:0">None yet.</p>'}</div>
       ${qs.length ? `<div class="card" style="margin-top:12px"><h3>${plural(qs.length, 'question')}</h3>${questionTree(qs, true)}</div>` : ''}<div id="notes" style="margin-top:14px"></div></div>
     <div><div id="own"></div><div class="card"><h3>Also mentioned in</h3><div id="fr"><p class="sub">Looking…</p></div></div></div></div>`);
-  ownWords($('#own'), { title: 'My note', text: t.text, hint: 'Anything worth keeping about this topic', ready: true, save: (text, base) => api('tag', { name: t.title, text, ...(t.text ? { base } : {}) }, 'PUT') });
+  ownWords($('#own'), { at: 'tag:' + t.id, title: 'My note', text: t.text, hint: 'Anything worth keeping about this topic', ready: true, save: (text, base) => api('tag', { name: t.title, text, ...(t.text ? { base } : {}) }, 'PUT') });
   $('#rn').addEventListener('click', guard(async () => { const to = await rename(t); if (to) to === id ? again() : location.hash = '#/tag/' + to; }));
   $('#rm').addEventListener('click', guard(async () => { if (await remove(t)) location.hash = '#/tags'; }));
   $('#pn').addEventListener('click', () => pasteNote({ tag: t.title, done: again }));

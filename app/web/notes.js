@@ -55,7 +55,7 @@ export async function noteCard(el, id, { open = false, changed } = {}) {
     <div class="in">${n.note === 'paper' && n.read && n.read !== 'full text' ? `<div class="warnbox">The AI marked this as “${esc(n.read)}”, so it didn't see the whole paper.</div>` : ''}<div class="md">${md(n.claude)}</div>
     <div class="ntags">${tagRows(n.tags, n.prereqs, tagUrl)}</div><div class="chips"><span style="flex:1"></span><button class="btn sm danger" data-del>Delete note</button></div></div></details><div data-own></div>`;
   wireMd(el); if (n.on.startsWith('paper:')) addTags($('.ntags', el), n.on.slice(6));
-  ownWords($('[data-own]', el), { title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
+  ownWords($('[data-own]', el), { at: 'note:' + id, title: 'In my own words', text: n.own, hint: 'Your own note on this', small: 'Add my own note', save: (v, base) => api('note', { id, own: v, base }, 'PUT') });
   $('[data-del]', el).addEventListener('click', guard(async () => { if (!await sure(`Delete “${n.title}”?`, 'Your own words in it go too. You can still get it back from the .trash folder.', 'Delete')) return; await api('item?kind=note&id=' + encodeURIComponent(id), undefined, 'DELETE'); await refresh(); toast('Deleted'); changed?.(); }));
 }
 

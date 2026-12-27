@@ -420,6 +420,7 @@ input[type=checkbox]:disabled{opacity:.4;cursor:default}
 .raised{margin-bottom:14px}.raised .crop{margin:0;height:190px}.raised p{margin:7px 0 0}#qt{margin:0 0 4px}
 .answer .part{margin:14px 0 0;padding-top:14px;border-top:1px solid var(--line)}.answer p.sub{margin:0 0 8px}.answer #fs p.sub:last-child{margin:0}.answer #fs .toolbar{margin:0 0 8px}.answer #fs .rel~.toolbar{margin-top:10px}#fh{margin:8px 0 0}#fh:not([hidden]){display:flex;flex-wrap:wrap;gap:6px}#fr .f{margin:12px 0 0}#fr p{margin:10px 0 0}
 .rel.flat{border:0;padding:0}
+.kept{margin:0 0 12px;padding:8px 12px;border:1px dashed var(--edge);border-radius:8px}.kept summary{cursor:pointer}.kept p{white-space:pre-wrap;margin:8px 0}
 [data-more]{margin-top:8px}.rel>div>.less{position:sticky;bottom:10px;z-index:1}
 .read{margin-top:12px}.read>summary{display:flex;gap:8px;align-items:center;cursor:pointer;list-style:none}.read>summary::-webkit-details-marker{display:none}.read>summary::before{content:"";flex:none;width:7px;height:7px;margin:0 3px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .12s}.read[open]>summary::before{transform:rotate(45deg)}.read>p{margin:8px 0 4px}
 #trail .qx{flex:none}#trail .listed{font-size:13.5px;color:var(--mut);white-space:nowrap}#trail.paused{border-top-color:var(--edge)}#trail.paused .lab{color:var(--mut)}
