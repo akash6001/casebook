@@ -1,0 +1,41 @@
+// A short walk through the app in a real browser. It starts the app itself, on a throwaway folder, and makes its own PDF.
+//   npm install --no-save playwright-core && node tests/quick.mjs      (uses the Chrome on this computer, or CHROME=/path/to/chrome)
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const { chromium } = await import(process.env.PW || 'playwright-core');
+const port = await new Promise(r => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); }), BASE = 'http://127.0.0.1:' + port;
+const app = spawn(process.env.PYTHON || 'python3', [fileURLToPath(new URL('../casebook.py', import.meta.url)), '--data', join(mkdtempSync(join(tmpdir(), 'casebook-')), 'files'), '--port', port, '--no-browser'], { stdio: 'inherit' });
+const ended = new Promise(r => app.on('exit', r)), wait = ms => new Promise(r => setTimeout(r, ms));
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? 'ok  ' : 'FAIL', m); };
+const get = async k => (await fetch(BASE + '/api/' + k)).json();
+for (let i = 0; i < 100; i++) { try { await get('ping'); break; } catch { await wait(200); } }
+const b = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : { channel: 'chrome' }) });
+try {
+  const cx = await b.newContext({ viewport: { width: 1300, height: 850 } }), p = await cx.newPage(); p.setDefaultTimeout(15000);
+  p.on('pageerror', e => ok(false, 'error on the page: ' + e.message)); p.on('dialog', d => { ok(false, 'the browser\'s own box: ' + d.message()); d.accept(); });
+  const q = await b.newPage(), refs = ['Sample, A. Finding the way home. 2001.', 'Example, B. Small robots, big rooms. 2010.', 'Third, C. Walls and how to follow them. 2015.'];
+  await q.setContent(`<h1 style="font-size:30px">Following Walls Home</h1><p>Robots drift, as shown before [1, 2]. Walls help [3].</p><div style="break-before:page"><p>A zeppelin was used once.</p><h2>References</h2>${refs.map((r, i) => `<p>[${i + 1}] ${r}</p>`).join('')}</div>`); const pdf = await q.pdf(); await q.close();
+
+  // settings from before the new names, and the old address of Home
+  await p.goto(BASE); await p.evaluate(() => { localStorage.setItem('pd.mode', 'dark'); }); await p.goto(BASE + '/#/desk'); await p.reload(); await p.waitForSelector('main h1');
+  ok(p.url().endsWith('#/home') && await p.evaluate(() => document.documentElement.dataset.mode === 'dark' && !localStorage.getItem('pd.mode')), 'old settings and addresses carry over');
+
+  await p.click('#addm'); await p.setInputFiles('dialog input[type=file]', { name: 'walls.pdf', mimeType: 'application/pdf', buffer: pdf }); await p.waitForSelector('#res .ok'); await p.keyboard.press('Escape');
+  for (let i = 0; i < 60 && (await get('unread')).length; i++) await wait(500);
+  const [x] = (await get('state')).papers, [hit] = await get('search?q=zeppelin'); ok(x && !x.opened && hit?.id === x.id && hit.page === 2, 'an added PDF is read by itself and found by search');
+
+  await p.goto(`${BASE}/#/paper/${x.id}`); await p.waitForSelector('.pg[data-n="1"] .lk', { state: 'attached' }); ok(await p.locator('.pg[data-n="1"] .lk').count() === 3, 'citations are found without links');
+  const r = await p.locator('.pg[data-n="1"] .lk').nth(2).boundingBox(); await p.mouse.move(r.x - 30, r.y + 40); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.waitForSelector('.refbox'); ok(/^\[3\] Third, C\./.test(await p.innerText('.refbox')), 'and hovering shows the reference');
+
+  await p.fill('#own textarea', 'half a thought'); await p.reload(); await p.waitForSelector('#own textarea'); ok(await p.inputValue('#own textarea') === 'half a thought', 'unsaved words survive a reload'); await p.click('#own [data-s]'); await p.waitForSelector('#own .md');
+  await p.reload(); await p.waitForSelector('#own .md'); ok(/half a thought/.test(await p.innerText('#own .md')), 'and can be saved');
+
+  await p.goto(BASE + '/#/papers'); await p.locator('#tb tr').first().click({ button: 'right' }); await p.waitForSelector('.menu[open] .pop'); await p.locator('h1').click({ button: 'right' }); await wait(200); ok(!await p.locator('.menu[open]').count(), 'one menu at a time'); await p.keyboard.press('Escape');
+
+  await p.click('#off'); await p.click('dialog [data-ok]'); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'Shut down stops the app');
+} catch (e) { ok(false, e.message.split('\n').slice(0, 4).join(' | ')); }
+console.log(`${pass} passed, ${fail} failed`); await b.close(); app.kill(); process.exit(fail ? 1 : 0);
