@@ -427,3 +427,7 @@ input[type=checkbox]:disabled{opacity:.4;cursor:default}
 html:has(body.trailing){scroll-padding-bottom:90px}
 @media (max-width:1100px){#trail{flex-wrap:wrap}#trail .path{flex:1 1 calc(100% - 190px)}html:has(body.trailing){scroll-padding-bottom:150px}body.trailing main{padding-bottom:160px}}
 @media (max-width:600px){#trail{padding:9px 14px;gap:8px}#trail .path>:not(:last-child){display:none}#trail .btn{padding:0 9px}}
+/* a narrow window leaves out Time and Added, and then Questions, so the title has room */
+@media (max-width:700px){.ltable :is(th,td):nth-child(n+5){display:none}.ltable td{overflow-wrap:anywhere}.ltable .tps .pill{white-space:normal}}
+@media (max-width:440px){.ltable :is(th,td):nth-child(4){display:none}}
+.row small{overflow-wrap:anywhere} /* some PDFs give words without the spaces between them */
