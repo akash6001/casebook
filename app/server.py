@@ -18,7 +18,7 @@ from pathlib import Path
 from . import biblio, related
 from .notes import parse_note
 from .backup import Backups
-from .store import Desk, as_list, paper_key
+from .store import Casebook, as_list, paper_key
 
 WEB = Path(__file__).resolve().parent / "web"
 for t, e in (("text/javascript", ".mjs"), ("text/javascript", ".js"), ("font/woff2", ".woff2"), ("video/mp4", ".mp4"),
@@ -30,18 +30,18 @@ TEXTY = re.compile(r"\.(py|m|jl|r|js|mjs|ts|c|cc|cpp|h|hpp|rs|sh|java|lua|xml|ur
 
 # how to start this app again, shown when a page loses it
 PASS = secrets.token_urlsafe(16)
-START = f"cd {shlex.quote(str(Path(__file__).resolve().parent.parent))} && python3 desk.py" + "".join(" " + shlex.quote(a) for a in sys.argv[1:] if a != "--no-browser")
+START = f"cd {shlex.quote(str(Path(__file__).resolve().parent.parent))} && python3 casebook.py" + "".join(" " + shlex.quote(a) for a in sys.argv[1:] if a != "--no-browser")
 
 
-def make_handler(desk: Desk):
-    backups = desk.backups
+def make_handler(casebook: Casebook):
+    backups = casebook.backups
 
     class H(BaseHTTPRequestHandler):
         server_version = "Casebook/1.0"
         protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt, *args):
-            if os.environ.get("DESK_VERBOSE"):
+            if os.environ.get("CASEBOOK_VERBOSE"):
                 super().log_message(fmt, *args)
 
         def reply(self, data: bytes, ctype, code=200, headers=None):
@@ -137,11 +137,11 @@ def make_handler(desk: Desk):
                 if path.startswith("/api/"):
                     return self.api(method, path[5:], q, data)
                 if path.startswith("/pdf/"):
-                    p = desk.pdf(desk.check_id(path[5:]))
+                    p = casebook.pdf(casebook.check_id(path[5:]))
                     return self.file(p, ctype="application/pdf") if p else self.ok({"error": "no PDF"}, 404)
                 if path.startswith("/code/"):
                     rel = path[6:].removeprefix(f"~{PASS}/")
-                    p = desk.code_path(urllib.parse.unquote(rel))
+                    p = casebook.code_path(urllib.parse.unquote(rel))
                     if q.get("source"):
                         if not TEXTY.search(p.name) or p.stat().st_size > 2_000_000:
                             raise ValueError("This file can't be shown as text here. Open it in your editor.")
@@ -178,11 +178,11 @@ def make_handler(desk: Desk):
             return fn(b, q)
 
         def get_state(self, q):
-            self.ok({**desk.state(), "start": START})
+            self.ok({**casebook.state(), "start": START})
 
         def get_paper(self, q):
-            p = desk.paper(q["key"])
-            ann = desk.json(desk.path("paper", q["key"]).parent / "annotations.json", {"items": []})
+            p = casebook.paper(q["key"])
+            ann = casebook.json(casebook.path("paper", q["key"]).parent / "annotations.json", {"items": []})
             self.ok({**p, "annotations": ann})
 
         def put_paper(self, b, q):
@@ -194,27 +194,27 @@ def make_handler(desk: Desk):
                 raise ValueError("unknown status")
             if m.get("status") == "read":
                 m["finished"] = str(b.get("date") or time.strftime("%Y-%m-%d"))
-            desk.edit("paper", b["key"], m, b.get("body"), b.get("base"))
-            self.ok(desk.paper(b["key"]))
+            casebook.edit("paper", b["key"], m, b.get("body"), b.get("base"))
+            self.ok(casebook.paper(b["key"]))
 
         def put_annotations(self, b, q):
             if not isinstance(b.get("items"), list):
                 raise ValueError("bad highlights")
-            b["changed"] = desk.now()
-            desk.dump(desk.need("paper", q["key"]).parent / "annotations.json", b)
+            b["changed"] = casebook.now()
+            casebook.dump(casebook.need("paper", q["key"]).parent / "annotations.json", b)
             self.ok()
 
         def get_unread(self, q):
-            self.ok(desk.unread())
+            self.ok(casebook.unread())
 
         def post_text(self, b, q):
-            desk.set_text(b["key"], str(b.get("text", "")), str(b.get("pdf", "")))
+            casebook.set_text(b["key"], str(b.get("text", "")), str(b.get("pdf", "")))
             self.ok()
 
         def post_upload(self, q, data):
             if not data[:1024].lstrip().startswith(b"%PDF-"):
                 raise ValueError("That file is not a PDF.")
-            d = desk.root / ".cache" / "uploads"
+            d = casebook.root / ".cache" / "uploads"
             d.mkdir(exist_ok=True)
             name = f"{time.time_ns()}.pdf"
             (d / name).write_bytes(data)
@@ -225,7 +225,7 @@ def make_handler(desk: Desk):
                 return None
             if not re.fullmatch(r"\d+\.pdf", str(name)):
                 raise ValueError("bad upload")
-            p = desk.root / ".cache" / "uploads" / name
+            p = casebook.root / ".cache" / "uploads" / name
             if not p.exists():
                 raise ValueError("The uploaded file is gone. Drop it again.")
             return p
@@ -244,31 +244,31 @@ def make_handler(desk: Desk):
                                 "error": f"The lookup didn't work ({type(e).__name__})."})
             if not meta:
                 return self.ok({"meta": biblio.guess_reference(text), "sure": False, "error": "Nothing was found for this."})
-            meta["have"] = desk.find_paper(meta.get("doi", ""), meta.get("arxiv", ""), meta.get("title", "")) or ""
+            meta["have"] = casebook.find_paper(meta.get("doi", ""), meta.get("arxiv", ""), meta.get("title", "")) or ""
             self.ok({"meta": meta, "sure": sure})
 
         def get_related(self, q):
             try:
-                self.ok(desk.related(q["key"], bool(q.get("again"))))
+                self.ok(casebook.related(q["key"], bool(q.get("again"))))
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
         def get_related_summaries(self, q):
             try:
-                self.ok({"short": desk.summaries(q["key"])})
+                self.ok({"short": casebook.summaries(q["key"])})
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't send the one-line summaries.")
 
         def get_helpful(self, q):
-            self.ok(desk.helpful(q["id"], q.get("words", "")))
+            self.ok(casebook.helpful(q["id"], q.get("words", "")))
 
         def get_suggested(self, q):
-            self.ok(desk.suggested(q["id"]))
+            self.ok(casebook.suggested(q["id"]))
 
         def post_suggested(self, b, q):
             """Asks Semantic Scholar, so it is only called when the person presses the button."""
             try:
-                self.ok(desk.suggested(b["id"], str(b.get("words") or "")))
+                self.ok(casebook.suggested(b["id"], str(b.get("words") or "")))
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
@@ -287,114 +287,114 @@ def make_handler(desk: Desk):
             if url and not re.match(r"https://(export\.)?arxiv\.org/pdf/", str(url)):
                 url = None
             if meta.get("folder"):
-                meta["folder"] = desk.add_folder(meta["folder"])
-            self.ok(desk.add_paper(meta, self.upload_path(b.get("upload")), url))
+                meta["folder"] = casebook.add_folder(meta["folder"])
+            self.ok(casebook.add_paper(meta, self.upload_path(b.get("upload")), url))
 
         def put_shelf(self, b, q):
-            desk.set_shelf(as_list(b.get("keys")), b.get("shelf"), b.get("folder") or "")
+            casebook.set_shelf(as_list(b.get("keys")), b.get("shelf"), b.get("folder") or "")
             self.ok()
 
         def post_folder(self, b, q):
-            self.ok({"name": desk.add_folder(b.get("name"))})
+            self.ok({"name": casebook.add_folder(b.get("name"))})
 
         def post_folder_rename(self, b, q):
-            self.ok({"name": desk.rename_folder(b.get("from"), b.get("to"))})
+            self.ok({"name": casebook.rename_folder(b.get("from"), b.get("to"))})
 
         def post_attach(self, b, q):
-            desk.attach_pdf(b["key"], self.upload_path(b["upload"]), bool(b.get("replace")))
+            casebook.attach_pdf(b["key"], self.upload_path(b["upload"]), bool(b.get("replace")))
             self.ok()
 
         def post_bibtex(self, b, q):
             entries = [e for e in biblio.parse_bibtex(str(b.get("text") or "")) if e.get("title")]
             if not entries:
                 raise ValueError("No BibTeX entries were found in that text.")
-            self.ok({"added": [desk.add_paper(e) for e in entries]})
+            self.ok({"added": [casebook.add_paper(e) for e in entries]})
 
         def get_bibtex(self, q):
-            keys = [k for k in q.get("keys", "").split(",") if k] or desk.ids("paper")
-            out = "\n\n".join(biblio.to_bibtex({**desk.paper(k)["meta"], "key": k}) for k in keys) + "\n"
+            keys = [k for k in q.get("keys", "").split(",") if k] or casebook.ids("paper")
+            out = "\n\n".join(biblio.to_bibtex({**casebook.paper(k)["meta"], "key": k}) for k in keys) + "\n"
             self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
 
         def delete_item(self, b, q):
             if q.get("kind") not in ("paper", "question", "note", "term", "skill", "video", "code"):
                 raise ValueError("unknown kind")
-            self.ok({"trash": str(desk.trash(q["kind"], q["id"]))})
+            self.ok({"trash": str(casebook.trash(q["kind"], q["id"]))})
 
         def post_question(self, b, q):
-            self.ok({"id": desk.add_question(b)})
+            self.ok({"id": casebook.add_question(b)})
 
         def put_question(self, b, q):
-            desk.edit_question(b["id"], b)
+            casebook.edit_question(b["id"], b)
             self.ok()
 
         def get_video_check(self, q):
             link, start = biblio.youtube_link(q.get("link"))
-            have = desk.have_video(link, start)
+            have = casebook.have_video(link, start)
             self.ok({"link": link, "start": start, "have": have, **({} if have else biblio.youtube_lookup(link))})
 
         def post_video(self, b, q):
-            self.ok({"id": desk.save_video({**b, "id": ""})})
+            self.ok({"id": casebook.save_video({**b, "id": ""})})
 
         def put_video(self, b, q):
-            self.ok({"id": desk.save_video({**b, "id": desk.check_id(b.get("id"))})})
+            self.ok({"id": casebook.save_video({**b, "id": casebook.check_id(b.get("id"))})})
 
         def post_video_category(self, b, q):
-            desk.rename_category(str(b.get("from") or ""), b.get("to"))
+            casebook.rename_category(str(b.get("from") or ""), b.get("to"))
             self.ok()
 
         def put_skill(self, b, q):
-            self.ok({"id": desk.save_skill(b)})
+            self.ok({"id": casebook.save_skill(b)})
 
         def put_skill_hide(self, b, q):
-            desk.hide_skill(b.get("id"), b.get("hidden"))
+            casebook.hide_skill(b.get("id"), b.get("hidden"))
             self.ok()
 
         def post_term(self, b, q):
-            self.ok({"id": desk.save_term({**b, "id": ""})})
+            self.ok({"id": casebook.save_term({**b, "id": ""})})
 
         def put_term(self, b, q):
-            self.ok({"id": desk.save_term({**b, "id": desk.check_id(b.get("id"))})})
+            self.ok({"id": casebook.save_term({**b, "id": casebook.check_id(b.get("id"))})})
 
         def get_stands_for(self, q):
-            desk.need("paper", q["key"])
-            self.ok({"text": desk.stands_for(q.get("term", ""), q["key"])})
+            casebook.need("paper", q["key"])
+            self.ok({"text": casebook.stands_for(q.get("term", ""), q["key"])})
 
         def put_tag(self, b, q):
-            self.ok({"id": desk.edit_tag(b)})
+            self.ok({"id": casebook.edit_tag(b)})
 
         def post_tag_rename(self, b, q):
-            desk.rename_tag(b["from"], b.get("to") or "")
+            casebook.rename_tag(b["from"], b.get("to") or "")
             self.ok()
 
         def post_tag_papers(self, b, q):
-            desk.tag_papers(b["name"], as_list(b["keys"]), bool(b.get("first")))
+            casebook.tag_papers(b["name"], as_list(b["keys"]), bool(b.get("first")))
             self.ok()
 
         def post_note_check(self, b, q):
             p = parse_note(str(b.get("text") or ""))
-            self.ok({**p, "match": desk.match_note(p, str(b.get("question") or ""), str(b.get("paper") or ""))})
+            self.ok({**p, "match": casebook.match_note(p, str(b.get("question") or ""), str(b.get("paper") or ""))})
 
         def post_note(self, b, q):
-            self.ok(desk.save_note(b))
+            self.ok(casebook.save_note(b))
 
         def get_note(self, q):
-            self.ok(desk.note(q["id"]))
+            self.ok(casebook.note(q["id"]))
 
         def put_note(self, b, q):
-            desk.edit_note(b["id"], str(b.get("own") or ""), b.get("base"))
+            casebook.edit_note(b["id"], str(b.get("own") or ""), b.get("base"))
             self.ok()
 
         def post_code_file(self, q, data):
-            self.ok({"file": desk.add_code(q.get("name", "file"), data)})
+            self.ok({"file": casebook.add_code(q.get("name", "file"), data)})
 
         def post_code(self, b, q):
-            self.ok({"id": desk.save_code({**b, "id": ""})})
+            self.ok({"id": casebook.save_code({**b, "id": ""})})
 
         def put_code(self, b, q):
-            self.ok({"id": desk.save_code({**b, "id": desk.check_id(b.get("id"))})})
+            self.ok({"id": casebook.save_code({**b, "id": casebook.check_id(b.get("id"))})})
 
         def post_code_category(self, b, q):
-            desk.rename_category(str(b.get("from") or ""), b.get("to"), "code")
+            casebook.rename_category(str(b.get("from") or ""), b.get("to"), "code")
             self.ok()
 
         def get_ping(self, q):
@@ -404,24 +404,24 @@ def make_handler(desk: Desk):
             why = b.get("why") or ""
             if why not in ("", "damaged", "locked"):
                 raise ValueError("unknown problem")
-            desk.pdf_trouble(q["key"], why)
+            casebook.pdf_trouble(q["key"], why)
             self.ok()
 
         def put_opened(self, b, q):
-            self.ok({"opened": desk.mark_opened(q["key"])})
+            self.ok({"opened": casebook.mark_opened(q["key"])})
 
         def post_beat(self, b, q):
-            desk.beat(b)
+            casebook.beat(b)
             self.ok()
 
         def post_reset(self, b, q):
             keys = None if b.get("all") is True else as_list(b.get("keys"))
             if keys == []:
                 raise ValueError("no papers chosen")
-            self.ok({"trash": desk.reset(keys, as_list(b.get("what")))})
+            self.ok({"trash": casebook.reset(keys, as_list(b.get("what")))})
 
         def get_backup(self, q):
-            p = desk.root / ".cache" / f"backup-{time.time_ns()}.zip"
+            p = casebook.root / ".cache" / f"backup-{time.time_ns()}.zip"
             try:
                 backups.zip_to(p)
                 self.file(p, {"Content-Disposition": f'attachment; filename="casebook-{time.strftime("%Y-%m-%d")}.zip"'}, "application/zip")
@@ -445,19 +445,19 @@ def make_handler(desk: Desk):
             self.ok({"trash": backups.restore(str(b.get("name") or ""))})
 
         def get_stats(self, q):
-            self.ok({"sessions": desk.sessions()})
+            self.ok({"sessions": casebook.sessions()})
 
         def get_search(self, q):
-            self.ok(desk.search(q.get("q", "")))
+            self.ok(casebook.search(q.get("q", "")))
 
         def get_hub(self, q):
             folder = q.get("folder") or next((str(p) for p in (WEB.parents[2] / "robotics-hub", Path.home() / "code/robotics-hub",
                                                               Path.home() / "robotics-hub", Path.home() / "Documents/robotics-hub")
                                               if (p / "hubs").is_dir()), "")
-            self.ok({"folder": folder, "papers": desk.hub_papers(folder) if folder else []})
+            self.ok({"folder": folder, "papers": casebook.hub_papers(folder) if folder else []})
 
         def post_hub(self, b, q):
-            self.ok(desk.import_hub(b["folder"], b.get("keys")))
+            self.ok(casebook.import_hub(b["folder"], b.get("keys")))
 
         def post_shutdown(self, b, q):
             """Answer first, then stop: the page needs to hear that it worked."""
@@ -480,13 +480,13 @@ def serve(root, port=8770):
     httpd = Server(("127.0.0.1", port), BaseHTTPRequestHandler)
     try:
         folder = Path(root() if callable(root) else root).expanduser()
-        if (folder / "desk.py").exists():
+        if (folder / "casebook.py").exists():
             raise ValueError(f"{folder} holds the app itself. Pick another folder for your files, so they can't end up on GitHub.")
-        desk = Desk(folder)
-        desk.backups = Backups(desk)
+        casebook = Casebook(folder)
+        casebook.backups = Backups(casebook)
     except BaseException:
         httpd.server_close()
         raise
-    httpd.RequestHandlerClass = make_handler(desk)
+    httpd.RequestHandlerClass = make_handler(casebook)
     httpd.daemon_threads = True
-    return desk, httpd
+    return casebook, httpd

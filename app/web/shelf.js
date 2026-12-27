@@ -11,7 +11,7 @@ export const shelfFields = (eg, note) => `<label class="f" for="xc">Category <sp
  * row(item) and wired(row element, item), extra(item) for its menu, add(category), edit(item, done), empty() when the last one is deleted.
  */
 export function shelf(el, show, o) {
-  const id = x => `${o.kind}-${x.id}`, key = `pd.${o.kind === 'video' ? 'videos' : o.kind}.shut`;
+  const id = x => `${o.kind}-${x.id}`, key = `casebook.${o.kind === 'video' ? 'videos' : o.kind}.shut`;
   const shut = () => { try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { return new Set(); } };  // remembered on this computer
   el.innerHTML = `<div class="libbar"><input id="vq" type="search" placeholder="Find ${o.noun}" aria-label="Find ${o.noun}"><span class="sub" id="vk"></span></div><div id="vg"></div>`;
   const row = x => `<div class="row" id="${esc(id(x))}" data-id="${esc(x.id)}"><div class="grow">${o.row(x)}${x.text ? `<p class="vnote">${esc(x.text)}</p>` : ''}</div>${menu(ICON.more, `${o.extra?.(x) || ''}<button data-ed="${esc(x.id)}">Edit</button><button data-rm="${esc(x.id)}" class="danger">Delete</button>`, 'right')}</div>`;

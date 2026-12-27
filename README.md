@@ -37,7 +37,7 @@ You need Python 3.9 or newer and nothing else.
 ```bash
 git clone https://github.com/akash6001/casebook.git
 cd casebook
-python3 desk.py
+python3 casebook.py
 ```
 
 It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
@@ -112,7 +112,7 @@ Zotero and Gemini Notebook are here because they are the well-known choices, one
 
 ## Good to know
 
-- Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 desk.py --data <folder>`.
+- Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 casebook.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
 - It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab or for new papers when you press **Find new papers**, and to get a video's title from YouTube when you add one.
 - It never runs the files you keep under Code.

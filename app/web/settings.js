@@ -26,7 +26,7 @@ const drawBackups = guard(async () => {
     $('[data-ok]', d).addEventListener('click', guard(async () => {
       const name = $('input:checked', d).value; d.close();
       if (!await sure('Replace everything with this backup?', 'Anything you added since then goes to the .trash folder, so you can still get it back.', 'Restore')) return;
-      toast('Restoring…'); await api('restore', { name }); await refresh(); toast('Restored'); location.hash = '#/desk';
+      toast('Restoring…'); await api('restore', { name }); await refresh(); toast('Restored'); location.hash = '#/home';
     }));
   });
 });

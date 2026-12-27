@@ -4,7 +4,7 @@ import { api } from './ui.js';
 import { joined } from './pdftext.js';
 import { pdfjs } from './reader.js';
 
-const TRY = 'pd.words', given = new Set();  // given up on until the page is loaded again
+const TRY = 'casebook.words', given = new Set();  // given up on until the page is loaded again
 let busy = false, more = false, timer = 0, left = 0;
 /** How many PDFs are still to be read. */
 export const unread = () => left;

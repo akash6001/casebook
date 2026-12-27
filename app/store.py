@@ -200,7 +200,7 @@ def code_kind(name: str) -> str:
     return next((k for k, v in CODE_KINDS.items() if ext in v), "file")
 
 
-# ---------------------------------------------------------------- the desk
+# ---------------------------------------------------------------- the person's files
 
 def split_hub_body(body: str):
     """(summary, own notes and abstract) of a robotics-hub entry."""
@@ -234,7 +234,7 @@ def data_folder(home=None) -> Path:
     return new
 
 
-class Desk:
+class Casebook:
     FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "skills", "videos", "code", "reading")
 
     def __init__(self, root: Path):

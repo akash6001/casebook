@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start Casebook:   python3 desk.py
+"""Start Casebook:   python3 casebook.py
 
 Your papers and notes live in ~/CasebookFiles, apart from this program, so you can
 replace the program without touching them.
@@ -30,24 +30,24 @@ def main():
     ap.add_argument("--no-browser", action="store_true")
     a = ap.parse_args()
     try:
-        desk, httpd = serve(a.data or data_folder, a.port)
+        casebook, httpd = serve(a.data or data_folder, a.port)
     except ValueError as e:
         sys.exit(str(e))
     except OSError as e:
         sys.exit(f"Could not start on port {a.port} ({e.strerror}). Casebook may already be running; "
-                 f"otherwise try: python3 desk.py --port {a.port + 1}")
+                 f"otherwise try: python3 casebook.py --port {a.port + 1}")
     url = f"http://127.0.0.1:{a.port}/"
-    print(f"Casebook is running at {url}\nYour files are in {desk.root}\nTo stop it, choose Shut down in the app or press Ctrl+C here.")
+    print(f"Casebook is running at {url}\nYour files are in {casebook.root}\nTo stop it, choose Shut down in the app or press Ctrl+C here.")
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
-    desk.backups.watch()
+    casebook.backups.watch()
     try:
         httpd.serve_forever()
         print("Shut down from the app.")
     except KeyboardInterrupt:
         print("\nStopped.")
     httpd.server_close()
-    for lock in (desk.backups.lock, desk.lock):  # let a backup or a save that has begun finish
+    for lock in (casebook.backups.lock, casebook.lock):  # let a backup or a save that has begun finish
         lock.acquire(timeout=20)
 
 

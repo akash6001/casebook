@@ -1,4 +1,4 @@
-"""Run:  python3 tests/test_desk.py      (standard library only, uses throwaway folders)"""
+"""Run:  python3 tests/test_casebook.py      (standard library only, uses throwaway folders)"""
 import json
 import os
 import re
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 from app import biblio, related  # noqa: E402
 from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
 from app.server import serve  # noqa: E402
-from app.store import Desk, data_folder, dump_md, parse_md, set_meta  # noqa: E402
+from app.store import Casebook, data_folder, dump_md, parse_md, set_meta  # noqa: E402
 
 GOOD = """~~~~markdown
 ---
@@ -156,33 +156,33 @@ class Folder(unittest.TestCase):
         shutil.rmtree(self.home)
 
     def test_the_old_folder_is_renamed_with_everything_in_it(self):
-        Desk(self.old)
+        Casebook(self.old)
         (self.old / "code" / "mine.py").write_text("x = 1")
         self.assertEqual(data_folder(self.home), self.new)
         self.assertEqual(((self.new / "code" / "mine.py").read_text(), self.old.exists()), ("x = 1", False))
         self.assertEqual(data_folder(self.home), self.new)
 
     def test_either_earlier_name_is_found(self):
-        Desk(self.home / "ResearchReadingAssistant")
+        Casebook(self.home / "ResearchReadingAssistant")
         (self.home / "ResearchReadingAssistant" / "code" / "mine.py").write_text("x = 2")
-        Desk(self.old)  # left behind by an older copy: not touched
+        Casebook(self.old)  # left behind by an older copy: not touched
         self.assertEqual(data_folder(self.home), self.new)
         self.assertEqual(((self.new / "code" / "mine.py").read_text(), self.old.exists()), ("x = 2", True))
 
     def test_papers_never_go_into_a_copy_of_the_app(self):
         self.assertNotEqual(self.new.name.lower(), "casebook")  # a clone could be called that, and a Mac ignores case
         self.new.mkdir()
-        (self.new / "desk.py").write_text("")
+        (self.new / "casebook.py").write_text("")
         with self.assertRaises(ValueError):
             serve(self.new, 0)
-        self.assertEqual([p.name for p in self.new.iterdir()], ["desk.py"])
+        self.assertEqual([p.name for p in self.new.iterdir()], ["casebook.py"])
 
     def test_nothing_is_merged_or_replaced(self):
         self.assertEqual(data_folder(self.home), self.new)  # nothing there yet
-        Desk(self.old)
+        Casebook(self.old)
         self.new.mkdir()
         self.assertEqual(data_folder(self.home), self.old)  # the name is taken by something else
-        Desk(self.new)
+        Casebook(self.new)
         self.assertEqual(data_folder(self.home), self.new)
         self.assertTrue(self.old.exists())
 
@@ -196,10 +196,10 @@ class Folder(unittest.TestCase):
             httpd.server_close()
 
 
-class DeskCase(unittest.TestCase):
+class AppCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.d, self.httpd = serve(self.tmp / "desk", 0)
+        self.d, self.httpd = serve(self.tmp / "files", 0)
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
@@ -235,7 +235,7 @@ class ShutDown(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        p = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[1] / "desk.py"), "--data", str(tmp / "desk"),
+        p = subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[1] / "casebook.py"), "--data", str(tmp / "files"),
                               "--port", str(port), "--no-browser"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(p.stdout.close)
         self.addCleanup(p.kill)
@@ -258,7 +258,7 @@ class ShutDown(unittest.TestCase):
         self.assertIn("Shut down from the app.", p.stdout.read())
 
 
-class Detours(DeskCase):
+class Detours(AppCase):
     def test_nested_question_remembers_both_spots(self):
         a, b = self.paper(), self.paper("Particle filters")
         q1 = self.call("question", {"title": "Why a pose graph?", "paper": a, "page": 4, "y": .37, "quote": "pose\ngraph"})["id"]
@@ -286,7 +286,7 @@ class Detours(DeskCase):
         self.assertEqual(self.d.question(q)["answer"], "first")
 
 
-class Tags(DeskCase):
+class Tags(AppCase):
     def tags(self):
         return {t["id"]: t for t in self.call("state")["tags"]}
 
@@ -341,7 +341,7 @@ class Tags(DeskCase):
         self.assertTrue(k)
 
 
-class ClaudeNotes(DeskCase):
+class ClaudeNotes(AppCase):
     def test_tags_are_written_as_they_are_already(self):
         self.paper(tags=["nano drone"], title="Another one", arxiv="", doi="")
         k = self.paper()
@@ -381,7 +381,7 @@ class ClaudeNotes(DeskCase):
         self.assertEqual((t["title"], t["notes"]), ("particle filter", [r["id"]]))
 
 
-class Clock(DeskCase):
+class Clock(AppCase):
     def beat(self, secs, sid="abcdef12", ago=1000, **k):
         return self.call("beat", {"sid": sid, "day": "2026-12-24", "t0": (time.time() - ago) * 1000, "secs": secs, "page": 2, "of": 9, **k})
 
@@ -703,7 +703,7 @@ class Clock(DeskCase):
         self.assertEqual(len(list(p.parent.glob("*.unreadable-*"))), 1)
 
 
-class Code(DeskCase):
+class Code(AppCase):
     def codes(self):
         return {c["id"]: c for c in self.call("state")["codes"]}
 
@@ -770,7 +770,7 @@ class Code(DeskCase):
         self.assertNotIn("Fig. 5", {x["title"] for x in self.codes().values()})  # deleted stays deleted
 
 
-class Related(DeskCase):
+class Related(AppCase):
     """Semantic Scholar's answers here are made up, in the shape it gives them."""
     def setUp(self):
         super().setUp()
@@ -907,7 +907,7 @@ class Related(DeskCase):
         self.assertEqual(("old" in r, r["cites"][0]["said"], json.loads(f.read_text())["v"]), (False, [], related.VERSION))
 
 
-class Papers(DeskCase):
+class Papers(AppCase):
     def test_duplicates_and_pdf_attach(self):
         k = self.paper(arxiv="2309.09000")
         u = self.call("upload", raw=b"%PDF-1.4 x")["upload"]

@@ -19,7 +19,7 @@ export async function viewPaper(key, params) {
   api('opened?key=' + encodeURIComponent(key), {}, 'PUT').then(r => { const p = S.paper.get(key); if (p) p.opened = r.opened; }).catch(() => {});
   let reader = null, tab = { first: 'tags', code: 'about', claude: 'ai' }[params.get('tab')] || params.get('tab') || 'about', fresh = '';
   const ext = [m.doi && `<a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener noreferrer">DOI</a>`, m.arxiv && `<a href="https://arxiv.org/abs/${esc(m.arxiv)}" target="_blank" rel="noopener noreferrer">arXiv</a>`].filter(Boolean).join(' · ');
-  const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('pd.noside') ? ' noside' : ''}" id="pp"><div class="side1">
+  const el = setMain(`<div class="paper${!d.hasPdf ? ' nopdf' : localStorage.getItem('casebook.noside') ? ' noside' : ''}" id="pp"><div class="side1">
      <h1>${esc(m.title)}</h1><p class="sub" style="margin:0 0 10px" title="${esc((m.authors || []).join('; '))}">${esc([authors(m.authors), m.year, m.venue].filter(Boolean).join(' · '))}${ext ? ' · ' + ext : ''}</p>
      <div class="toolbar" style="margin:0 0 8px">${d.book ? `<button class="btn" id="fold" title="Change folder">${ICON.folder}${esc(d.folder || 'No folder')}</button>` : statusSelect(d)}<span style="flex:1"></span>${menu(ICON.more, `<button id="ed">Edit details</button><button id="bib">Copy BibTeX</button><button id="cite">Copy citation link</button><button id="shelf">${d.book ? 'Move to Papers' : 'Move to Books'}</button><button id="rsp" class="danger">Reset ${d.book ? 'book' : 'paper'}</button><button id="del" class="danger">Delete ${d.book ? 'book' : 'paper'}</button>`, 'right')}</div>
      <div class="tabs" role="tablist" id="tabs"></div><div id="panel" role="tabpanel"></div></div>
@@ -67,8 +67,8 @@ export async function viewPaper(key, params) {
   function tags() { paperTags(panel, key, () => { drawTabs(); if (tab === 'tags') tags(); }); }
   let qlist = null;
   // keep the list right when a question changes on the page
-  const sync = () => { if (!panel.isConnected) return removeEventListener('desk-state', sync); if (!me()) return; drawTabs(); if (tab === 'questions' && qlist && !qlist.busy() && !panel.contains(document.activeElement)) qlist.draw(); };
-  addEventListener('desk-state', sync);
+  const sync = () => { if (!panel.isConnected) return removeEventListener('casebook-state', sync); if (!me()) return; drawTabs(); if (tab === 'questions' && qlist && !qlist.busy() && !panel.contains(document.activeElement)) qlist.draw(); };
+  addEventListener('casebook-state', sync);
   function questions() {
     qlist = questionList(panel, { key, ask: () => { const s = reader?.pos(); return { paper: key, page: s?.page || 0, y: s?.y || 0 }; }, show: q => q.page && reader ? reader.showQuestion(q) : questionBox(q.id, panel.getBoundingClientRect()), empty: d.hasPdf ? 'Or select a passage in the paper and choose “Ask about this”.' : '' });
   }

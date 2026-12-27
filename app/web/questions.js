@@ -78,7 +78,7 @@ export async function viewQuestion(id) {
   for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); noteCard(b, n.id, { open: true, changed: again }).catch(() => {}); }
 
   // what is here already
-  const fq = $('#fq'), fr = $('#fr'), KEEP = 'pd.fq.' + id; let t, hints = [];
+  const fq = $('#fq'), fr = $('#fr'), KEEP = 'casebook.fq.' + id; let t, hints = [];
   const find = guard(async () => {
     const v = fq.value.trim(); sessionStorage.setItem(KEEP, v); online.words(); drawHints();
     if (!v) { fr.innerHTML = ''; return; }

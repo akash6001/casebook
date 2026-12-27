@@ -13,7 +13,7 @@ const tagOptions = () => '<option value="">Any tag</option>' + tagNames().map(t 
 const SORTS = { added: ['Date added', -1, 'Added'], opened: ['Last opened', -1, 'Opened'], annotated: ['Last annotated', -1, 'Annotated'], title: ['Title', 1], open: ['Open questions', -1], secs: ['Reading time', -1] };
 const papersOnly = () => S.papers.filter(p => !p.book);
 export function viewPapers(params) {
-  const st = JSON.parse(sessionStorage.getItem('pd.filter') || '{}'); if (params.get('tag')) st.tag = params.get('tag');
+  const st = JSON.parse(sessionStorage.getItem('casebook.filter') || '{}'); if (params.get('tag')) st.tag = params.get('tag');
   const el = setMain(`<div class="pagehead"><h1>Papers</h1><a class="btn link" id="bib">Export BibTeX</a><button class="btn pri" id="add">Add papers</button></div>
     <div class="libbar"><input id="fq" type="search" placeholder="Find by title, author or tag" aria-label="Find papers" value="${esc(st.q || '')}">
       <details class="menu stay" id="fm"><summary class="btn">Filter</summary><div class="pop"><div class="form"><label for="fs">Status</label><select id="fs"><option value="">Any status</option>${Object.entries(STATUS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
@@ -29,7 +29,7 @@ export function viewPapers(params) {
   const day = p => last === 'added' ? p.meta.added : p[last], ticked = new Set();
   const bar = () => { $('#bb').hidden = !ticked.size; $('#bn').textContent = plural(ticked.size, 'paper'); $('#all').checked = !!ticked.size && $$('[data-k]', el).every(c => c.checked); };
   const rows = () => {
-    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, sort, dir }; sessionStorage.setItem('pd.filter', JSON.stringify(f));
+    const f = { q: $('#fq').value.toLowerCase(), status: $('#fs').value, tag: $('#ft').value, show: $('#fr').value, sort, dir }; sessionStorage.setItem('casebook.filter', JSON.stringify(f));
     const l = papersOnly().filter(p => { const m = p.meta; return (!f.status || m.status === f.status) && (!f.tag || m.tags.some(t => slug(t) === slug(f.tag))) && (!f.show || (f.show === 'open' ? p.open : f.show === 'fix' ? p.trouble.length : !p.hasPdf)) && f.q.split(/\s+/).every(w => `${m.title} ${(m.authors || []).join(' ')} ${m.tags.join(' ')} ${m.year} ${p.id}`.toLowerCase().includes(w)); })
       .sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * dir);
     // what is filtered shows beside the button, and one click takes it off

@@ -6,10 +6,10 @@
 // (moved, scrolled, typed, touched) within the idle limit.
 // Running totals go to the server every 20 seconds and when you leave the page.
 import { today } from './ui.js';
-const IDLE = 'pd.idle';
+const IDLE = 'casebook.idle';
 export const idleLimit = () => Math.max(2, +localStorage.getItem(IDLE) || 120);
 export const setIdle = s => localStorage.setItem(IDLE, s);
-const SETTLE = 'pd.settle';
+const SETTLE = 'casebook.settle';
 export const settleTime = () => Math.max(1, +localStorage.getItem(SETTLE) || 30);
 export const setSettle = s => localStorage.setItem(SETTLE, s);
 

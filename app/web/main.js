@@ -1,4 +1,4 @@
-// Casebook: navigation, the desk page, and keyboard shortcuts.
+// Casebook: navigation, the home page, and keyboard shortcuts.
 import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON, discard, unsaved } from './ui.js';
 import { activeId, ask, drawTrail, readFor, touch } from './trail.js';
 import { counting, flush, onTick, startClock, watch } from './clock.js';
@@ -19,14 +19,14 @@ import { viewPrompts } from './prompts.js';
 import { viewVideos } from './videos.js';
 import { readWords, unread } from './words.js';
 
-addEventListener('desk-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
+addEventListener('casebook-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
 
 function nav() {
-  const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'desk';
-  const L = [['desk', 'Home', '', 'home'], ['papers', 'Papers', S.papers.filter(p => !p.book).length || '', 'papers'], [lastTab('Resources'), 'Resources', '', 'books'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], [lastTab('Topics'), 'Topics', '', 'tags'], ['stats', 'Statistics', '', 'stats']], k = { paper: S.paper.get(seg()[1])?.book ? 'books' : 'papers', question: 'questions', tag: 'tags', claude: 'prompts' }[cur] || cur, on = sharedBy(k) ? lastTab(sharedBy(k)) : k;
+  const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
+  const L = [['home', 'Home', '', 'home'], ['papers', 'Papers', S.papers.filter(p => !p.book).length || '', 'papers'], [lastTab('Resources'), 'Resources', '', 'books'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], [lastTab('Topics'), 'Topics', '', 'tags'], ['stats', 'Statistics', '', 'stats']], k = { paper: S.paper.get(seg()[1])?.book ? 'books' : 'papers', question: 'questions', tag: 'tags', claude: 'prompts' }[cur] || cur, on = sharedBy(k) ? lastTab(sharedBy(k)) : k;
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
-  $('#nav').innerHTML = `<a class="brand" href="#/desk" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
+  $('#nav').innerHTML = `<a class="brand" href="#/home" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
     <button class="btn pri" id="addm" style="width:100%">${ICON.plus}<span>Add</span></button>
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
@@ -53,7 +53,7 @@ const askHere = () => page?.ask ? page.ask() : ask();
 /** The Add box, knowing the page that is open. A page being read stays as it is. */
 const add = more => addBox({ note: text => pasteNote({ ...here(), text }), ask: title => ask({ title, ...page?.spot?.() }), term: termHere, done: () => { if (!/^(paper|question|note)$/.test(seg()[0])) route(); }, ...more });
 
-addEventListener('desk-add', () => add(shelfHere()));
+addEventListener('casebook-add', () => add(shelfHere()));
 function firstRun() {
   const el = setMain(`<h1>Welcome to Casebook</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
@@ -63,7 +63,7 @@ function firstRun() {
   $$('[data-t]', el).forEach(b => b.addEventListener('click', () => b.dataset.t === 'hub' ? hubBox(route) : add()));
   $('#fd input').addEventListener('change', e => add({ files: [...e.target.files] }));
 }
-function viewDesk() {
+function viewHome() {
   if (!S.papers.length) return firstRun();
   const going = S.papers.filter(p => !p.book && (p.meta.status === 'reading' || (p.place && p.meta.status !== 'read'))).sort((a, b) => String(b.place?.at || '').localeCompare(a.place?.at || '')).slice(0, 5);
   const open = S.questions.filter(q => q.status === 'open'), next = S.papers.filter(p => !p.book && p.meta.status === 'to-read' && !p.place).sort((a, b) => String(b.meta.added || '').localeCompare(a.meta.added || ''));
@@ -87,7 +87,7 @@ function setClock() {
   else if (k === 'tag' || k === 'note') watch({ tag: k === 'tag' ? id : 'claude-notes', ...more });
   else watch(null);
 }
-addEventListener('desk-detour', () => { if (document.body.dataset.ready) setClock(); });
+addEventListener('casebook-detour', () => { if (document.body.dataset.ready) setClock(); });
 // a paper goes on the question's list once it is really being read, not when it is opened
 let listing = '';
 onTick(() => {
@@ -98,14 +98,15 @@ onTick(() => {
 });
 
 let shown = location.hash, turn = 0, again = false;
-addEventListener('desk-back', async () => { await refresh().catch(() => {}); if (again) { again = false; route(); } });
+addEventListener('casebook-back', async () => { await refresh().catch(() => {}); if (again) { again = false; route(); } });
 async function route() {
+  if (location.hash === '#/desk') history.replaceState(null, '', '#/home');  // its address before
   if (unsaved() && location.hash !== shown) {  // stay here while asking
-    const to = location.hash; history.replaceState(null, '', shown || '#/desk');
-    if (!await discard()) return; history.replaceState(null, '', to || '#/desk');
+    const to = location.hash; history.replaceState(null, '', shown || '#/home');
+    if (!await discard()) return; history.replaceState(null, '', to || '#/home');
   }
   S.dirty = false; shown = location.hash; page = null; const my = ++turn;
-  const [path, qs] = (location.hash || '#/desk').slice(2).split('?'), params = new URLSearchParams(qs || ''), [k, id] = path.split('/').map(decodeURIComponent);
+  const [path, qs] = (location.hash || '#/home').slice(2).split('?'), params = new URLSearchParams(qs || ''), [k, id] = path.split('/').map(decodeURIComponent);
   $('#nav').classList.remove('open'); document.body.classList.toggle('reading', k === 'paper');  // before the paper measures its space
   if (k === 'question' && id === activeId()) touch();
   setClock();
@@ -113,8 +114,8 @@ async function route() {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
     else if (k === 'papers') viewPapers(params); else if (k === 'books') viewBooks(params); else if (k === 'videos') viewVideos(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
     else if (k === 'tags') viewTags(); else if (k === 'glossary') viewGlossary(params); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
-    else if (k === 'code') viewCode(params); else if (k === 'prompts' || k === 'claude') viewPrompts(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'settings') viewSettings(); else if (k === 'search') await viewSearch(params); else viewDesk();
-  } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/desk">Go home</a></p>`); }
+    else if (k === 'code') viewCode(params); else if (k === 'prompts' || k === 'claude') viewPrompts(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'settings') viewSettings(); else if (k === 'search') await viewSearch(params); else viewHome();
+  } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/home">Go home</a></p>`); }
   nav(); drawTrail();
 }
 addEventListener('keydown', e => {
@@ -122,7 +123,7 @@ addEventListener('keydown', e => {
   if (e.key === '/') { e.preventDefault(); if (document.body.classList.contains('reading')) location.hash = '#/search'; else $('#q')?.focus(); } else if (e.key === '?') { e.preventDefault(); keys(); } else if (e.key === 'q') { e.preventDefault(); askHere(); } else if (e.key === 't') { e.preventDefault(); termHere(); } else if (e.key === 'v') { e.preventDefault(); pasteNote(here()); }
 });
 addEventListener('beforeunload', e => { if (typeof S.dirty === 'function' && S.dirty()) e.preventDefault(); });
-addEventListener('desk-state', () => { readWords(); if (document.body.dataset.ready) { nav(); drawTrail(); } });
+addEventListener('casebook-state', () => { readWords(); if (document.body.dataset.ready) { nav(); drawTrail(); } });
 // files dropped anywhere are added, and a missed drop never replaces the app with a file
 addEventListener('dragover', e => e.preventDefault());
 /** What is added while the Books tab is open is a book, in the folder that is open or that it was dropped on. */
@@ -132,4 +133,4 @@ addEventListener('drop', e => { if (e.defaultPrevented) return; e.preventDefault
   if (all.length) add({ files: all, ...shelfHere(e.target) }); });
 $('#menu').addEventListener('click', () => $('#nav').classList.toggle('open'));
 try { await refresh(); startClock(); addEventListener('hashchange', route); await route(); document.body.dataset.ready = '1'; }
-catch (e) { if (e.stopped) addEventListener('desk-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Casebook couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }
+catch (e) { if (e.stopped) addEventListener('casebook-back', () => location.reload()); setMain(`<h1>${e.stopped ? 'Waiting for the app' : 'Casebook couldn\'t start'}</h1><p>${esc(e.message)}</p>`); }
