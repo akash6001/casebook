@@ -1,7 +1,8 @@
 """What could help answer a question, from everything already here.  Nothing goes online.
 
-The question's own words count most, then the words of the passage that raised it.  A word that few things have says
-more than one that is everywhere.  A long PDF is judged by its best single page, so a book can't win by its size."""
+The person chooses the words to look for; some are suggested from around the passage that raised the question.
+A word that few things have says more than one that is everywhere.  A long PDF is judged by its best single page, so a
+book can't win by its size."""
 from __future__ import annotations
 
 import bisect
@@ -15,9 +16,12 @@ like exactly actually called need needs happen happens one ones two make makes m
 PLAIN = set("""our such each per all both many much very over under after before within without through during while where whose these those we you your his
 her new three first second high low higher lower large small good show shows shown given based propose proposed present presented approach method methods
 result results section figure table equation however therefore thus since due able achieve achieves achieved several respectively example including include
-includes provide provides obtained existing particular ranked ranking rank today look looks next every across often currently available""".split())
-OWN, PASSAGE = 1.0, 0.5  # how much a word counts
-MOST = 5  # words to look for
+includes provide provides obtained existing particular ranked ranking rank today look looks next every across often currently available true false right wrong called means mean understand part tutorial""".split())
+MOST = 5  # words to suggest
+AROUND = 350  # letters on each side of a passage that are about the same thing
+COMMON = 0.6  # a word in more than this share of the PDFs says nothing
+WORTH = 2.2  # what a word must score to be suggested
+ABBR = r"\b(?=[A-Za-z0-9]{2,8}\b)[A-Za-z0-9]*[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9]*\b"  # UWB, NanoSLAM
 PAGE, NOTE = 0.34, 0.25  # the share of the words, by weight, that a page and a short entry must have
 ALONE = 0.5  # and the share that a single word needs to be enough
 
@@ -61,44 +65,73 @@ class Doc:
         return bool(self.look(s)) or self.titled(s)
 
 
-def choose(docs: list, title: list, passage: list, extra: list, forms) -> list:
-    """The words to look for: the question's own, then the most telling of the passage's that other things have too."""
-    out, seen = [], set()
-
-    def take(w):
-        if stem(w) not in seen and len(out) < MOST:
-            seen.add(stem(w))
-            out.append(w)
-    for w in [w for w in title if w not in PLAIN] or title:
-        take(w)
-    if len(out) < 3:
-        own, rest = [forms(w) for w in out], []
-        for n, w in enumerate(x for x in passage if x not in PLAIN):
-            s = forms(w)
-            have = [d for d in docs if d.has(s)]
-            # a word that few things have, on a page together with the question's words in as many of them as can be
-            near = sum(any(set(d.look(s)) & set(d.look(o)) for o in own) for d in have) if own else len(have)
-            if len(have) > 1:
-                rest.append((-(near + .1) * math.log(len(docs) / len(have) + .01), n, w))
-        for _, _, w in sorted(sorted(rest)[:4 - len(out)], key=lambda x: x[1]):  # in the order they were written
-            take(w)
-    if len(out) < 3:  # a short question needs to know its field
-        for w in extra:
-            take(w)
-    return out
+def squash(text: str) -> str:
+    """One line, with words that a PDF broke at the end of a line put together again."""
+    return re.sub(r"\s+", " ", re.sub(r"(?<=[a-z])-\s*\n\s*(?=[a-z])", "", text)).strip()
 
 
-def rank(docs: list, words: dict, forms, skip=()) -> list:
-    """(score, doc, page) for each thing that has enough of the words, the best first.  words: how much each one counts.
+def around(page: str, quote: str, fold) -> tuple:
+    """The text around a passage, and where the passage is in it.  ('', 0) when the page doesn't have it."""
+    text = squash(page)
+    # letters and digits only: spaces, hyphens and joined letters come out differently from the page and from the PDF
+    flat = [(c, n) for n, x in enumerate(text) for c in fold(x) if c.isalnum()]
+    want = "".join(c for c in fold(quote) if c.isalnum())
+    at = "".join(c for c, _ in flat).find(want) if want else -1
+    if at < 0:
+        return "", 0
+    first, last = flat[at][1], flat[at + len(want) - 1][1]
+    a = max(0, first - AROUND)
+    return text[a:last + AROUND], (first + last) // 2 - a
+
+
+def suggest(docs: list, here, question: str, near: str, mid: int, names: list, forms, fold) -> list:
+    """Words worth looking for, for the person to pick from: specific ones only, so often there are few or none.
+    The question's own, the person's terms and tags that are near the passage, abbreviations, and words the paper is about."""
+    long, found = [d for d in docs if d.long] or docs, {}
+
+    def rare(w):
+        n = sum(d.has(forms(w)) for d in long)
+        return 0 if not n or n > COMMON * len(long) and len(long) > 3 else math.log(1 + len(long) / n)
+
+    def add(w, score):
+        k = stem(fold(w))
+        if k not in found or found[k][0] < score:
+            found[k] = (score, w)
+    for w in words_in(fold(question)):
+        if w not in PLAIN and rare(w):
+            add(w, 9)
+    for w in re.findall(ABBR, question):
+        add(w, 9)
+    head, flat = fold(here.title) if here else "", fold(near)
+    written = {fold(w): w for w in re.findall(ABBR, near)}
+    for name in names:
+        if len(name) > 2 and re.search(r"(?<![^\W_])" + re.escape(fold(name)) + r"(?![^\W_])", flat):
+            add(written.get(fold(name), name), 6)
+    often = (lambda w: sum(here.look(forms(w)).values())) if here else lambda w: 0
+    spots = [(m.group(), m.start()) for m in re.finditer(r"[^\W_]+", near)]
+    for w, at in spots:
+        f, close = fold(w), 1 - .6 * min(1, abs(at - mid) / AROUND)
+        titled = 1 if re.search(r"(?<![^\W_])" + re.escape(stem(f)), head) else 0
+        if re.fullmatch(ABBR, w):
+            if here and len(re.findall(r"\b" + re.escape(f) + r"\b", here.text)) > 2:
+                add(w, 3 + close + titled)
+        elif len(f) > 4 and not w[0].isdigit() and f not in STOP and f not in PLAIN and often(f) > 3 and rare(f):
+            add(f, close * (min(often(f), 20) / 10 + rare(f)) + titled)
+    good = sorted(found.values(), key=lambda x: -x[0])
+    return [w for s, w in good if s >= WORTH][:MOST]
+
+
+def rank(docs: list, words: list, forms, skip=()) -> list:
+    """(score, doc, page) for each thing that has enough of the words, the best first.
     skip: a (document id, page) that is where the question came from."""
     known = {}
-    for w, much in words.items():
+    for w in words:
         n = sum(d.has(forms(w)) for d in docs)
         if n:
-            known[forms(w)] = (much, much * math.log(1 + len(docs) / n))
+            known[forms(w)] = math.log(1 + len(docs) / n)
     if not known:
         return []
-    total, own, out = sum(v for _, v in known.values()), {s for s, (m, _) in known.items() if m == OWN}, []
+    total, out = sum(known.values()), []
     for d in docs:
         heads, pages = {s for s in known if d.titled(s)}, {}
         for s in known:
@@ -111,13 +144,11 @@ def rank(docs: list, words: dict, forms, skip=()) -> list:
         best = (0, 0)
         for p, has in pages.items() or [(0, {})]:
             got = heads | set(has)
-            if own and not got & own:
-                continue
-            share = sum(known[s][1] for s in got) / total
+            share = sum(known[s] for s in got) / total
             if share < (PAGE if d.long else NOTE) or (len(got) < 2 and share < ALONE):
                 continue
-            often = sum(known[s][1] * n / (n + 2) for s, n in has.items()) / total
-            best = max(best, (share + often + sum(known[s][1] for s in heads) / total, p), key=lambda x: (x[0], -x[1]))
+            often = sum(known[s] * n / (n + 2) for s, n in has.items()) / total
+            best = max(best, (share + often + sum(known[s] for s in heads) / total, p), key=lambda x: (x[0], -x[1]))
         if best[0]:
             out.append((best[0], d, best[1]))
     return sorted(out, key=lambda x: -x[0])
@@ -125,7 +156,7 @@ def rank(docs: list, words: dict, forms, skip=()) -> list:
 
 def passage(text: str, words: list, forms, fold) -> str:
     """The sentence of a page that says most about the words."""
-    text = re.sub(r"\s+", " ", re.sub(r"(?<=[a-z])-\s*\n\s*(?=[a-z])", "", re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*])[ \t]+|\*\*|\[@[^\]]*\]", "", text))).strip()
+    text = squash(re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*])[ \t]+|\*\*|\[@[^\]]*\]", "", text))
     best = (0, "")
     for s in re.split(r"(?<=[.?!])\s+(?=[A-Z0-9“\"(])", text):
         f = fold(s)

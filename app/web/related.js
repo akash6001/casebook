@@ -12,6 +12,12 @@ const said = x => !x.said?.length ? x.why?.length ? `<p class="how"><b>${why(x.w
 const num = n => n.toLocaleString('en-US');
 const link = x => x.arxiv ? 'https://arxiv.org/abs/' + x.arxiv : x.doi ? 'https://doi.org/' + x.doi : 'https://www.semanticscholar.org/paper/' + encodeURIComponent(x.id);
 
+/** The one button at the end of a list: it opens the list, and once open it closes it again. draw() draws the list the
+ *  other way, and gives back where, if that isn't `el`. An open list keeps the button in sight, however long it is. */
+export function moreOrLess(el, open, more, draw) {
+  el.insertAdjacentHTML('beforeend', `<button class="btn sm${open ? ' less' : ''}" data-more aria-expanded="${open}">${open ? 'Show less' : more}</button>`);
+  $(':scope > [data-more]', el).addEventListener('click', () => { const b = $('[data-more]', draw() || el); b?.focus({ preventScroll: true }); if (open) b?.scrollIntoView({ block: 'nearest' }); });
+}
 /** Add one of its papers to Papers. Gives back its key here. */
 export async function addPaper(x) {
   let meta = { title: x.title, authors: x.authors, year: x.year, venue: x.venue, doi: x.doi, arxiv: x.arxiv, bibtype: 'misc', kind: 'paper' };
@@ -58,9 +64,9 @@ export async function relatedPanel(el, key, again = false) {
     const l = r[k], total = r.total[k] || 0;
     if (r.failed.includes(k)) { box.innerHTML = '<p class="sub">This list didn\'t load. Choose “Look again” in a minute.</p>'; return; }
     if (!l.length) { box.innerHTML = `<p class="sub">${total ? k === 'cites' ? 'The publisher doesn\'t share this list.' : 'Semantic Scholar didn\'t name any of them.' : 'None listed yet.'}</p>`; return; }
-    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">Key citations first, then the most cited, from the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => paperRow(x, i, { key: x.key ? `<b class="key" title="${KEY[k]}">Key citation</b>` : '', below: said(x) })).join('')}${l.length > most ? `<button class="btn sm" data-more style="margin-top:8px">Show ${Math.min(l.length - most, most === STEP ? 40 : 100)} more</button>` : ''}`;
+    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">Key citations first, then the most cited, from the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => paperRow(x, i, { key: x.key ? `<b class="key" title="${KEY[k]}">Key citation</b>` : '', below: said(x) })).join('')}`;
     $$('.row', box).forEach(summary);
-    $('[data-more]', box)?.addEventListener('click', () => list(box, k, most + (most === STEP ? 40 : 100)));
+    if (l.length > STEP) moreOrLess(box, most > STEP, `Show ${num(l.length - STEP)} more`, () => list(box, k, most > STEP ? STEP : l.length));
     $$('[data-add]', box).forEach(b => b.addEventListener('click', guard(async () => {
       const x = l[+b.closest('.row').dataset.i]; b.disabled = true; b.textContent = 'Adding…';
       try {

@@ -955,7 +955,9 @@ class Papers(DeskCase):
         self.call("video", {"link": "https://youtu.be/bbbbbbbbbbb", "title": "Cooking rice"})
         i = self.call("question", {"title": "How did they measure this?", "paper": here, "page": 2, "quote": "at a power budget of only 87.9 mW, which our xylophone allows"})["id"]
         r = self.call("helpful?id=" + i)
-        self.assertEqual(r["words"], "measure power budget")  # the question's word, then the passage's that other things have too
+        self.assertEqual(r["found"], [])  # nothing is looked for until the person types
+        self.assertEqual(r["hints"], [])  # "measure" is in every PDF here, and nothing else has "xylophone"
+        r = self.call("helpful?id=" + i + "&words=measure+power+budget")
         got = {(x["kind"], x["title"]): x for x in r["found"]}
         self.assertEqual([got["paper", t]["page"] for t in ("Small robots at home", "Lab methods for robots", "A long handbook")], [3, 2, 41])  # not the page it was asked on
         self.assertIn(("video", "Measuring power on a drone"), got)
@@ -967,10 +969,31 @@ class Papers(DeskCase):
         self.assertEqual(self.call("helpful?id=" + i + "&words=zebra")["found"], [])
         alone = pdf("Shunt resistors", "A shunt resistor.")
         j = self.call("question", {"title": "What is a shunt?", "paper": alone, "page": 1})["id"]
-        self.assertNotIn(alone, [x["id"] for x in self.call("helpful?id=" + j)["found"]])  # the page it came from is no news
+        self.assertNotIn(alone, [x["id"] for x in self.call("helpful?id=" + j + "&words=shunt")["found"]])  # the page it came from is no news
         lone = self.call("question", {"title": "Why?"})["id"]
-        self.assertEqual(self.call("helpful?id=" + lone), {"words": "", "found": []})
+        self.assertEqual(self.call("helpful?id=" + lone), {"found": [], "hints": []})
         self.assertTrue(book)
+
+    def test_words_suggested_for_a_question(self):
+        def pdf(title, text):
+            key = self.paper(title=title)
+            (self.d.path("paper", key).parent / "x.pdf").write_bytes(b"%PDF")
+            self.d.set_text(key, text)
+            return key
+        for n in range(5):
+            pdf(f"Other {n}", "robots move in the performance of a system and robots")
+        here = pdf("Pose estimation", "Ultra-wideband (UWB) is a rela-\ntively new and promising localization technology for robots.\fUWB again, UWB twice. "
+                   "Localization by UWB. localization localization robots robots robots robots. A ONCE word.\fdrift drift drift drift drift")
+        ask = lambda **k: self.call("helpful?id=" + self.call("question", {"title": "how new?", "paper": here, "page": 1, **k})["id"])["hints"]
+        got = ask(quote="relatively new")  # found although the PDF breaks the word over two lines
+        self.assertEqual(got[0], "UWB")
+        self.assertIn("localization", got)
+        self.assertFalse({"new", "relatively", "robots", "technology", "drift"} & set(got))  # generic, everywhere, rare here, or on another page
+        self.assertEqual(ask(quote="words that are not in it", title="why?"), [])
+        self.call("term", {"title": "Ultra-wideband", "text": "Short radio pulses."})
+        self.assertEqual(ask(quote="relatively new")[0], "Ultra-wideband")
+        up = self.call("question", {"title": "how new is it?", "paper": here, "page": 1, "quote": "relatively new"})["id"]
+        self.assertIn("UWB", ask(title="and why?", paper="", page=0, parent=up))  # a follow-up looks where its question came from
 
     def test_hub_import_copies_and_leaves_the_hub_alone(self):
         lib = self.tmp / "hub/hubs/robotics/library/doe2020x"

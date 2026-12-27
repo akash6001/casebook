@@ -20,7 +20,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | What I wanted | How the app does it |
 |---|---|
 | To follow a question without losing my place | Select a passage and ask about it. The question keeps its exact spot, and one click takes you back to the line you left. |
-| To find what answers a question | The question's page ranks your papers, books, videos and code by how well they fit it, and can look for papers you don't have. |
+| To find what answers a question | The question's page searches your papers, books, videos and code for the words you choose, and can look for papers you don't have. |
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference, or click it to go there and back. |
 | To find the papers around this one | **Related** lists what a paper cites, what cites it and similar papers, with why each one is there. |
 | A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
@@ -29,6 +29,18 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos and code beside your papers, and one search covers all of it. |
 | To see what I wrote on a paper | **Notes** shows your own notes, then every highlight in page order. A #tag in a note goes on the paper with a click. |
 | To see how long I spend reading | **Statistics** shows time per day, per paper and on detours. |
+
+## Get started
+
+You need Python 3.9 or newer and nothing else.
+
+```bash
+git clone https://github.com/akash6001/casebook.git
+cd casebook
+python3 desk.py
+```
+
+It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
 
 ## A look around
 
@@ -48,38 +60,36 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 ![The AI prompts page in Casebook](docs/prompts.png)
 
-The open paper in these pictures, and what could help with its question, are made up for them. There's a light theme too.
+There's a light theme too. The open paper in these pictures is made up, and so are the related papers further down.
 
 ## Following a question
 
 Choose **Look into it now** on a question to start a detour. A bar at the bottom shows where you came from until you go back.
 
-- **What could help** looks through everything you have, using the words in its box. You can change them. PDFs are judged page by page, so each result opens on the right page.
-- **Find new papers** asks [Semantic Scholar](https://www.semanticscholar.org) for papers on the same words. There are links to search YouTube and Google Books for them too. Only those words are sent, and only when you click.
-- **Read for this question** lists the papers you read during the detour. A paper joins once the reading timer starts, not when you open it. If one doesn't belong, take it off with ×, and its time stops counting for the question.
-- **If you forget to go back,** the detour pauses after an hour without reading for it. Nothing is added while it's paused, and the question stays open with its place kept. Choose **Carry on** or **End it**.
+- **What could help:** type a word or two to search everything you have. PDFs are judged page by page, so each result opens on the right page.
+- **Words to click:** under the box are up to five specific words from around your question, like **UWB**. They come from counting words on your computer, not from AI, so some questions get none.
+- **Find new papers:** this asks [Semantic Scholar](https://www.semanticscholar.org) for papers on the words in the box. You can also search YouTube and Google Books for them. Only those words are sent, and only when you click.
+- **Read for this question:** a paper joins this list once its reading timer starts, not when you open it. Press × to take one off, and its time no longer counts for the question.
+- **If you forget to go back:** after an hour without reading for it, the detour pauses and adds nothing more. The question stays open with its place kept. Choose **Carry on** or **End it**.
 
 ## Finding related papers
 
-Open a paper's **Related** tab to see the papers around it, in three lists from [Semantic Scholar](https://www.semanticscholar.org):
-
-- **Cites:** the papers in its reference list.
-- **Cited by:** the papers that have cited it since.
-- **Similar:** up to 20 computer science papers that Semantic Scholar suggests.
+Open a paper's **Related** tab to see the papers around it, from [Semantic Scholar](https://www.semanticscholar.org). **Cites** is its reference list, **Cited by** is the papers that have cited it since, and **Similar** is up to 20 computer science papers it suggests.
 
 ![The Related tab beside an open paper, showing for each paper the sentence that cites it and a one-line AI summary, with key citations marked](docs/related.png)
 
-**Why a paper is there:** under each paper in **Cites** and **Cited by** is the sentence that cites it, and whether that was for background, method or results. Click the line to read it in full, with any other sentences that cite the same paper. Semantic Scholar can only show this when it has the full text, so some papers have none.
+- **Why a paper is there:** the sentence that cites it, and whether that was for background, method or results. Click it to read all of them. Some papers have none, because Semantic Scholar needs the full text.
+- **What it's about:** a line marked **AI** is a summary by Semantic Scholar's AI. It can be wrong, and not every paper has one.
+- **What comes first:** papers you already have, then each **Key citation**, which Semantic Scholar thinks shaped the citing paper most, then the most cited. **Similar** puts yours first too and otherwise keeps Semantic Scholar's order.
+- **Next time:** the lists are saved once all three have loaded, so they open straight away, even offline. Choose **Look again** for newer ones.
 
-**What it's about:** a line marked **AI** is a one-line summary written by Semantic Scholar's AI. It helps you decide what to open, but it can be wrong, and not every paper has one. In very long lists, only the papers near the top get one.
+**If it doesn't load,** Semantic Scholar is probably busy, since everyone without a key shares one limit. Wait a minute and press **Try again**. **If it can't find the paper,** add its arXiv ID or DOI under **Edit details**.
 
-**What comes first:** papers you already have are at the top of every list, and a click opens them. In **Cites** and **Cited by**, the ones marked **Key citation** come next. Those are the citations Semantic Scholar thinks shaped the citing paper most. The rest go from the most cited to the least, among the first 1,000 papers Semantic Scholar sends. **Similar** keeps Semantic Scholar's own order.
+## Shortcuts
 
-**Saved lists:** once all three lists have loaded, Casebook keeps them, so the tab opens straight away next time, even offline. Choose **Look again** to get newer ones.
-
-**If it doesn't load:** you don't need a key, but everyone without one shares the same limit, so Semantic Scholar is sometimes too busy to answer. Casebook tries twice more by itself. If you still see **Try again**, wait a minute and press it. It can take a few tries. The summaries load after the lists, so the lists show even when the summaries don't.
-
-It finds the paper by its arXiv ID or DOI, or else by its exact title. If it can't, add the ID or DOI under **Edit details**. The papers, sentences and summaries in this picture are made up too.
+- **Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` these shortcuts.
+- **Right click** something in a list to open its menu.
+- **Tick several** papers or books to change or delete them together. In Books, hold Shift to tick a whole run.
 
 ## How Casebook compares
 
@@ -99,22 +109,6 @@ Zotero and Gemini Notebook are here because they are the well-known choices, one
 ![Yes](docs/icons/yes.svg) yes &nbsp; ![Partly](docs/icons/partly.svg) partly &nbsp; ![No](docs/icons/no.svg) no (December 2026)
 
 **Partly:** Zotero needs a plugin for AI and reading time, and Research Tree's sync is untested.
-
-## Get started
-
-You need Python 3.9 or newer and nothing else.
-
-```bash
-git clone https://github.com/akash6001/casebook.git
-cd casebook
-python3 desk.py
-```
-
-It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
-
-**Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` these shortcuts.
-
-**Right click** something in a list to open its menu. On the Books page, tick several books to move or delete them together, and hold Shift to tick a whole run.
 
 ## Good to know
 
