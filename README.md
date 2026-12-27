@@ -42,7 +42,7 @@ python3 casebook.py
 
 On Windows, the last line is `py casebook.py`. It opens at <http://127.0.0.1:8770>. Drop in some PDFs to begin. To stop it, choose **Shut down** at the bottom of the menu, or press Ctrl+C in Terminal. To update later, run `git pull`.
 
-**To start it with a click,** run `python3 casebook.py --make-app` once. It adds a Casebook icon to your Applications folder on a Mac, the Start menu on Windows or the applications menu on Linux.
+**To start it with a click,** run `python3 casebook.py --make-app` once. It adds a Casebook icon to your Applications folder on a Mac, the Start menu on Windows or the applications menu on Linux. Your dock or taskbar then shows when Casebook is running, and quitting it there shuts it down.
 
 ## A look around
 

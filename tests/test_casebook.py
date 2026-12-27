@@ -251,19 +251,24 @@ class Icon(unittest.TestCase):
             if old is not None:
                 self.addCleanup(os.environ.__setitem__, k, old)
 
-    @unittest.skipIf(os.name == "nt", "Windows writes these paths its own way")
+    @unittest.skipUnless(sys.platform == "darwin", "needs the tools of a Mac")
     def test_mac(self):
-        said = shortcut.make(["--port", "9"], self.home, "mac", "/opt/my python/bin/python3", "/Users/a/it's here/casebook")
-        app = self.home / "Applications" / "Casebook.app" / "Contents"
-        self.assertIn("To remove it", said)
-        info = plistlib.loads((app / "Info.plist").read_bytes())
-        self.assertTrue((app / "MacOS" / info["CFBundleExecutable"]).is_file() and (app / "Resources" / (info["CFBundleIconFile"] + ".icns")).is_file())
+        app = self.home / "Applications" / "Casebook.app"
+        start = app / "Contents" / "Resources" / "start.sh"
+        (app / "Contents" / "MacOS").mkdir(parents=True)
+        (app / "Contents" / "MacOS" / "Casebook").write_text(f"# {shortcut.MARK}")  # made by the first version: replaced
+        self.assertIn("To remove it", shortcut.make(["--port", "9"], self.home, "mac", "/opt/my python/bin/python3", "/Users/a/it's here/casebook"))
+        info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+        self.assertFalse((app / "Contents" / "MacOS" / "Casebook").exists() or info.get("LSUIElement"))
+        self.assertTrue((app / "Contents" / "Resources" / (info["CFBundleIconFile"] + ".icns")).is_file())
+        subprocess.run(["codesign", "--verify", "--strict", str(app)], check=True)
         shortcut.make([], self.home, "mac", "/other/python3", "/x")  # made again: its own is replaced
-        self.assertIn("/other/python3", (app / "MacOS" / "Casebook").read_text())
-        (app / "MacOS" / "Casebook").write_text("someone else's")
+        self.assertIn("/other/python3", start.read_text())
+        self.assertEqual([p.name for p in app.parent.iterdir()], ["Casebook.app"])
+        start.write_text("someone else's")
         with self.assertRaisesRegex(ValueError, "Nothing was changed"):
             shortcut.make([], self.home, "mac", "/other/python3", "/x")
-        self.assertEqual((app / "MacOS" / "Casebook").read_text(), "someone else's")
+        self.assertEqual(start.read_text(), "someone else's")
 
     @unittest.skipIf(os.name == "nt", "needs a Unix shell")
     def test_it_says_what_is_wrong(self):

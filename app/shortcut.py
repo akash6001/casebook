@@ -13,10 +13,13 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import webbrowser
 from pathlib import Path
+
+from . import window
 
 HERE = Path(__file__).resolve().parent.parent
 ICONS = Path(__file__).resolve().parent / "icons"
@@ -61,6 +64,8 @@ def click(args, url):
     for _ in range(300):
         if running(url):
             webbrowser.open(url)
+            if system() != "mac":  # there the app itself stays open
+                window.stay(app, url)
             return
         if app.poll() is not None:
             break
@@ -132,24 +137,70 @@ def make(args, home=None, on=None, python=None, folder=HERE) -> str:
     return {"mac": make_mac, "windows": make_windows, "linux": make_linux}[on](args, home, python, folder)
 
 
+# The Mac app: macOS builds it from this with a tool of its own.  It stays open while Casebook runs, so the Dock shows that
+# it does, and it ends when Casebook ends.  A click on it opens the page, and quitting it shuts Casebook down.
+MAC_APP = """property missed : 0
+on begin()
+	set missed to 0
+	try
+		do shell script "/bin/sh " & quoted form of (POSIX path of (path to me) & "Contents/Resources/start.sh")
+	end try
+end begin
+on run
+	begin()
+end run
+on reopen
+	begin()
+end reopen
+on idle
+	try
+		do shell script "/usr/bin/curl -s -f -m 5 {url}api/ping"
+		set missed to 0
+	on error
+		set missed to missed + 1
+	end try
+	if missed > 1 then quit
+	return 2
+end idle
+on quit
+	try
+		do shell script "/usr/bin/curl -s -m 5 -d '{{}}' {url}api/shutdown"
+	end try
+	continue quit
+end quit
+"""
+
+
+def tool(*cmd):
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        raise ValueError(f"{Path(cmd[0]).name} said: {r.stderr.strip()[:400]}")
+
+
 def make_mac(args, home, python, folder):
     app = home / "Applications" / "Casebook.app"
-    inside, start = app / "Contents", app / "Contents" / "MacOS" / "Casebook"
-    if app.exists() and not ours(start):
+    if app.exists() and not (ours(app / "Contents" / "Resources" / "start.sh") or ours(app / "Contents" / "MacOS" / "Casebook")):  # the second is where the first version had it
         not_ours(app)
-    write(start, script("mac", python, folder, args, log_file("mac", home)), run=True)
-    (inside / "Resources").mkdir(exist_ok=True)
-    shutil.copyfile(ICONS / "casebook.icns", inside / "Resources" / "casebook.icns")
-    why = "The casebook folder is in there."
-    with open(inside / "Info.plist", "wb") as f:
-        plistlib.dump({"CFBundleName": "Casebook", "CFBundleDisplayName": "Casebook", "CFBundleIdentifier": "io.github.akash6001.casebook", "CFBundleVersion": "1",
-                       "CFBundleShortVersionString": "1", "CFBundlePackageType": "APPL", "CFBundleExecutable": "Casebook", "CFBundleIconFile": "casebook",
-                       "LSUIElement": True,  # it only opens the page, so it doesn't bounce in the Dock
-                       "LSArchitecturePriority": ["arm64", "x86_64"],  # or a Mac may ask to install Rosetta
-                       "NSDocumentsFolderUsageDescription": why, "NSDesktopFolderUsageDescription": why, "NSDownloadsFolderUsageDescription": why}, f)
+    app.parent.mkdir(exist_ok=True)
+    port = args[args.index("--port") + 1] if "--port" in args else 8770
+    with tempfile.TemporaryDirectory(prefix=".casebook-", dir=app.parent) as tmp:  # built apart, so a failure leaves the one that's there
+        new = Path(tmp) / "Casebook.app"
+        tool("/usr/bin/osacompile", "-s", "-o", str(new), "-e", MAC_APP.format(url=f"http://127.0.0.1:{port}/"))
+        inside = new / "Contents"
+        write(inside / "Resources" / "start.sh", script("mac", python, folder, args, log_file("mac", home)), run=True)
+        shutil.copyfile(ICONS / "casebook.icns", inside / "Resources" / "casebook.icns")
+        info, why = plistlib.loads((inside / "Info.plist").read_bytes()), "The casebook folder is in there."
+        info.pop("CFBundleIconName", None)  # or the icon of the tool wins
+        info.update({"CFBundleName": "Casebook", "CFBundleDisplayName": "Casebook", "CFBundleIdentifier": "io.github.akash6001.casebook", "CFBundleIconFile": "casebook",
+                     "NSDocumentsFolderUsageDescription": why, "NSDesktopFolderUsageDescription": why, "NSDownloadsFolderUsageDescription": why})
+        (inside / "Info.plist").write_bytes(plistlib.dumps(info))
+        tool("/usr/bin/codesign", "--force", "--sign", "-", str(new))  # its own seal, since the files changed
+        if app.exists():
+            app.rename(Path(tmp) / "old.app")
+        new.rename(app)
     os.utime(app)  # so the Finder looks at the icon again
-    return (f"Made {app}\nOpen it with a double click, or drag it to the Dock. If your Mac asks whether Casebook may use a folder such as Documents, "
-            f"that's because the casebook folder is in it.\nTo remove it, drag it to the Trash.")
+    return (f"Made {app}\nOpen it with a double click, or drag it to the Dock. It shows there while Casebook runs, and quitting it shuts Casebook down.\n"
+            f"If your Mac asks whether Casebook may use a folder such as Documents, that's because the casebook folder is in it.\nTo remove it, drag it to the Trash.")
 
 
 def make_linux(args, home, python, folder):
@@ -167,10 +218,12 @@ Comment=Read papers without losing your place
 Exec=/bin/sh "{path}"
 Icon={own / "casebook.png"}
 Terminal=false
+StartupWMClass=Casebook
 Categories=Education;Science;
 X-Casebook={MARK}
 """)
-    return f"Made {entry}\nCasebook is now in your applications menu.\nTo remove it, delete that file and the folder {own}"
+    shows = "It shows in the dock or taskbar while Casebook runs, and closing it there shuts Casebook down." if window.tk else "To see in the dock or taskbar that Casebook is running, install tkinter for Python (on Ubuntu, python3-tk)."
+    return f"Made {entry}\nCasebook is now in your applications menu. {shows}\nTo remove it, delete that file and the folder {own}"
 
 
 WINDOWS_START = '''# {mark}
@@ -215,4 +268,4 @@ def make_windows(args, home, python, folder):
     if word != "MADE":
         raise ValueError(f"Windows didn't make the shortcut. {r.stderr.strip()[:400]}")
     where = "on your desktop" if store else "in the Start menu, and you can pin it to the taskbar from there"
-    return f"Made {link}\nCasebook is now {where}.\nTo remove it, delete that shortcut and the folder {own}"
+    return f"Made {link}\nCasebook is now {where}. It shows in the taskbar while Casebook runs, and closing it there shuts Casebook down.\nTo remove it, delete that shortcut and the folder {own}"
