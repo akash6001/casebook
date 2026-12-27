@@ -13,7 +13,7 @@ Write a note that keeps what the user learned in this chat, so that months later
    - `paper`: about one paper.
    - `concept`: an idea that helps with many papers, such as the particle filter.
    - `detour`: the answer to a side question, or a comparison of several papers.
-2. **Find what mattered to the user.** Look back over the chat for what they asked, where they were stuck, and which explanation made it clear. Build the note around that, not around a general summary. If there was no discussion, such as a new chat with a PDF, work from the source.
+2. **Find what mattered to the user.** Look back over the chat for what they asked, where they were stuck, and which explanation made it clear. Build the note around that, not around a general summary. If they asked several questions, answer the main one and give each of the others its own line in Key points. If there was no discussion, such as a new chat with a PDF, work from the source.
 3. **Check what you have read.** If you only have a title, an abstract or an excerpt, set `read` to match and write only what it supports. Never fill in results, numbers, equations or citations from memory as if they came from the paper.
 4. **Ask nothing first**, unless you can't tell which paper or question is meant.
 
@@ -81,7 +81,7 @@ Write all nine headings with these exact words, at this level and in this order,
 - **How it works:** the steps as a numbered list, then the key equation with every symbol defined. Prefer a small example with real numbers to more prose.
 - **Evidence:** Paper: what was tested, against what, and the main numbers with their units. Concept or detour: which sources support this.
 - **Limits:** the assumptions, and when it fails. For a paper, start each bullet with **Stated:** if the authors say it or **Inferred:** if you concluded it.
-- **Open questions:** what the user still wants to know, each written as a full question that makes sense without this chat.
+- **Open questions:** what the user still wants to know, one bullet each, written as a full question that makes sense without this chat. The app can turn each bullet into a follow-up.
 - **Not sure about:** anything here that you couldn't confirm, and what would settle it.
 - **In my own words:** always leave this empty, with no `None.`, because it is the user's space. Fill it only with words they give you for it.
 

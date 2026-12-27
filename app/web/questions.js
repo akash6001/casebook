@@ -39,6 +39,22 @@ export function viewQuestions(params) {
   $('#new').addEventListener('click', () => ask());
 }
 
+const cut = (s, n) => { s = s.trim(); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + ' …' : s; };
+/** What is known about a question so far: the person's own words, or else the first line of its latest AI note. */
+const learned = (q, n = 600) => { if (q.answer.trim()) return cut(q.answer, n); const l = S.notes.filter(x => x.on === 'question:' + q.id && x.summary); return l.length ? cut(l.at(-1).summary, n) : ''; };
+/** The message for an AI: the question, the ones it came from with what was learned, and the follow-ups asked already. */
+function askMessage(q) {
+  const cite = p => `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}`, p = S.paper.get(q.paper), up = chain(q.id).slice(0, -1), kids = S.questions.filter(x => x.parent === q.id && x.id !== q.id), known = learned(q, 1500);
+  const quote = q.quote || [...up].reverse().find(x => x.quote && x.paper === q.paper && x.page === q.page)?.quote, deep = s => s.replace(/\n/g, '\n   ');
+  const parts = [`I'm reading ${p ? cite(p) + (q.page ? ', page ' + q.page : '') : 'about this'} and I'm stuck on this question:\n\n${q.title}`];
+  if (quote) parts.push(`The passage that raised it:\n“${quote}”`);
+  if (up.length) parts.push(`It's a follow-up. These came before it, the first one first:\n${up.map((x, i) => { const a = learned(x), o = S.paper.get(x.paper); return `${i + 1}. ${x.title}${o && x.paper !== q.paper ? ` (from ${cite(o)})` : ''}\n   ${a ? 'What I have so far: ' + deep(a) : 'Not worked out yet.'}`; }).join('\n')}`);
+  if (known) parts.push(`What I have so far on this question:\n${known}`);
+  if (kids.length) parts.push(`Follow-ups I've already written down:\n${kids.map(x => { const a = learned(x, 300); return `- ${x.title}${a ? '\n   What I have so far: ' + deep(a) : ''}`; }).join('\n')}`);
+  parts.push(`Help me work it out step by step.${up.length || known || kids.length ? ' Build on what I have so far, and tell me if any of it is wrong.' : ''} ${STRAIGHT} When I say I'm done, write a research note (a detour note with this question as its title${up.length ? ` and “${up.at(-1).title}” as its parent` : ''}), following the note format below. Cover what I asked later in the chat too, and put what we didn't finish under Open questions.`);
+  return parts.join('\n\n');
+}
+
 export async function viewQuestion(id) {
   const q = S.question.get(id); if (!q) throw new Error('That question isn\'t here any more.');
   drawTrail();
@@ -72,10 +88,10 @@ export async function viewQuestion(id) {
   $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   noteFormat().catch(() => {});
-  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(`I'm reading ${p ? `“${p.meta.title}”${p.meta.authors?.length ? ' by ' + p.meta.authors.join('; ') : ''}${p.meta.year ? ' (' + p.meta.year + ')' : ''}${q.page ? ', page ' + q.page : ''}` : 'about this'} and I'm stuck on this question:\n\n${q.title}\n${q.quote ? `\nThe passage that raised it:\n“${q.quote}”\n` : ''}\nHelp me work it out step by step. ${STRAIGHT} When I say I'm done, write a research note (a detour note with this question as its title), following the note format below.`, await noteFormat()), 'Copied. Paste it into any AI chat.')));
+  $('#prompt').addEventListener('click', guard(async () => copy(withFormat(askMessage(S.question.get(id) || q), await noteFormat()), 'Copied. Paste it into any AI chat.')));
   $('#del').addEventListener('click', guard(() => trash('question', id, `“${short(q.title)}”`, '#/questions')));
   readList($('#read'), id);
-  for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); noteCard(b, n.id, { open: true, changed: again }).catch(() => {}); }
+  for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); noteCard(b, n.id, { open: true, changed: again, asked: () => fl.draw() }).catch(() => {}); }
 
   // what is here already
   const fq = $('#fq'), fr = $('#fr'), KEEP = 'casebook.fq.' + id; let t, hints = [];

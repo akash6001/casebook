@@ -72,6 +72,7 @@ Choose **Look into it now** on a question to start a detour. A bar at the bottom
 - **Words to click:** under the box are up to five specific words from around your question, like **UWB**. They come from counting words on your computer, not from AI, so some questions get none.
 - **Find new papers:** this asks [Semantic Scholar](https://www.semanticscholar.org) for papers on the words in the box. You can also search YouTube and Google Books for them. Only those words are sent, and only when you click.
 - **Read for this question:** a paper joins this list once its reading timer starts, not when you open it. Press × to take one off, and its time no longer counts for the question.
+- **Asking an AI:** **Copy a message for an AI** includes the passage, the questions this one came from, and what you've learned so far. When you paste the note it writes, each question it leaves open can be added as a follow-up with a click.
 - **If you forget to go back:** after an hour without reading for it, the detour pauses and adds nothing more. The question stays open with its place kept. Choose **Carry on** or **End it**.
 
 ## Finding related papers
