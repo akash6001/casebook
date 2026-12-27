@@ -755,8 +755,10 @@ class Code(AppCase):
     def test_nothing_outside_the_folder(self):
         k = self.paper()
         self.fails(400, f"/code/..%2Fpapers%2F{k}%2Fpaper.md")
-        (self.d.root / "code/files/link").symlink_to("/etc")
-        self.fails(400, "/code/files/link/hostname")
+        (self.tmp / "outside").mkdir()
+        (self.tmp / "outside" / "secret").write_text("x")
+        (self.d.root / "code/files/link").symlink_to((self.tmp / "outside").resolve(), target_is_directory=True)
+        self.fails(400, "/code/files/link/secret")
         self.fails(400, "code", {"file": "files/link", "title": "x"})
 
     def test_code_kept_with_papers_moves_over(self):

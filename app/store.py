@@ -912,7 +912,10 @@ class Casebook:
     # ----- code -----
     def code_path(self, rel) -> Path:
         base = (self.root / "code").resolve()
-        p = (base / str(rel)).resolve()
+        try:
+            p = (base / str(rel)).resolve()
+        except OSError:  # a link that Windows can't follow
+            raise ValueError("that path can't be read") from None
         if base not in p.parents:
             raise ValueError("that path is outside the code folder")
         return p

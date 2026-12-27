@@ -155,6 +155,8 @@ Check the note against this list and fix what fails:
 3. Every claim says where it comes from.
 4. **In my own words** is empty, and the block ends with its closing `~~~~`.
 
-Outside the block, add at most one line, only for something the user should know before saving it, such as that you read only the abstract.
+Send the block straight away. Don't write a line before it about what you're going to do or what you did.
+
+After the block, add at most one line, only for something the user should know before saving it, such as that you read only the abstract.
 
 If they ask for a change, send the whole note again in the same layout. If they ask for several notes, give each its own block.
