@@ -1,6 +1,7 @@
 """Run:  python3 tests/test_casebook.py      (standard library only, uses throwaway folders)"""
 import json
 import os
+import plistlib
 import re
 import shutil
 import socket
@@ -12,11 +13,12 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app import biblio, related  # noqa: E402
+from app import biblio, related, shortcut  # noqa: E402
 from app.notes import KEYS, SECTIONS, parse_note  # noqa: E402
 from app.server import serve, start_command  # noqa: E402
 from app.store import Casebook, data_folder, dump_md, parse_md, set_meta  # noqa: E402
@@ -237,6 +239,55 @@ class OtherSystems(AppCase):
     def test_how_to_start_it_again(self):
         self.assertEqual(start_command(["--port", "9", "--no-browser"], "/a b/casebook", False), "cd '/a b/casebook' && python3 casebook.py --port 9")
         self.assertRegex(start_command(["--data", "C:\\my files"], "C:\\a b", True), r'^(py|python) "C:\\a b\\casebook\.py" --data "C:\\my files"$')
+
+
+class Icon(unittest.TestCase):
+    """The files behind the icon.  tests/icon.py makes a real one and clicks it, on GitHub."""
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home)
+        for k in ("XDG_DATA_HOME", "XDG_STATE_HOME"):
+            old = os.environ.pop(k, None)
+            if old is not None:
+                self.addCleanup(os.environ.__setitem__, k, old)
+
+    @unittest.skipIf(os.name == "nt", "Windows writes these paths its own way")
+    def test_mac(self):
+        said = shortcut.make(["--port", "9"], self.home, "mac", "/opt/my python/bin/python3", "/Users/a/it's here/casebook")
+        app = self.home / "Applications" / "Casebook.app" / "Contents"
+        self.assertIn("To remove it", said)
+        info = plistlib.loads((app / "Info.plist").read_bytes())
+        self.assertTrue((app / "MacOS" / info["CFBundleExecutable"]).is_file() and (app / "Resources" / (info["CFBundleIconFile"] + ".icns")).is_file())
+        shortcut.make([], self.home, "mac", "/other/python3", "/x")  # made again: its own is replaced
+        self.assertIn("/other/python3", (app / "MacOS" / "Casebook").read_text())
+        (app / "MacOS" / "Casebook").write_text("someone else's")
+        with self.assertRaisesRegex(ValueError, "Nothing was changed"):
+            shortcut.make([], self.home, "mac", "/other/python3", "/x")
+        self.assertEqual((app / "MacOS" / "Casebook").read_text(), "someone else's")
+
+    @unittest.skipIf(os.name == "nt", "needs a Unix shell")
+    def test_it_says_what_is_wrong(self):
+        for on in ("mac", "linux"):
+            for python, folder, want in ((sys.executable, self.home / "it's gone", "any more"), (self.home / "no python", Path(__file__).resolve().parents[1], "is gone")):
+                f, log = self.home / "start", self.home / "log" / "x.log"
+                with mock.patch.multiple(shortcut, MAC_SAY=":", LINUX_SAY=":"):  # no message on the screen of whoever runs the tests
+                    f.write_text(shortcut.script(on, python, folder, [], log))
+                r = subprocess.run(["/bin/sh", str(f)], capture_output=True, text=True, timeout=20)
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn(want, log.read_text())
+
+    @unittest.skipIf(os.name == "nt", "Windows writes these paths its own way")
+    def test_linux(self):
+        shortcut.make([], self.home, "linux", "/usr/bin/python3", "/a b/casebook")
+        entry = self.home / ".local" / "share" / "applications" / "casebook.desktop"
+        self.assertIn("Terminal=false", entry.read_text())
+        entry.write_text("[Desktop Entry]")
+        self.assertRaises(ValueError, shortcut.make, [], self.home, "linux", "/usr/bin/python3", "/a b/casebook")
+
+    def test_windows_start_file(self):
+        text = shortcut.WINDOWS_START.format(mark=shortcut.MARK, folder="C:\\it's\\casebook", gone="gone", args=["--port", "9"], log="C:\\log")
+        compile(text, "start.pyw", "exec")
+        self.assertIn("--from-icon", text)
 
 
 class ShutDown(unittest.TestCase):

@@ -36,3 +36,6 @@ jobs:
           node tests/quick.mjs
         env:
           PYTHON: python
+      - name: The icon, made and clicked
+        if: matrix.python == '3.x'
+        run: python tests/icon.py

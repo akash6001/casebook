@@ -7,6 +7,7 @@ replace the program without touching them.
   --data FOLDER     keep them somewhere else
   --port 8770       use another port
   --no-browser      don't open a browser tab
+  --make-app        make an icon that starts it with a click, and nothing else
 Needs Python 3.9 or newer and nothing else.
 """
 import argparse
@@ -19,6 +20,7 @@ if sys.version_info < (3, 9):
     sys.exit("Python 3.9 or newer is needed.")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from app import shortcut  # noqa: E402
 from app.server import serve  # noqa: E402
 from app.store import data_folder  # noqa: E402
 
@@ -28,7 +30,17 @@ def main():
     ap.add_argument("--data")
     ap.add_argument("--port", type=int, default=8770)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--make-app", action="store_true", help="make an icon that starts Casebook with a click")
+    ap.add_argument("--from-icon", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    same = [*(["--data", str(Path(a.data).expanduser().resolve())] if a.data else []), *(["--port", str(a.port)] if a.port != 8770 else [])]
+    if a.make_app:
+        try:
+            return print(shortcut.make(same))
+        except (ValueError, OSError) as e:
+            sys.exit(f"No icon was made. {e}")
+    if a.from_icon:
+        return shortcut.click(same, f"http://127.0.0.1:{a.port}/")
     try:
         casebook, httpd = serve(a.data or data_folder, a.port)
     except ValueError as e:

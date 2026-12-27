@@ -17,9 +17,9 @@ export async function api(path, body, method) {
 /** The page can't reach the app: say how to start it, and carry on by itself once it's back. */
 export function stopped(chosen) {
   if ($('#stopped')) return;
-  const b = document.createElement('div'); b.id = 'stopped'; b.setAttribute('role', 'alert'); const cmd = S.start || 'python3 casebook.py';
-  b.innerHTML = `${chosen ? '<b>Casebook is shut down</b><span>Everything is saved, and you can close this tab. To use it again, open Terminal and run this.</span>' : '<b>The app has stopped</b><span>Your papers and notes are safe. Open Terminal and run this. The page carries on by itself.</span>'}<span class="cmd"><code>${esc(cmd)}</code><button class="btn sm">Copy</button></span>`;
-  document.body.append(b); $('button', b).addEventListener('click', () => copy(cmd));
+  const b = document.createElement('div'); b.id = 'stopped'; b.setAttribute('role', 'alert'); const cmd = S.start || 'python3 casebook.py', how = S.icon ? 'click its icon' : 'open Terminal and run this';
+  b.innerHTML = `${chosen ? '<b>Casebook is shut down</b><span>Everything is saved, and you can close this tab. To use it again, ' + how + '.</span>' : '<b>The app has stopped</b><span>Your papers and notes are safe. To start it again, ' + how + '. The page carries on by itself.</span>'}${S.icon ? '' : `<span class="cmd"><code>${esc(cmd)}</code><button class="btn sm">Copy</button></span>`}`;
+  document.body.append(b); $('button', b)?.addEventListener('click', () => copy(cmd));
   const t = setInterval(async () => { try { if (!(await fetch('/api/ping')).ok) return; } catch { return; } clearInterval(t); b.remove(); toast('Connected again'); dispatchEvent(new Event('casebook-back')); }, 2000);
 }
 export async function refresh() {
