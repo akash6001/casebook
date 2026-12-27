@@ -3,7 +3,7 @@
 import { toBooks, toPapers } from './books.js';
 import { relatedPanel } from './related.js';
 import { resetPapers } from './reset.js';
-import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, short, slug } from './ui.js';
+import { $, $$, S, api, authors, byline, when, copy, dialog, dur, esc, guard, STATUS, ICON, menu, ownWords, paperUrl, plural, refresh, setMain, toast, today, trash, md, wireMd, short, slug, mayLeave } from './ui.js';
 import { COLORS, inOrder, openReader, readerHtml } from './reader.js';
 import { ask } from './trail.js';
 import { questionBox, questionList } from './qbox.js';
@@ -33,7 +33,7 @@ export async function viewPaper(key, params) {
       .map(([k, t, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`).join('');
     $$('#tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.t)));
   };
-  const show = t => { if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words here. Leave them?')) return; S.dirty = false; tab = t; drawTabs(); draw(); };
+  const show = async t => { if (!await mayLeave()) return; S.dirty = false; tab = t; drawTabs(); draw(); };
   const draw = () => ({ about, first: tags, tags, questions, ai, related: () => relatedPanel(panel, key) }[tab] || about)();
 
   const toNotes = async q => {

@@ -1,14 +1,41 @@
 // Links inside a PDF: hover a citation to read its reference, click it (or a
 // link to a figure, table, equation or section) to go there, then come back.
+// Many older PDFs have no links, so there a [12] in the text is matched with the numbered list at the end.
 import { $, esc, short } from './ui.js';
 import { joined } from './pdftext.js';
 const OTHER = /^(fig|tab|eq|sec|sub|chap|app|para|part|page|foot|hfoot|alg|line|lst|thm|theorem|toc|item)/i;
 const cited = /^(.*\bcite\.).*/, kin = name => typeof name !== 'string' ? '' : cited.test(name) ? name.replace(cited, '$1') : name.replace(/\d+/g, '#');
+const CITE = /\[(\d{1,3}(?:\s*[,;\u2013\u2014-]\s*\d{1,3})*)\]/g, STARTS = [/^\s*\[\s*(\d{1,3})\s*\]/, /^\s*(\d{1,3})\.(?!\d)/], LAST = 60;
 const LABELS = [/^\s*\[(\d+)\]/, /^\s*(\d{1,3})\.(?=\s|$)/];
+
+const plain = items => joined(items).replace(/(\p{Ll})-\n(?=\p{Ll})/gu, '$1').replace(/\s+/g, ' ').trim();
+/** The numbered references at the end of a PDF: number -> its page, the point where it starts, and its words. */
+export async function listed(doc) {
+  const all = [];
+  for (let n = Math.max(1, doc.numPages - LAST + 1); n <= doc.numPages; n++) for (const t of (await (await doc.getPage(n)).getTextContent()).items) if (t.str || t.hasEOL) all.push({ t, n, y: t.transform[5], h: Math.abs(t.transform[3]) || 9 });
+  let p = null;  // the text before this one, to see whether a new line starts here
+  const starts = all.map((x, i) => { if (!x.t.str.trim()) return ''; const fresh = !p || p.n !== x.n || Math.abs(p.y - x.y) > .5 * x.h; p = x; return fresh ? all.slice(i, i + 6).map(z => z.t.str).join('') : ''; });
+  for (const mark of STARTS) {
+    const at = starts.flatMap((s, i) => { const m = mark.exec(s); return m ? [[+m[1], i]] : []; });
+    let best = [];  // the longest run of 1, 2, 3…, and the last one of those
+    at.forEach(([num], j) => { if (num !== 1) return; const run = [at[j]]; for (const l of at.slice(j + 1)) if (l[0] === run.length + 1) run.push(l); if (run.length >= best.length) best = run; });
+    if (best.length < 3) continue;
+    const out = new Map(best.map(([num, i], k) => {
+      const next = best[k + 1]?.[1] ?? all.length, mine = []; let last = null, size = 0;
+      for (const x of all.slice(i, next)) {
+        if (size > 900 || last && x.t.str.trim() && (last.y - x.y > 2 * x.h || !best[k + 1] && (x.n !== last.n || x.y - last.y > x.h))) break;  // a gap ends it, and the last one stays in its column
+        if (x.t.str.trim()) last = x; mine.push(x.t); size += x.t.str.length;
+      }
+      const { t, n, y, h } = all[i]; return [num, { n, x: t.transform[4], y: y + h, text: plain(mine) }];
+    }));
+    if ([...out.values()].filter(r => /\b(1[89]|20)\d\d/.test(r.text)).length * 2 >= out.size) return out;  // not a list of sections
+  }
+  return new Map();
+}
 
 export function citations(doc, pagesEl, { go, pos }) {
   const links = new Map(), texts = new Map(), back = [];
-  let named = null, tip = null, timer = 0, over = null, closed = false;
+  let list = null, named = null, tip = null, timer = 0, over = null, closed = false;
   const pill = document.createElement('button'); pill.className = 'btn pri backto'; pill.hidden = true; pagesEl.parentElement.append(pill);
 
   /** Where a link goes: the page, and the point on it. */
@@ -50,10 +77,10 @@ export function citations(doc, pagesEl, { go, pos }) {
       }
       out.push(t); size += t.str.length;
     }
-    const s = joined(out).replace(/(\p{Ll})-\n(?=\p{Ll})/gu, '$1').replace(/\s+/g, ' ').trim();
+    const s = plain(out);
     return cited.test(own) || s.length > 30 && /\b(19|20)\d\d/.test(s) ? s : '';
   }
-  const textOf = l => { const k = JSON.stringify(l.dest); if (!texts.has(k)) texts.set(k, reference(l.dest).catch(() => '')); return texts.get(k); };
+  const textOf = l => { if (l.text) return Promise.resolve(l.text); const k = JSON.stringify(l.dest); if (!texts.has(k)) texts.set(k, reference(l.dest).catch(() => '')); return texts.get(k); };
 
   const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; };
   async function show(l, box) {
@@ -78,6 +105,36 @@ export function citations(doc, pagesEl, { go, pos }) {
   pagesEl.addEventListener('mousemove', e => point(e.buttons ? null : under(e)));
   pagesEl.addEventListener('mouseleave', () => point(null)); pagesEl.addEventListener('scroll', () => point(null), { passive: true });
 
+  function add(div, dest, r, text) {
+    const a = document.createElement('a'), l = { dest, r, a, text }; a.className = 'lk'; a.href = 'javascript:void 0'; a.setAttribute('aria-label', 'Go to what this points to');
+    Object.assign(a.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%' });
+    a.addEventListener('focus', () => { if (!a.matches(':focus-visible')) return; over = l; textOf(l).then(s => s && a.setAttribute('aria-label', 'Go to reference: ' + short(s, 200))); show(l, a.getBoundingClientRect()); });
+    a.addEventListener('blur', () => { if (over === l) { over = null; hide(); } });
+    a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); follow(l); });
+    div.append(a); return l;
+  }
+  /** Citations like [3] or [1, 2] on a page whose PDF doesn't link them. */
+  async function unlinked(n, div, own) {
+    const walk = document.createTreeWalker($('.textLayer', div), NodeFilter.SHOW_TEXT), nodes = []; let s = '';
+    while (walk.nextNode()) { nodes.push([s.length, walk.currentNode]); s += walk.currentNode.data; }
+    const hits = [...s.matchAll(CITE)]; if (!hits.length) return [];
+    const spot = i => { const [from, node] = nodes.findLast(x => x[0] <= i); return [node, i - from]; };
+    const box = (a, z) => { const g = document.createRange(), b = div.getBoundingClientRect(); g.setStart(...spot(a)); const [node, at] = spot(z - 1); g.setEnd(node, at + 1); const q = g.getBoundingClientRect(); return [(q.left - b.left) / b.width, (q.top - b.top) / b.height, q.width / b.width, q.height / b.height]; };
+    const meet = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    if (hits.some(m => { const r = box(m.index, m.index + m[0].length); return own.some(l => meet(r, l.r)); })) return [];
+    const refs = await (list ||= listed(doc)); if (!div.isConnected || closed || !refs.size) return [];
+    const vp = (await doc.getPage(n)).getViewport({ scale: 1 }), out = []; if (!div.isConnected || closed) return [];
+    for (const m of hits) {
+      const nums = [...m[1].matchAll(/\d+/g)]; if (!nums.every(x => refs.has(+x[0]))) continue;
+      nums.forEach((x, k) => {
+        const from = m.index + 1 + x.index, r = box(k ? from : m.index, from + x[0].length + 1), ref = refs.get(+x[0]);
+        const [X, Y] = vp.convertToViewportPoint(ref.x, ref.y); if (ref.n === n && Math.abs(X / vp.width - r[0]) < .02 && Math.abs(Y / vp.height - r[1]) < .012) return;  // its own number in the list
+        out.push([[ref.n - 1, { name: 'XYZ' }, ref.x, ref.y, null], r, ref.text]);
+      });
+    }
+    return out.map(x => add(div, ...x));
+  }
+
   return {
     reference,
     /** Find the links on a page that has just been drawn. */
@@ -86,13 +143,9 @@ export function citations(doc, pagesEl, { go, pos }) {
       if (!div.isConnected || closed) return;
       links.set(n, found.map(({ dest, rect }) => {
         const [x1, y1, x2, y2] = vp.convertToViewportRectangle(rect), r = [Math.min(x1, x2) / vp.width, Math.min(y1, y2) / vp.height, Math.abs(x2 - x1) / vp.width, Math.abs(y2 - y1) / vp.height];
-        const a = document.createElement('a'), l = { dest, r, a }; a.className = 'lk'; a.href = 'javascript:void 0'; a.setAttribute('aria-label', 'Go to what this points to');
-        Object.assign(a.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%' });
-        a.addEventListener('focus', () => { if (!a.matches(':focus-visible')) return; over = l; textOf(l).then(s => s && a.setAttribute('aria-label', 'Go to reference: ' + short(s, 200))); show(l, a.getBoundingClientRect()); });
-        a.addEventListener('blur', () => { if (over === l) { over = null; hide(); } });
-        a.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); follow(l); });
-        div.append(a); return l;
+        return add(div, dest, r);
       }));
+      const more = await unlinked(n, div, links.get(n)); if (more.length) links.get(n).push(...more);
     },
     /** A click on a link goes there. Says whether it did. */
     click(e) { const l = under(e); if (l) follow(l); return !!l; },

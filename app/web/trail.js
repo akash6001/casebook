@@ -1,5 +1,5 @@
 // Detours: the question you are following, the way you got there, and the way back.
-import { $, $$, S, ICON, api, esc, guard, paperUrl, refresh, short, toast, today, dialog } from './ui.js';
+import { $, $$, S, ICON, api, esc, guard, paperUrl, refresh, short, toast, today, dialog, mayLeave } from './ui.js';
 
 // A detour that nothing has happened in for an hour is paused, in case it was forgotten: until the person carries on,
 // papers and time stop counting for it, and new questions aren't follow-ups.  The question itself never changes.
@@ -37,7 +37,7 @@ export const place = q => { const p = S.paper.get(q.paper); return p ? `${short(
 export function follow(id) { const up = chain(id).map(q => q.id); keep([...stack().filter(i => i !== id && up.includes(i)), id]); location.hash = '#/question/' + id; }
 /** Leave a detour: close it or keep it open, step out one level, go to the exact spot. */
 export const goBack = guard(async (id, status) => {
-  if (typeof S.dirty === 'function' && S.dirty() && !confirm('You have unsaved words on this page. Leave anyway?')) return;
+  if (!await mayLeave()) return;
   S.dirty = false;
   const q = S.question.get(id);
   if (status && status !== q.status) { await api('question', { id, status, date: today() }, 'PUT'); await refresh(); }

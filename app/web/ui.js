@@ -34,7 +34,7 @@ export const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').rep
 export const paperUrl = (key, page, y, tab) => { const q = new URLSearchParams(); if (page) q.set('page', page); if (y) q.set('y', y); if (tab) q.set('tab', tab); const s = q.toString(); return `#/paper/${key}${s ? '?' + s : ''}`; };
 export const md = makeRenderer({ paper: k => S.paper?.get(k) || S.paper?.get(String(k).toLowerCase()) || null, href: (k, loc) => paperUrl(k, (/p(?:p|age)?\.?\s*(\d+)/i.exec(loc || '') || [])[1]), tag: n => S.tag?.has(slug(n)) ? tagUrl(n) : '' });
 export function wireMd(el) { $$('pre .copy', el).forEach(b => b.addEventListener('click', () => copy(b.previousElementSibling.textContent))); }
-export async function copy(t, msg = 'Copied') { try { await navigator.clipboard.writeText(t); toast(msg); } catch { prompt('Copy this:', t); } }
+export async function copy(t, msg = 'Copied') { try { await navigator.clipboard.writeText(t); toast(msg); } catch { const d = dialog('Copy this', '<textarea class="big" readonly aria-label="Copy this"></textarea>'), a = $('textarea', d); a.value = t; a.select(); } }
 export function toast(msg) {
   let t = $('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
   t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200);
@@ -80,7 +80,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.menu[open
 
 /** Open a menu where the pointer is. on: what was clicked, marked while the menu is open. href: a page it can open in a new tab. */
 function openAt(m, e, on, href) {
-  $$('details.menu[open]').forEach(x => { x.open = false; });
+  $$('details.menu[open]').forEach(x => { x.open = false; }); if (!picked) getSelection().removeAllRanges();
   const keys = e.pointerType !== 'mouse' && !e.clientX && !e.clientY, r = keys && on.getBoundingClientRect(), x = r ? r.left + 20 : e.clientX, y = r ? r.top + 20 : e.clientY;
   const tab = href && document.createElement('a'); if (tab) { Object.assign(tab, { href, target: '_blank', rel: 'noopener', textContent: 'Open in a new tab' }); $('.pop', m).prepend(tab); }
   m.at = { left: x, right: x, top: y, bottom: y - 4 }; m.open = true; on.classList.add('ctx'); place(m); if (keys) $('.pop > *', m)?.focus();
@@ -93,7 +93,12 @@ export function menuAt(e, on, items, href) {
   const m = document.body.lastElementChild; m.dataset.float = '1'; $$('[data-i]', m).forEach(b => b.addEventListener('click', () => items[b.dataset.i][1]())); openAt(m, e, on, href);
 }
 /** Is this right click ours? Text boxes, selected text, pictures and links to other sites keep the browser's own menu. */
-export const ours = e => !e.defaultPrevented && !e.shiftKey && !e.target.closest('input:not([type=checkbox]),textarea,img,video,dialog,a[target=_blank]') && !(getSelection().toString().trim() && getSelection().containsNode(e.target, true));
+export const ours = e => !e.defaultPrevented && !e.shiftKey && !e.target.closest('input:not([type=checkbox]),textarea,img,video,dialog,a[target=_blank]') && !picked;
+// Was the text under the pointer selected before the click? A Mac selects the word you right click, and that one doesn't count.
+let picked = false;
+addEventListener('pointerdown', e => { const s = getSelection(); picked = !!s.toString().trim() && s.containsNode(e.target, true); }, true);
+// Only one menu at a time: a right click anywhere else closes the one that is open, also where the browser shows its own.
+addEventListener('contextmenu', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target)) m.open = false; }), true);
 // A right click in a list opens the same menu as the … button there.
 document.addEventListener('contextmenu', e => {
   if (e.target.closest?.('details.menu .pop')) return e.preventDefault();
@@ -123,10 +128,14 @@ export const askText = (title, value = '', ok = 'Save') => new Promise(done => {
   let r = null; const go = () => { r = t.value.trim(); d.close(); };
   $('[data-ok]', d).addEventListener('click', go); t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } }); d.addEventListener('close', () => done(r));
 });
-export const sure = (title, text, ok) => new Promise(done => {
-  const d = dialog(title, `<p style="margin:0">${esc(text)}</p>`, `<button class="btn" data-no>Cancel</button><button class="btn danger" data-ok>${esc(ok)}</button>`); let r = false;
+export const sure = (title, text, ok, no = 'Cancel') => new Promise(done => {
+  const d = dialog(title, `<p style="margin:0">${esc(text)}</p>`, `<button class="btn" data-no>${esc(no)}</button><button class="btn danger" data-ok>${esc(ok)}</button>`); let r = false;
   $('[data-no]', d).addEventListener('click', () => d.close()); $('[data-ok]', d).addEventListener('click', () => { r = true; d.close(); }); $('[data-no]', d).focus(); d.addEventListener('close', () => done(r));
 });
+/** Before words that aren't saved are lost: true if there are none, or if the person lets them go. */
+export const discard = () => sure('Discard what you wrote?', 'It hasn\'t been saved.', 'Discard', 'Keep writing');
+export const unsaved = () => typeof S.dirty === 'function' && S.dirty();
+export const mayLeave = async () => !unsaved() || discard();
 
 /**
  * The app's own list of suggestions under a text box. options() is asked each time it opens.
@@ -244,11 +253,12 @@ export function ownWords(el, { title, text, hint = '', save, ready, small, shown
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span><small>Markdown and LaTeX</small></div><div class="in"><textarea class="big" aria-label="${esc(title)}" placeholder="${esc(hint)}"></textarea><div class="toolbar" style="margin-bottom:0"${blank ? ' hidden' : ''}><button class="btn pri" data-s>Save</button><button class="btn" data-c>Cancel</button></div></div></div>`;
     const ta = $('textarea', el); ta.value = text; if (!blank) ta.focus();
     ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; });
-    S.dirty = () => ta.isConnected && ta.value !== text;
+    const wrote = () => ta.value.trim() && ta.value.trim() !== text.trim();  // an empty box has nothing to lose
+    S.dirty = () => ta.isConnected && !!wrote();
     const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; show(); toast('Saved'); await refresh(); });
     $('[data-s]', el).addEventListener('click', go);
     ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); go(); } });
-    $('[data-c]', el).addEventListener('click', () => { if (ta.value === text || confirm('Discard what you wrote?')) show(); });
+    $('[data-c]', el).addEventListener('click', async () => { !wrote() || await discard() ? show() : ta.focus(); });
   };
   show();
 }

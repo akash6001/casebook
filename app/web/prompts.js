@@ -1,7 +1,7 @@
 // The AI prompts menu: messages to copy into an AI chat, filled in with
 // the chosen papers. Those that ask for a note end with the
 // research-note skill, so they work in any chat, whether or not the prompt is saved there.
-import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sharedHead, sure, toast } from './ui.js';
+import { $, $$, S, ICON, api, authors, copy, dialog, esc, guard, menu, plural, refresh, setMain, sharedHead, sure, toast, discard } from './ui.js';
 
 const NOTE = 'Follow the note format below.';
 let guide;
@@ -112,8 +112,8 @@ function editSkill(s) {
     <p class="sub" style="margin:6px 0 12px"><code>{papers}</code> is where the papers you choose go. Without it, they're added at the end. <code>{library}</code> lists your other papers.</p>
     <label class="chk"><input type="checkbox" id="kn"> <span>Ask for a research note, so you can bring the answer back here</span></label>`, '<button class="btn pri" id="ks">Save</button>');
   const F = { title: $('#kt', d), when: $('#kw', d), papers: $('#kp', d), text: $('#kx', d) }; for (const k in F) F[k].value = now[k]; $('#kn', d).checked = now.note;
-  const changed = () => Object.keys(F).some(k => F[k].value.trim() !== now[k].trim()) || $('#kn', d).checked !== now.note, stay = () => changed() && !confirm('Discard what you wrote?');
-  d.addEventListener('cancel', e => { if (stay()) e.preventDefault(); }); $('[data-x]', d).addEventListener('click', e => { if (stay()) e.stopImmediatePropagation(); }, true);
+  const changed = () => Object.keys(F).some(k => F[k].value.trim() !== now[k].trim()) || $('#kn', d).checked !== now.note, leave = async () => { if (await discard()) d.close(); };
+  d.addEventListener('cancel', e => { if (changed()) { e.preventDefault(); leave(); } }); $('[data-x]', d).addEventListener('click', e => { if (changed()) { e.stopImmediatePropagation(); leave(); } }, true);
   $('#ks', d).addEventListener('click', guard(async () => { for (const [k, t] of [['title', 'Give the prompt a name first.'], ['text', 'Write the message for the AI first.']]) if (!F[k].value.trim()) { F[k].focus(); return toast(t); }
     await api('skill', { id: s?.id || '', title: F.title.value, when: F.when.value, papers: F.papers.value, note: $('#kn', d).checked, text: F.text.value }, 'PUT'); d.close(); await again('Saved'); }));
   F[s ? 'text' : 'title'].focus();

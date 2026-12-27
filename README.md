@@ -21,7 +21,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 |---|---|
 | To follow a question without losing my place | Select a passage and ask about it. The question keeps its exact spot, and one click takes you back to the line you left. |
 | To find what answers a question | The question's page searches your papers, books, videos and code for the words you choose, and can look for papers you don't have. |
-| To check a citation without scrolling away | Hover over one, like [12], to read its reference, or click it to go there and back. |
+| To check a citation without scrolling away | Hover over one, like [12], to read its reference, or click it to go there and back. This works in older PDFs without links too, if the references are numbered. |
 | To find the papers around this one | **Related** lists what a paper cites, what cites it and similar papers, with why each one is there. |
 | A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
 | AI help ready to use | **AI prompts** fills in messages with your papers, for any AI chat. You can edit them and add your own. |
