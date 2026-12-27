@@ -1,11 +1,10 @@
 // Casebook: navigation, the home page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON, mayLeave, unsaved } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, ICON, mayLeave, unsaved } from './ui.js';
 import { activeId, ask, drawTrail, readFor, touch } from './trail.js';
-import { counting, flush, onTick, startClock, watch } from './clock.js';
+import { counting, onTick, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
 import { addBox } from './add.js';
 import { hubBox, viewPapers } from './papers.js';
-import { boxUnsaved } from './qbox.js';
 import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
 import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
@@ -31,25 +30,19 @@ function nav() {
     <input id="q" type="search" placeholder="Search" title="Search everything ( / )" autocomplete="off" aria-label="Search everything" style="margin:10px 0">
     <a class="navlink searchlink" href="#/search">${ICON.search}Search</a>
     ${L.map(([r, t, n, i]) => `<a class="navlink" href="#/${r}"${r === on ? ' aria-current="page"' : ''}>${ICON[i]}${t}${String(n).startsWith('<') ? n : `<span class="n">${n}</span>`}</a>`).join('')}
-    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button><button class="navlink" id="off">${ICON.power}Shut down</button></div>`;
+    <div class="rail-foot"><a class="navlink" href="#/settings"${cur === 'settings' ? ' aria-current="page"' : ''}>${ICON.gear}Settings</a><button class="navlink" id="theme" aria-label="Switch to ${isDark() ? 'light' : 'dark'} theme">${isDark() ? ICON.sun + 'Light' : ICON.moon + 'Dark'}</button></div>`;
   $('#addm').addEventListener('click', () => { $('#nav').classList.remove('open'); add(shelfHere()); });
-  $('#theme').addEventListener('click', flipTheme); $('#off').addEventListener('click', guard(shutDown));
+  $('#theme').addEventListener('click', flipTheme);
   const q = $('#q'); q.value = cur === 'search' && !typed ? new URLSearchParams(location.hash.split('?')[1] || '').get('q') || '' : typed; if (focus) { q.focus(); q.setSelectionRange(99, 99); } let t;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (q.value.trim().length > 1) location.hash = '#/search?q=' + encodeURIComponent(q.value.trim()); }, 350); });
 }
-/** Stop the app itself, as Ctrl+C in Terminal does. */
-async function shutDown() {
-  if ((typeof S.dirty === 'function' && S.dirty()) || boxUnsaved() || $('.notebox')) return toast('Save or cancel what you\'re writing first.');
-  if (!await sure('Shut down Casebook?', `Everything is saved. To use it again, you ${S.icon ? 'click its icon' : 'start it from Terminal'}.`, 'Shut down')) return;
-  await flush(); await api('shutdown', {}); stopped(true);
-  close();  // browsers only allow this while the tab has shown a single page, so the message stays for the rest
-}
-/** Tell the app when this page opens and closes: started with the icon, it quits after the last one. */
+/** Let the app know that this page is open: started with the icon, it quits after the last one closes. */
 function sayOpen() {
-  const id = crypto.randomUUID(), say = open => navigator.sendBeacon('/api/tab', JSON.stringify({ id, open })), here = () => { if (!document.prerendering) say(true); };
-  here(); setInterval(here, 30000);  // again now and then, in case the app was started anew
-  for (const e of ['pageshow', 'casebook-back']) addEventListener(e, here); document.addEventListener('prerenderingchange', here);
-  addEventListener('pagehide', () => { if (!document.prerendering) say(false); });
+  const id = crypto.randomUUID(), tell = state => navigator.sendBeacon('/api/tab', JSON.stringify({ id, state })), look = () => tell(document.hidden ? 'hidden' : 'seen'); let line = null;
+  const join = () => { if (document.prerendering || line && line.readyState < 2) return; line = new WebSocket(`ws://${location.host}/api/line?${id}`); line.onopen = look; };
+  join(); setInterval(join, 30000);  // again now and then, in case the app was started anew
+  for (const e of ['pageshow', 'casebook-back']) addEventListener(e, join); document.addEventListener('prerenderingchange', join); document.addEventListener('visibilitychange', look);
+  addEventListener('pagehide', () => { if (line) tell('closing'); line?.close(); });
 }
 const keys = () => dialog('Keyboard shortcuts', KEYS);
 const seg = () => location.hash.slice(2).split('?')[0].split('/');

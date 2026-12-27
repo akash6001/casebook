@@ -1,6 +1,8 @@
 """Local web server: a small JSON API over the files, plus the page itself."""
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import mimetypes
 import os
@@ -47,20 +49,34 @@ START = start_command(sys.argv[1:])
 
 
 class Tabs:
-    """The pages that are open in a browser.  A page says when it opens and when it closes, so with the icon Casebook can
-    quit after the last one.  A page that only went quiet, such as a sleeping tab, still counts as open."""
+    """The pages that are open in a browser, so with the icon Casebook can quit after the last one.
+
+    Each page keeps a line open to the app, which drops when the page is gone, also when the browser quits or crashes.  A
+    line that drops from a page nobody was looking at doesn't end anything: browsers put such pages to sleep to save memory."""
     WAIT = 10  # seconds: a reload closes the page and opens it again
 
     def __init__(self):
-        self.open, self.lock, self.busy, self.last, self.closed = set(), threading.Lock(), 0, 0.0, False
+        self.lines, self.seen, self.lock, self.busy, self.last, self.closed = {}, {}, threading.Lock(), 0, 0.0, False
 
-    def tell(self, tab, is_open):
+    def join(self, tab, n):
         with self.lock:
-            if is_open:
-                self.open.add(tab)
-            else:
-                self.open.discard(tab)
-                self.closed = True
+            left = self.lines.get(tab, 0) + n
+            if left > 0:
+                self.lines[tab] = left
+                if n > 0:
+                    self.seen.pop(tab, None)
+                return
+            self.lines.pop(tab, None)
+            self.closed, self.last = self.seen.pop(tab, "hidden") != "hidden", time.monotonic()
+
+    def tell(self, tab, state):
+        """A page says that it's looked at, hidden or closing."""
+        with self.lock:
+            if tab in self.lines:
+                if self.seen.get(tab) != "closing":
+                    self.seen[tab] = state
+            elif state == "closing":  # its line dropped first
+                self.closed, self.last = True, time.monotonic()
 
     def work(self, n):
         with self.lock:
@@ -69,7 +85,7 @@ class Tabs:
 
     def over(self) -> bool:
         with self.lock:
-            return self.closed and not self.open and not self.busy and time.monotonic() - self.last > self.WAIT
+            return self.closed and not self.lines and not self.busy and time.monotonic() - self.last > self.WAIT
 
     def watch(self, stop):
         while not self.over():
@@ -173,11 +189,35 @@ def make_handler(casebook: Casebook, tabs: Tabs):
         def route(self, method):
             if self.path == "/api/ping":  # only asks if the app is there
                 return self.answer(method)
+            if self.path.startswith("/api/line?") and method == "GET":
+                return self.line(self.path.partition("?")[2][:80])
             tabs.work(1)
             try:
                 self.answer(method)
             finally:
                 tabs.work(-1)
+
+        def line(self, tab):
+            """A WebSocket that stays quiet: all that counts is that it's there, until the page goes."""
+            self.close_connection = True
+            key = self.headers.get("Sec-WebSocket-Key")
+            if not key or not self.allowed(True):
+                return self.ok({"error": "request refused"}, 403)
+            self.send_response(101)
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode())
+            self.end_headers()
+            tabs.join(tab, 1)
+            try:
+                while True:
+                    got = self.connection.recv(1024)
+                    if not got or got[0] & 15 == 8:  # gone, or says goodbye
+                        return
+            except OSError:
+                pass
+            finally:
+                tabs.join(tab, -1)
 
         def answer(self, method):
             u = urllib.parse.urlparse(self.path)
@@ -513,7 +553,7 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             self.ok(casebook.import_hub(b["folder"], b.get("keys")))
 
         def post_tab(self, b, q):
-            tabs.tell(str(b["id"])[:80], bool(b.get("open")))
+            tabs.tell(str(b["id"])[:80], b.get("state"))
             self.ok()
 
         def post_shutdown(self, b, q):

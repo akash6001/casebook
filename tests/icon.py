@@ -104,7 +104,7 @@ press(made)
 time.sleep(4)
 check(len(ask("state")["questions"]) == 1, "a second click leaves it running")
 ask("shutdown", b"{}")
-check(until(down), "Shut down ends it")
+check(until(down), "quitting ends it")
 if sys.platform == "darwin":
     check(until(lambda: not shown(), 20), "and the dot goes away")
 if os.name == "nt":
@@ -124,19 +124,13 @@ elif os.name == "nt":
 else:
     ask("shutdown", b"{}")
     check(until(down), "and it ends again")
-if sys.platform == "darwin":  # closing the browser itself, by hand as a person would
-    for browser in ("Safari", "Google Chrome"):
-        press(made)
-        check(until(lambda: ask("ping")["ok"]), f"started for {browser}")
-        subprocess.run(["osascript", "-e", 'tell application "Safari" to quit'], timeout=60)
-        subprocess.run(["open", "-a", browser, URL[:-4]], check=True)
-        time.sleep(8)
-        subprocess.run(["osascript", "-e", f'tell application "{browser}" to quit'], timeout=60)
-        print("TRY ", browser, "quit: Casebook ended by itself:", until(down, 25), flush=True)
-        if not down():
-            ask("shutdown", b"{}")
-            until(down)
-        time.sleep(6)
+if sys.platform == "darwin":
+    time.sleep(3)
+    press(made)
+    check(until(lambda: ask("ping")["ok"]), "started once more")
+    time.sleep(6)  # its page opens in Safari
+    subprocess.run(["osascript", "-e", 'tell application "Safari" to quit'], timeout=60)
+    check(until(down), "quitting the browser ends it too")
 time.sleep(2)
 copy.rename(copy.with_name("moved"))
 press(made)

@@ -37,7 +37,7 @@ try {
 
   await p.goto(BASE + '/#/papers'); await p.locator('#tb tr').first().click({ button: 'right' }); await p.waitForSelector('.menu[open] .pop'); await p.locator('h1').click({ button: 'right' }); await wait(200); ok(!await p.locator('.menu[open]').count(), 'one menu at a time'); await p.keyboard.press('Escape');
 
-  await p.click('#off'); await p.click('dialog [data-ok]'); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'Shut down stops the app');
+  await fetch(BASE + '/api/shutdown', { method: 'POST', body: '{}' }); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'quitting from the Dock or taskbar stops the app');
 
   await p.close(); app = start(); const again = end(app); await up();
   const one = await cx.newPage(), two = await cx.newPage(); for (const t of [one, two]) { await t.goto(BASE); await t.waitForSelector('main h1'); }

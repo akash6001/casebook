@@ -272,7 +272,7 @@ body.reading #nav{padding:12px 6px}body.reading main{padding-top:12px;padding-in
 body.reading .brand{justify-content:center;margin:0 0 6px}body.reading .brand svg{width:28px;height:28px}body.reading .brand span,body.reading #q,body.reading .navlink .n{display:none}
 body.reading .navlink{flex-direction:column;gap:3px;font-size:11.5px;padding:8px 2px;text-align:center}
 body.reading #addm{flex-direction:column;height:auto;padding:4px 2px;margin-bottom:4px;gap:4px;font-size:11.5px;line-height:1.2;letter-spacing:-.01em;background:none;border-color:transparent;box-shadow:none;color:var(--ink)}body.reading #addm svg{box-sizing:content-box;width:18px;height:18px;padding:6px;border-radius:10px;background:var(--acc);color:var(--panel)}body.reading #addm:hover{background:none;filter:none}body.reading #addm:hover svg{filter:brightness(1.1)}
-body.reading .searchlink{display:flex}body.reading #off{white-space:nowrap}}
+body.reading .searchlink{display:flex}}
 .searchlink{display:none}
 .paper,.paper.reading{grid-template-columns:minmax(340px,400px) minmax(0,1fr);gap:16px}
 .paper.noside{grid-template-columns:minmax(0,1fr)}.paper.noside>.side1{display:none}

@@ -50,7 +50,7 @@ def main():
         sys.exit(f"Could not start on port {a.port} ({e.strerror}). Casebook may already be running; "
                  f"otherwise try: python3 casebook.py --port {a.port + 1}")
     url = f"http://127.0.0.1:{a.port}/"
-    print(f"Casebook is running at {url}\nYour files are in {casebook.root}\nTo stop it, choose Shut down in the app or press Ctrl+C here.")
+    print(f"Casebook is running at {url}\nYour files are in {casebook.root}\nTo stop it, press Ctrl+C here.")
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     casebook.backups.watch()
@@ -58,7 +58,7 @@ def main():
         threading.Thread(target=httpd.tabs.watch, args=(httpd.shutdown,), daemon=True).start()
     try:
         httpd.serve_forever()
-        print("Shut down from the app.")
+        print("Casebook has quit.")
     except KeyboardInterrupt:
         print("\nStopped.")
     httpd.server_close()
