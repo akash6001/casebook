@@ -78,11 +78,36 @@ export const menu = (label, items, cls = '') => `<details class="menu ${cls}"><s
 addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || (e.target.closest('.pop') && !m.classList.contains('stay'))) m.open = false; }));
 addEventListener('keydown', e => { if (e.key === 'Escape') $$('details.menu[open]').forEach(m => { m.open = false; $('summary', m).focus(); }); });
 
+/** Open a menu where the pointer is. on: what was clicked, marked while the menu is open. href: a page it can open in a new tab. */
+function openAt(m, e, on, href) {
+  $$('details.menu[open]').forEach(x => { x.open = false; });
+  const keys = e.pointerType !== 'mouse' && !e.clientX && !e.clientY, r = keys && on.getBoundingClientRect(), x = r ? r.left + 20 : e.clientX, y = r ? r.top + 20 : e.clientY;
+  const tab = href && document.createElement('a'); if (tab) { Object.assign(tab, { href, target: '_blank', rel: 'noopener', textContent: 'Open in a new tab' }); $('.pop', m).prepend(tab); }
+  m.at = { left: x, right: x, top: y, bottom: y - 4 }; m.open = true; on.classList.add('ctx'); place(m); if (keys) $('.pop > *', m)?.focus();
+  const shut = () => { if (m.open) return; m.removeEventListener('toggle', shut); m.at = null; tab?.remove(); on.classList.remove('ctx'); if (m.dataset.float) m.remove(); };
+  m.addEventListener('toggle', shut);
+}
+/** A menu for something that has no … button: [label, what it does, whether it takes something away]. */
+export function menuAt(e, on, items, href) {
+  document.body.insertAdjacentHTML('beforeend', menu('', items.map(([t, , bad], i) => `<button data-i="${i}"${bad ? ' class="danger"' : ''}>${esc(t)}</button>`).join('')));
+  const m = document.body.lastElementChild; m.dataset.float = '1'; $$('[data-i]', m).forEach(b => b.addEventListener('click', () => items[b.dataset.i][1]())); openAt(m, e, on, href);
+}
+/** Is this right click ours? Text boxes, selected text, pictures and links to other sites keep the browser's own menu. */
+export const ours = e => !e.defaultPrevented && !e.shiftKey && !e.target.closest('input:not([type=checkbox]),textarea,img,video,dialog,a[target=_blank]') && !(getSelection().toString().trim() && getSelection().containsNode(e.target, true));
+// A right click in a list opens the same menu as the … button there.
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest?.('details.menu .pop')) return e.preventDefault();
+  if (!e.target.closest || !ours(e)) return;
+  const on = e.target.closest('.row,.gterm,.hls>div,.skills .card') || e.target.closest('.vcat>details>summary');
+  const m = on?.matches('summary') ? on.parentElement.nextElementSibling : on && $('details.menu', on); if (!m) return;
+  e.preventDefault(); openAt(m, e, on, $('a.t[href^="#/"]', on)?.getAttribute('href'));
+});
+
 // An open menu floats over the page, so the box it sits in can't cut it off. It opens upwards when there's no room below.
 const place = m => {
-  const s = $('summary', m).getBoundingClientRect(), pop = $('.pop', m); Object.assign(pop.style, { position: 'fixed', left: 0, top: 0, right: 'auto', maxHeight: innerHeight - 16 + 'px', overflow: 'auto' });
+  const s = m.at || $('summary', m).getBoundingClientRect(), pop = $('.pop', m); Object.assign(pop.style, { position: 'fixed', left: 0, top: 0, right: 'auto', maxHeight: innerHeight - 16 + 'px', overflow: 'auto' });
   const zero = pop.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, below = s.bottom + 5;  // zero: where 0,0 lands, which isn't the corner of the window inside a moved box
-  const left = Math.max(8, Math.min(innerWidth - w - 8, m.classList.contains('right') ? s.right - w : s.left)), top = below + h <= innerHeight - 8 ? below : Math.max(8, s.top - h - 5);
+  const left = Math.max(8, Math.min(innerWidth - w - 8, m.classList.contains('right') && !m.at ? s.right - w : s.left)), top = below + h <= innerHeight - 8 ? below : Math.max(8, s.top - h - 5);
   Object.assign(pop.style, { left: left - zero.left + 'px', top: top - zero.top + 'px' });
 };
 document.addEventListener('toggle', e => { if (e.target.matches?.('details.menu') && e.target.open) place(e.target); }, true);

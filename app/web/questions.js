@@ -7,17 +7,19 @@ import { noteFormat, withFormat } from './prompts.js';
 import { videoUrl } from './videos.js';
 import { codeUrl } from './code.js';
 import { passage } from './reader.js';
-import { addPaper, aiLine, paperRow } from './related.js';
+import { addPaper, aiLine, moreOrLess, paperRow } from './related.js';
 import { addFollowUp, family, inOrder, numbers, numbersFor, questionList } from './qbox.js';
 
 const QS = { open: 'Open', answered: 'Answered', dropped: 'Not needed' };
 const mark = { open: '?', answered: '✓', dropped: '–' };
-/** Questions as an indented tree. A question whose parent isn't in the list starts its own branch. */
-export function questionTree(list, withPlace = false, num = null) {
+/** Questions as an indented tree. A question whose parent isn't in the list starts its own branch.
+ *  withPlace: name the paper of each one, unless it's `under`, or the one its parent is about. */
+export function questionTree(list, withPlace = false, num = null, under = '') {
   const ids = new Set(list.map(q => q.id)), kids = new Map();
   for (const q of list) { const k = ids.has(q.parent) && !loops(q) ? q.parent : ''; kids.set(k, [...(kids.get(k) || []), q]); }
-  const draw = (k, seen) => `<ul class="tree">${(kids.get(k) || []).sort(inOrder).map(q => `<li><div class="qrow ${q.status}"><span class="mk" title="${q.status}">${mark[q.status]}</span>${num ? `<span class="qn">${num.get(q.id) || ''}</span>` : ''}<div><a class="t" href="#/question/${q.id}">${esc(q.title)}</a>
-    <span class="sub">${q.page ? `<a href="${spotUrl(q)}">p. ${q.page}</a>` : ''}${withPlace && place(q) && !q.page ? esc(place(q)) : ''}${S.notes.some(n => n.on === 'question:' + q.id) ? ' · AI note' : ''}${q.answer ? ' · what I learned' : ''}</span></div></div>${kids.has(q.id) ? draw(q.id) : ''}</li>`).join('')}</ul>`;
+  const from = q => { const k = ids.has(q.parent) && !loops(q) ? S.question.get(q.parent).paper : under; return withPlace && q.paper !== k && place(q); };
+  const draw = k => `<ul class="tree">${(kids.get(k) || []).sort(inOrder).map(q => `<li><div class="qrow ${q.status}"><span class="mk" title="${q.status}">${mark[q.status]}</span>${num ? `<span class="qn">${num.get(q.id) || ''}</span>` : ''}<div><a class="t" href="#/question/${q.id}">${esc(q.title)}</a>
+    <span class="sub">${q.page && S.paper.has(q.paper) ? `<a href="${spotUrl(q)}">${from(q) ? esc(place(q)) : 'p. ' + q.page}</a>` : from(q) ? esc(place(q)) : ''}${S.notes.some(n => n.on === 'question:' + q.id) ? ' · AI note' : ''}${q.answer ? ' · what I learned' : ''}</span></div></div>${kids.has(q.id) ? draw(q.id) : ''}</li>`).join('')}</ul>`;
   return kids.has('') ? draw('') : '';
 }
 const loops = q => { const seen = new Set(); for (let x = q; x; x = S.question.get(x.parent)) { if (seen.has(x.id)) return true; seen.add(x.id); } return false; };
@@ -32,7 +34,7 @@ export function viewQuestions(params) {
   const by = new Map(); for (const q of list) { const k = rootOf(q).paper || ''; by.set(k, [...(by.get(k) || []), q]); }
   const el = setMain(`<div class="pagehead"><h1>Questions</h1><button class="btn pri" id="new">Ask a question</button></div><p class="lede">Questions you ask while reading. Follow-ups sit under the question they came from.</p>
     <div class="toolbar"><span class="seg">${[['open', `Open ${n('open')}`], ['answered', `Answered ${n('answered')}`], ['dropped', `Not needed ${n('dropped')}`], ['all', 'All']].map(([k, t]) => `<button data-s="${k}" aria-pressed="${k === st}">${t}</button>`).join('')}</span></div>
-    ${[...by].map(([k, l]) => `<div class="card" style="margin-bottom:12px"><h3>${S.paper.has(k) ? `<a href="${paperUrl(k)}" style="text-decoration:none">${esc(S.paper.get(k).meta.title)}</a>` : k ? 'From a paper you removed' : 'Not from a paper'}</h3>${questionTree(l, true, numbers(family(k)))}</div>`).join('') || `<div class="card"><h3>${{ open: 'No open questions', answered: 'No answered questions yet', dropped: 'Nothing here', all: 'No questions yet' }[st] || 'Nothing here'}</h3><p class="sub" style="margin:0">When a passage stops you, select it and ask.</p></div>`}`);
+    ${[...by].map(([k, l]) => `<div class="card" style="margin-bottom:12px"><h3>${S.paper.has(k) ? `<a href="${paperUrl(k)}" style="text-decoration:none">${esc(S.paper.get(k).meta.title)}</a>` : k ? 'From a paper you removed' : 'Not from a paper'}</h3>${questionTree(l, true, numbers(family(k)), k)}</div>`).join('') || `<div class="card"><h3>${{ open: 'No open questions', answered: 'No answered questions yet', dropped: 'Nothing here', all: 'No questions yet' }[st] || 'Nothing here'}</h3><p class="sub" style="margin:0">When a passage stops you, select it and ask.</p></div>`}`);
   $$('[data-s]', el).forEach(b => b.addEventListener('click', () => location.hash = '#/questions?show=' + b.dataset.s));
   $('#new').addEventListener('click', () => ask());
 }
@@ -50,7 +52,7 @@ export async function viewQuestion(id) {
       <div id="own"></div><div id="notes"></div>
       <div class="card"><h3>Follow-ups</h3><div id="fu"></div><input class="inp" id="fun" style="width:100%;margin-top:8px" placeholder="Add a follow-up, then Enter" aria-label="Add a follow-up" autocomplete="off"></div></div>
     <div><div class="card answer"><h3>What could help</h3>
-        <input class="inp" type="search" id="fq" style="width:100%" aria-label="Words to look for" placeholder="Words to look for"><div id="fr" role="status"><p class="sub">Looking…</p></div>
+        <input class="inp" type="search" id="fq" style="width:100%" aria-label="Words to look for" placeholder="Words to look for"><div id="fh" hidden></div><div id="fr" role="status"></div>
         <div class="part" id="fs"></div>
         <div class="part toolbar"><button class="btn" id="prompt">Copy a message for an AI</button><button class="btn" id="paste">Paste its note</button></div></div>
       <details class="card read" id="read" hidden></details></div></div>`);
@@ -76,14 +78,23 @@ export async function viewQuestion(id) {
   for (const n of notes) { const b = document.createElement('div'); $('#notes').append(b); noteCard(b, n.id, { open: true, changed: again }).catch(() => {}); }
 
   // what is here already
-  const fq = $('#fq'), fr = $('#fr'); let all = false, t;
+  const fq = $('#fq'), fr = $('#fr'), KEEP = 'pd.fq.' + id; let t, hints = [];
   const find = guard(async () => {
-    const v = fq.value.trim(), r = await api(`helpful?id=${encodeURIComponent(id)}&words=${encodeURIComponent(v)}`); if (!fr.isConnected || fq.value.trim() !== v) return;
-    if (!v) fq.value = r.words;
-    drawHits(fr, r.found, r.words, id, all, () => { all = true; find(); }); online.words();
+    const v = fq.value.trim(); sessionStorage.setItem(KEEP, v); online.words(); drawHints();
+    if (!v) { fr.innerHTML = ''; return; }
+    if (!fr.innerHTML) fr.innerHTML = '<p class="sub">Looking…</p>';  // the first time, every PDF is read
+    const r = await api(`helpful?id=${encodeURIComponent(id)}&words=${encodeURIComponent(v)}`); if (fr.isConnected && fq.value.trim() === v) drawHits(fr, r.found, v, id);
   });
-  fq.addEventListener('input', () => { clearTimeout(t); all = false; t = setTimeout(find, 300); });
-  const online = elsewhere($('#fs'), id, () => fq.value.trim()); find();
+  // words worth trying: a click puts one in the box
+  const drawHints = () => {
+    const h = $('#fh'); if (!h) return;
+    const has = fq.value.toLowerCase().split(/\s+/), l = hints.filter(w => !w.toLowerCase().split(/\s+/).every(x => has.includes(x)));
+    h.hidden = !l.length; h.innerHTML = l.map(w => `<button class="pill add" data-w="${esc(w)}" aria-label="Look for ${esc(w)}">${esc(w)}</button>`).join('');
+    $$('button', h).forEach(b => b.addEventListener('click', () => { fq.value = (fq.value.trim() + ' ' + b.dataset.w).trim(); clearTimeout(t); find(); fq.focus(); }));
+  };
+  fq.addEventListener('input', () => { clearTimeout(t); if (fq.value.trim()) t = setTimeout(find, 300); else find(); });
+  const online = elsewhere($('#fs'), id, () => fq.value.trim()); fq.value = sessionStorage.getItem(KEEP) || ''; find();
+  api('helpful?id=' + encodeURIComponent(id)).then(r => { if (fq.isConnected) { hints = r.hints; drawHints(); } }).catch(() => {});
 }
 /** The papers read while following a question. One that has nothing to do with it can be taken off, with its time. */
 function readList(el, id) {
@@ -105,27 +116,27 @@ export function fewest(found, of, n = FEW) {
   for (const h of found) if (pick.size < n) pick.add(h);
   return found.filter(h => pick.has(h));
 }
-function drawHits(el, found, words, id, all, more) {
+function drawHits(el, found, words, id, all = false) {
   // a note about a paper that is here too would only say its title twice
   const has = new Set(found.map(h => h.kind + ':' + h.id)), some = fewest(found.filter(h => h.kind !== 'note' || !has.has(S.notes.find(n => n.id === h.id)?.on)), groupOf), line = h => hitLine(h, words, S.question.get(id)?.paper);
   el.innerHTML = !found.length ? `<p class="sub">Nothing here has these words. Try others.</p>`
     : all ? Object.entries(GROUPS).map(([k, t]) => { const l = found.filter(h => groupOf(h) === k).slice(0, FEW + 1); return l.length ? `<span class="f">${t}</span>${l.map(line).join('')}` : ''; }).join('')
-    : some.map(line).join('') + (found.length > some.length ? '<button class="btn sm" id="fmore">Show more</button>' : '');
-  $('#fmore', el)?.addEventListener('click', more);
+    : some.map(line).join('');
+  if (found.length > some.length) moreOrLess(el, all, 'Show more', () => drawHits(el, found, words, id, !all));
 }
 /** Papers from Semantic Scholar, only when asked for, and searches for the rest. words() is what the person would send. */
 function elsewhere(el, id, words) {
-  let r = { list: null }, most = 3;
+  const FIRST = 3; let r = { list: null }, most = FIRST;
   const draw = () => {
     const l = r.list && r.list.filter(x => !x.was), few = r.list && r.used !== r.words;
-    el.innerHTML = `${l ? `${l.length ? `<p class="sub">Papers on “${esc(r.used)}”${few ? ', since nothing has all the words' : ''}, from Semantic Scholar.${l.some(x => x.short) ? ' <b class="ai">AI</b> marks its own one-line summary, which can be wrong.' : ''}</p><div class="rel flat">${l.slice(0, most).map((x, i) => paperRow(x, i, { below: aiLine(x.short) })).join('')}</div>${l.length > most ? `<button class="btn sm" data-more>Show ${l.length - most} more</button>` : ''}` : `<p class="sub">Semantic Scholar found nothing new for “${esc(r.words)}”. Try fewer or other words.</p>`}` : ''}
-      <div class="toolbar"><button class="btn" data-find>${l ? 'Look again' : 'Find new papers'}</button><span class="sub">or search <a data-u="https://www.youtube.com/results?search_query=" target="_blank" rel="noopener noreferrer">YouTube</a> or <a data-u="https://www.google.com/search?tbm=bks&q=" target="_blank" rel="noopener noreferrer">Google Books</a></span></div>
-      <p class="sub">Only the words in the box are sent, and only when you click.</p>`;
+    el.innerHTML = `${l ? `${l.length ? `<p class="sub">Papers on “${esc(r.used)}”${few ? ', since nothing has all the words' : ''}, from Semantic Scholar.${l.some(x => x.short) ? ' <b class="ai">AI</b> marks its own one-line summary, which can be wrong.' : ''}</p><div class="rel flat">${l.slice(0, most).map((x, i) => paperRow(x, i, { below: aiLine(x.short) })).join('')}</div><div class="tail"></div>` : `<p class="sub">Semantic Scholar found nothing new for “${esc(r.words)}”. Try fewer or other words.</p>`}` : ''}
+      <div class="ways"><div class="toolbar"><button class="btn" data-find>${l ? 'Look again' : 'Find new papers'}</button><span class="sub">or search <a data-u="https://www.youtube.com/results?search_query=" target="_blank" rel="noopener noreferrer">YouTube</a> or <a data-u="https://www.google.com/search?tbm=bks&q=" target="_blank" rel="noopener noreferrer">Google Books</a></span></div>
+      <p class="sub">Only the words in the box are sent, and only when you click.</p></div>`;
     links();
-    $('[data-more]', el)?.addEventListener('click', () => { most = 20; draw(); });
+    if (l?.length > FIRST) moreOrLess($('.tail', el), most > FIRST, `Show ${l.length - FIRST} more`, () => { most = most > FIRST ? FIRST : 20; draw(); return el; });
     $('[data-find]', el).addEventListener('click', guard(async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…';
-      try { r = mark(await api('suggested', { id, words: words() })); most = 3; } finally { if (el.isConnected) draw(); }
+      try { r = mark(await api('suggested', { id, words: words() })); most = FIRST; } finally { if (el.isConnected) draw(); }
     }));
     $$('[data-add]', el).forEach(b => b.addEventListener('click', guard(async () => {
       const x = l[+b.closest('.row').dataset.i]; b.disabled = true; b.textContent = 'Adding…';
@@ -133,7 +144,8 @@ function elsewhere(el, id, words) {
     })));
   };
   const mark = r => { for (const x of r.list || []) x.was = !!x.have; return r; };  // what they have is in the list above already
-  const links = () => $$('[data-u]', el).forEach(a => { a.href = a.dataset.u + encodeURIComponent(words()); });
+  // with an empty box there is nothing to send, so only the papers found before are left
+  const links = () => { const v = words(); $$('[data-u]', el).forEach(a => { a.href = a.dataset.u + encodeURIComponent(v); }); $('.ways', el).hidden = !v; el.hidden = !v && !r.list; };
   draw(); api('suggested?id=' + encodeURIComponent(id)).then(x => { if (x.list && el.isConnected && !r.list) { r = mark(x); draw(); } }).catch(() => {});
   return { words: links };
 }

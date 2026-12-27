@@ -37,14 +37,14 @@ export function addBox({ ask, term, note, done, book = false, folder = '', files
       <div class="drop">Drop PDFs, scripts or any other files here, or <label class="link" tabindex="0">choose files<input type="file" multiple hidden id="af"></label></div></div>
     <div class="addgo"><span class="sub" id="as" role="status"></span><span id="aw" hidden><button class="btn" data-w="ask">Ask it as a question</button><button class="btn" data-w="term">Add to glossary</button><button class="btn" data-w="find">Find this paper</button></span><button class="btn pri" id="ag" disabled>Add</button></div>
     <div id="res"></div>`);
-  const ax = $('#ax', d), res = $('#res', d), from = location.hash; let any = false, busy = 0;
+  const ax = $('#ax', d), res = $('#res', d), from = location.hash; let any = false;
   d.addEventListener('close', () => { if (any) refresh().then(() => location.hash === from && done?.()); });
 
   const undoer = (kind, id) => `<button class="link" data-undo="${kind}:${esc(id)}">undo</button>`;
   res.addEventListener('click', guard(async e => { const b = e.target.closest('[data-undo]'); if (!b) return; const [kind, id] = b.dataset.undo.split(/:(.*)/s); b.disabled = true; await api(`item?kind=${kind}&id=${encodeURIComponent(id)}`, undefined, 'DELETE'); b.closest('td').innerHTML = 'Taken back. It\'s in the .trash folder.'; }));
   const table = names => addTable(res, names);
   const adder = paperAdder({ table, tell: html => res.insertAdjacentHTML('beforeend', html), undo: key => ' ' + undoer('paper', key), book, folder });
-  const work = guard(async f => { any = true; busy++; try { await f(); } finally { if (!--busy) toast('Done'); } });
+  const work = guard(async f => { any = true; await f(); });
   const each = async (names, f) => { const say = table(names); for (let i = 0; i < names.length; i++) { say(i, 'adding…'); try { await f(i, html => say(i, html)); } catch (e) { say(i, `<span class="err">${esc(e.message)}</span>`); } } };
   const where = (page, href, kind, id) => `<span class="ok">Added to ${page}</span> <a href="${href}">open</a> ${undoer(kind, id)}`;
 

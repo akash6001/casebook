@@ -1,5 +1,5 @@
 // All papers in one table, and what adds them.
-import { $, $$, S, STATUS, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when, openAdd, suggest } from './ui.js';
+import { $, $$, S, STATUS, copy, menuAt, ours, trash, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when, openAdd, suggest } from './ui.js';
 import { toBooks } from './books.js';
 import { resetPapers } from './reset.js';
 import { statusSelect, wireStatus } from './paper.js';
@@ -48,6 +48,12 @@ export function viewPapers(params) {
   const sortBy = (k, d) => { sort = k; dir = d; heads(); rows(); };
   $('#fo').addEventListener('input', e => sortBy(e.target.value, SORTS[e.target.value][1]));
   $$('th[data-s]', el).forEach(h => h.addEventListener('click', () => sortBy(h.dataset.s, sort === h.dataset.s ? -dir : SORTS[h.dataset.s][1])));
+  $('#tb').addEventListener('contextmenu', e => {
+    const tr = e.target.closest('tr'), k = tr && $('[data-k]', tr)?.dataset.k; if (!k || !ours(e)) return; e.preventDefault(); const p = S.paper.get(k), n = plural(ticked.size, 'paper');
+    if (ticked.size > 1 && ticked.has(k)) return menuAt(e, tr, [['Compare with AI', () => $('#bc').click()], [`Move ${n} to Books`, () => $('#bs').click()], [`Reset ${n}`, () => $('#br').click(), true]]);
+    menuAt(e, tr, [['Copy BibTeX', guard(async () => copy(await api('bibtex?keys=' + k), 'BibTeX copied'))], ['Copy citation link', () => copy(`[@${k}]`, `Copied [@${k}]. Paste it into any note to link here.`)], ['Move to Books', guard(async () => { if (await toBooks([k])) { ticked.delete(k); rows(); } })],
+      ['Reset paper', () => resetPapers([k]), true], ['Delete paper', guard(async () => { await trash('paper', k, `“${p.meta.title}”, with its PDF and highlights`, '#/papers'); if (!S.paper.has(k)) { ticked.delete(k); rows(); } }), true]], paperUrl(k));
+  });
   $('#all').addEventListener('change', e => { $$('[data-k]', el).forEach(c => e.target.checked ? ticked.add(c.dataset.k) : ticked.delete(c.dataset.k)); rows(); });
   $('#bc').addEventListener('click', () => ticked.size > 8 ? toast('Tick 8 papers or fewer to compare them.') : askAI('compare', [...ticked]));
   $('#bs').addEventListener('click', guard(async () => { if (await toBooks([...ticked])) { ticked.clear(); rows(); } }));

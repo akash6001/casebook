@@ -629,8 +629,8 @@ class Desk:
 
     # ----- finding what helps with a question -----
     def helpful(self, i, typed="") -> dict:
-        """What is here that could help answer a question, the best first, and the words that were looked for.
-        typed: the person's own choice of words."""
+        """What is here that has the words the person typed for a question, the best first.  With no words, nothing is
+        looked for, and some are suggested instead."""
         q, docs = self.question(i), []
         papers = {k: self.paper(k) for k in self.ids("paper")}
         for k, p in papers.items():
@@ -645,21 +645,24 @@ class Desk:
 
         def forms(w):
             return tuple(dict.fromkeys(answers.stem(s) for s in spellings(w)))
-        if typed.strip():
-            words = answers.words_in(fold(typed)) or re.findall(r"\w+", fold(typed))
-            much = dict.fromkeys(words, answers.OWN)
-        else:
-            title, passage = answers.words_in(fold(q["title"])), answers.words_in(fold(q["quote"] or (self.question(q["parent"])["quote"] if q["parent"] and self.path("question", q["parent"]).exists() else "")))
-            field = papers[q["paper"]]["meta"]["tags"][:1] if q["paper"] in papers else []
-            words = answers.choose(docs, title, passage, answers.words_in(fold(" ".join(field))), forms)
-            much = {w: answers.OWN if w in title else answers.PASSAGE for w in words}
+        words = answers.words_in(fold(typed)) or re.findall(r"\w+", fold(typed))
+        if not words:
+            up, seen = q, set()  # a follow-up is about the passage its question came from
+            while not up["quote"] and up["id"] not in seen and up["parent"] and self.path("question", up["parent"]).exists():
+                seen.add(up["id"])
+                up = self.question(up["parent"])
+            here = next((d for d in docs if d.kind == "paper" and d.id == up["paper"]), None)
+            page = self.text_of(up["paper"]).split("\f")[up["page"] - 1:up["page"]] if here and here.long and up["page"] else []
+            near, mid = answers.around(page[0], up["quote"], fold) if page else ("", 0)
+            names = [x["title"] for x in map(self.term, self.ids("term"))] + [t for p in papers.values() for t in p["meta"]["tags"]]
+            return {"found": [], "hints": answers.suggest(docs, here, q["title"], near or up["quote"], mid if near else len(up["quote"]) // 2, list(dict.fromkeys(names)), forms, fold)}
         out, bodies = [], {(k, x): body for k, x, _, body in short}
-        for _, d, page in answers.rank(docs, much, forms, (q["paper"], q["page"]))[:60]:
+        for _, d, page in answers.rank(docs, words, forms, (q["paper"], q["page"]))[:60]:
             text = bodies.get((d.kind, d.id)) if not d.long else (self.text_of(d.id).split("\f")[page - 1:page] or [""])[0]
             if text is None:
                 text = papers[d.id]["body"]
             out.append({"kind": d.kind, "id": d.id, "title": d.title, "page": page if d.long else 0, "snippet": answers.passage(text, words, forms, fold)})
-        return {"words": " ".join(words), "found": out}
+        return {"found": out}
 
     def suggested(self, i, words=None) -> dict:
         """Papers from Semantic Scholar for a question.  It is only asked when words are given; what it said is kept."""
