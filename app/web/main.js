@@ -1,5 +1,5 @@
 // Casebook: navigation, the desk page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON } from './ui.js';
+import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON, discard, unsaved } from './ui.js';
 import { activeId, ask, drawTrail, readFor, touch } from './trail.js';
 import { counting, flush, onTick, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
@@ -99,7 +99,10 @@ onTick(() => {
 let shown = location.hash, turn = 0, again = false;
 addEventListener('desk-back', async () => { await refresh().catch(() => {}); if (again) { again = false; route(); } });
 async function route() {
-  if (typeof S.dirty === 'function' && S.dirty() && location.hash !== shown) { if (!confirm('You have unsaved words on this page. Leave anyway?')) { history.replaceState(null, '', shown || '#/desk'); return; } }
+  if (unsaved() && location.hash !== shown) {  // stay here while asking
+    const to = location.hash; history.replaceState(null, '', shown || '#/desk');
+    if (!await discard()) return; history.replaceState(null, '', to || '#/desk');
+  }
   S.dirty = false; shown = location.hash; page = null; const my = ++turn;
   const [path, qs] = (location.hash || '#/desk').slice(2).split('?'), params = new URLSearchParams(qs || ''), [k, id] = path.split('/').map(decodeURIComponent);
   $('#nav').classList.remove('open'); document.body.classList.toggle('reading', k === 'paper');  // before the paper measures its space
