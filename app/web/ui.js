@@ -89,7 +89,7 @@ document.addEventListener('toggle', e => { if (e.target.matches?.('details.menu'
 document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => { if (m.classList.contains('stay')) place(m); else if (!m.contains(e.target) || e.target === document) m.open = false; }), true);
 addEventListener('resize', () => $$('details.menu[open]').forEach(place));
 
-export const KEYS = `<dl class="keys">${[['/', 'Search'], ['q', 'Ask a question'], ['t', 'Add a term to the glossary'], ['v', 'Paste an AI note'], ['?', 'Show these on any page']].map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`).join('')}</dl>`;
+export const KEYS = `<dl class="keys">${[['/', 'Search'], ['q', 'Ask a question'], ['t', 'Add a term to the glossary'], ['v', 'Paste an AI note']].map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`).join('')}</dl>`;
 /** The Add box, as the side menu opens it. */
 export const openAdd = () => dispatchEvent(new Event('desk-add'));
 /** A short text from the person, or null if they close the box. */

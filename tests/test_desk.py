@@ -392,6 +392,32 @@ class Clock(DeskCase):
         p = self.call("state")["papers"][0]
         self.assertEqual((p["secs"], p["pages"], p["place"]["page"]), (55, {"2": 40, "3": 15}, 2))
 
+    def test_a_paper_is_taken_off_a_question(self):
+        k, other = self.paper(), self.paper(title="Another one entirely")
+        i = self.call("question", {"title": "Why?", "paper": other})["id"]
+        q = lambda: next(x for x in self.call("state")["questions"] if x["id"] == i)
+        secs = lambda: next(p["secs"] for p in self.call("state")["papers"] if p["id"] == k)
+        self.call("question", {"id": i, "visit": k}, "PUT")
+        self.beat(30, paper=k, question=i)
+        self.assertEqual((q()["visited"], q()["spent"], secs()), ([k], {k: 30}, 30))
+        self.call("question", {"id": i, "unvisit": k}, "PUT")
+        self.assertEqual((q()["visited"], q()["spent"], secs()), ([], {}, 30))  # the paper keeps its own time
+        self.beat(40, paper=k, question=i)  # a page that was still open sends its total
+        self.assertEqual((q()["spent"], secs()), ({}, 40))
+        self.call("question", {"id": i, "visit": k, "undo": True}, "PUT")
+        self.assertEqual((q()["visited"], q()["spent"]), ([k], {k: 40}))
+        self.call("question", {"id": i, "unvisit": k}, "PUT")
+        self.call("question", {"id": i, "visit": k}, "PUT")  # read again later: only the new time counts
+        self.beat(5, sid="later1234", paper=k, question=i)
+        self.assertEqual((q()["visited"], q()["spent"], secs()), ([k], {k: 5}, 45))
+
+    def test_asking_in_a_paper_puts_it_on_the_list(self):
+        a, b = self.paper(), self.paper(title="Another one entirely")
+        i = self.call("question", {"title": "Why?", "paper": a})["id"]
+        self.call("question", {"title": "And why this?", "paper": b, "parent": i})
+        self.call("question", {"title": "Here too?", "paper": a, "parent": i})
+        self.assertEqual(self.d.question(i)["visited"], [b])
+
     def test_cannot_exceed_wall_clock(self):
         k = self.paper()
         self.beat(99999, ago=60, paper=k)
@@ -833,6 +859,36 @@ class Related(DeskCase):
         self.assertEqual((self.call("related_summaries?key=" + k)["short"], self.call("related?key=" + k)["short"], len(self.asked)), ({"b": "Says it all."}, {"b": "Says it all."}, n))  # kept
         self.assertEqual(len(related.summaries({"cites": [{"id": str(i)} for i in range(900)], "citedBy": [], "similar": []})) <= 3 and len(json.loads(self.sent)["ids"]), 500)
 
+    def test_papers_for_a_question(self):
+        here = self.paper(title="One that is here")
+        i = self.call("question", {"title": "How is drift measured?"})["id"]
+        self.assertEqual((self.call("suggested?id=" + i), self.asked), ({"list": None}, []))  # opening the page asks nothing
+        self.web["paper/search?query=drift+wall+following+robots&"] = {"total": 0}
+        self.web["paper/search?query=drift+wall+following&"] = {"total": 2, "data": [{"paperId": "z", "title": "Drift, measured", "tldr": {"text": " In short. "}}, {"paperId": "c", "title": "One that is here", "tldr": None}]}
+        r = self.call("suggested", {"id": i, "words": "drift wall-following robots"})
+        self.assertEqual((r["words"], r["used"]), ("drift wall following robots", "drift wall following"))  # it finds nothing for words joined by hyphens
+        self.assertEqual([(x["title"], x["short"], x["have"]) for x in r["list"]], [("Drift, measured", "In short.", ""), ("One that is here", "", here)])
+        self.assertTrue(all("limit=20" in u and "tldr" in u for u in self.asked) and len(self.asked) == 2)
+        self.assertEqual((self.call("suggested?id=" + i)["list"], len(self.asked)), (r["list"], 2))  # kept
+        self.busy = 99
+        self.assertIn("Try again", self.fails(400, "suggested", {"id": i, "words": "other words"}))
+        self.assertEqual(self.call("suggested?id=" + i)["used"], "drift wall following")  # what was found before stays
+        self.assertIn("Type a word", self.fails(400, "suggested", {"id": i, "words": " - "}))
+        self.call("item?kind=question&id=" + i, method="DELETE")
+        self.assertEqual(self.call("question", {"title": "How is drift measured?"})["id"], i)
+        self.assertEqual(self.call("suggested?id=" + i), {"list": None})  # a new question with the same words starts clean
+
+    def test_papers_without_the_summaries(self):
+        i, get = self.call("question", {"title": "Why?"})["id"], biblio._get
+        self.web["paper/search?"] = {"data": [{"paperId": "z", "title": "Drift, measured"}]}
+
+        def refuse(url, *a, **q):
+            if "tldr" in url:
+                raise urllib.error.HTTPError(url, 400, "no such field", {}, None)
+            return get(url, *a, **q)
+        biblio._get = refuse
+        self.assertEqual([x["title"] for x in self.call("suggested", {"id": i, "words": "drift"})["list"]], ["Drift, measured"])
+
     def test_lists_saved_before_the_details(self):
         k = self.paper(title="Flying small robots")
         self.call("related?key=" + k)
@@ -884,6 +940,37 @@ class Papers(DeskCase):
         self.d.set_text(k, "a centralized planner\fprecise noise")
         for w in ("centralised", "centralized", "centrali", "precis", "noise"):
             self.assertEqual(len(self.call("search?q=" + w)), 1, w)  # either spelling, and half-typed words
+
+    def test_what_helps_with_a_question(self):
+        def pdf(title, text, **k):
+            key = self.paper(title=title, **k)
+            (self.d.path("paper", key).parent / "x.pdf").write_bytes(b"%PDF")
+            self.d.set_text(key, text)
+            return key
+        here = pdf("Small robots at home", "intro\fthey measured the power budget by hand\fThe power budget was measured with a shunt. More on that.")
+        good = pdf("Lab methods for robots", "nothing\fA shunt resistor measures power. It fits a tight budget.\fart and start")
+        book = pdf("A long handbook", "\f".join(["power"] * 40 + ["To measure a power budget, use a meter."] + ["measure"] * 40), shelf="book")
+        pdf("Unrelated", "drift of odometry\fmeasurement of drift")
+        self.call("video", {"link": "https://youtu.be/abcdefghijk", "title": "Measuring power on a drone"})
+        self.call("video", {"link": "https://youtu.be/bbbbbbbbbbb", "title": "Cooking rice"})
+        i = self.call("question", {"title": "How did they measure this?", "paper": here, "page": 2, "quote": "at a power budget of only 87.9 mW, which our xylophone allows"})["id"]
+        r = self.call("helpful?id=" + i)
+        self.assertEqual(r["words"], "measure power budget")  # the question's word, then the passage's that other things have too
+        got = {(x["kind"], x["title"]): x for x in r["found"]}
+        self.assertEqual([got["paper", t]["page"] for t in ("Small robots at home", "Lab methods for robots", "A long handbook")], [3, 2, 41])  # not the page it was asked on
+        self.assertIn(("video", "Measuring power on a drone"), got)
+        self.assertFalse({"Unrelated", "Cooking rice"} & {t for _, t in got})
+        self.assertEqual(got["paper", "Small robots at home"]["snippet"], "The power budget was measured with a shunt.")
+        r = self.call("helpful?id=" + i + "&words=shunt")  # the person's own words
+        self.assertEqual({x["id"] for x in r["found"]}, {here, good})
+        self.assertEqual(self.call("helpful?id=" + i + "&words=art")["found"][0]["id"], good)
+        self.assertEqual(self.call("helpful?id=" + i + "&words=zebra")["found"], [])
+        alone = pdf("Shunt resistors", "A shunt resistor.")
+        j = self.call("question", {"title": "What is a shunt?", "paper": alone, "page": 1})["id"]
+        self.assertNotIn(alone, [x["id"] for x in self.call("helpful?id=" + j)["found"]])  # the page it came from is no news
+        lone = self.call("question", {"title": "Why?"})["id"]
+        self.assertEqual(self.call("helpful?id=" + lone), {"words": "", "found": []})
+        self.assertTrue(book)
 
     def test_hub_import_copies_and_leaves_the_hub_alone(self):
         lib = self.tmp / "hub/hubs/robotics/library/doe2020x"

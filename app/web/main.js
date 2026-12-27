@@ -1,7 +1,7 @@
 // Casebook: navigation, the desk page, and keyboard shortcuts.
 import { $, $$, S, api, byline, dur, esc, guard, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, stopped, sure, toast, ICON } from './ui.js';
-import { activeId, ask, drawTrail } from './trail.js';
-import { flush, startClock, watch } from './clock.js';
+import { activeId, ask, drawTrail, readFor, touch } from './trail.js';
+import { counting, flush, onTick, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
 import { addBox } from './add.js';
 import { hubBox, viewPapers } from './papers.js';
@@ -41,6 +41,7 @@ async function shutDown() {
   if ((typeof S.dirty === 'function' && S.dirty()) || boxUnsaved() || $('.notebox')) return toast('Save or cancel what you\'re writing first.');
   if (!await sure('Shut down Casebook?', 'Everything is saved. To use it again, you start it from Terminal.', 'Shut down')) return;
   await flush(); await api('shutdown', {}); stopped(true);
+  close();  // browsers only allow this while the tab has shown a single page, so the message stays for the rest
 }
 const keys = () => dialog('Keyboard shortcuts', KEYS);
 const seg = () => location.hash.slice(2).split('?')[0].split('/');
@@ -77,6 +78,24 @@ function viewDesk() {
 }
 const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
 
+/** What the reading clock counts on the open page. */
+function setClock() {
+  const [k, id] = seg().map(decodeURIComponent), of = k === 'paper' ? readFor(id) : activeId(), more = of ? { question: of } : {};
+  if (k === 'paper' && S.paper.has(id)) watch({ paper: id, ...more });
+  else if (k === 'question' && S.question.has(id)) watch({ question: id });
+  else if (k === 'tag' || k === 'note') watch({ tag: k === 'tag' ? id : 'claude-notes', ...more });
+  else watch(null);
+}
+addEventListener('desk-detour', () => { if (document.body.dataset.ready) setClock(); });
+// a paper goes on the question's list once it is really being read, not when it is opened
+let listing = '';
+onTick(() => {
+  const w = counting(); if (!w?.question) return;
+  if (w.question === activeId()) touch();
+  if (!w.paper || listing === w.question + w.paper || S.question.get(w.question)?.visited.includes(w.paper)) return;
+  listing = w.question + w.paper; api('question', { id: w.question, visit: w.paper }, 'PUT').then(refresh).catch(() => {}).finally(() => { listing = ''; });
+});
+
 let shown = location.hash, turn = 0, again = false;
 addEventListener('desk-back', async () => { await refresh().catch(() => {}); if (again) { again = false; route(); } });
 async function route() {
@@ -84,14 +103,8 @@ async function route() {
   S.dirty = false; shown = location.hash; page = null; const my = ++turn;
   const [path, qs] = (location.hash || '#/desk').slice(2).split('?'), params = new URLSearchParams(qs || ''), [k, id] = path.split('/').map(decodeURIComponent);
   $('#nav').classList.remove('open'); document.body.classList.toggle('reading', k === 'paper');  // before the paper measures its space
-  // what the reading clock counts
-  const det = activeId(), dq = det && S.question.get(det);
-  if (k === 'paper' && S.paper.has(id)) {
-    const away = dq && dq.paper !== id; watch({ paper: id, ...(away ? { question: det } : {}) });
-    if (away && !dq.visited.includes(id)) api('question', { id: det, visit: id }, 'PUT').then(refresh).catch(() => {});
-  } else if (k === 'question' && S.question.has(id)) watch({ question: id });
-  else if (k === 'tag' || k === 'note') watch({ tag: k === 'tag' ? id : 'claude-notes', ...(det ? { question: det } : {}) });
-  else watch(null);
+  if (k === 'question' && id === activeId()) touch();
+  setClock();
   try {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
     else if (k === 'papers') viewPapers(params); else if (k === 'books') viewBooks(params); else if (k === 'videos') viewVideos(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);

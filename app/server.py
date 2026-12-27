@@ -256,6 +256,19 @@ def make_handler(desk: Desk):
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't send the one-line summaries.")
 
+        def get_helpful(self, q):
+            self.ok(desk.helpful(q["id"], q.get("words", "")))
+
+        def get_suggested(self, q):
+            self.ok(desk.suggested(q["id"]))
+
+        def post_suggested(self, b, q):
+            """Asks Semantic Scholar, so it is only called when the person presses the button."""
+            try:
+                self.ok(desk.suggested(b["id"], str(b.get("words") or "")))
+            except (related.Busy, OSError, json.JSONDecodeError):
+                raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
+
         def post_split(self, b, q):
             self.ok({"items": biblio.split_references(str(b.get("text") or ""))[:300]})
 

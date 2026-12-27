@@ -1,4 +1,4 @@
-// The glossary: words and abbreviations met while reading, what they mean, and where they came from.
+// The glossary: terms and abbreviations met while reading, what they mean, and where they came from.
 import { $, $$, S, ICON, api, dialog, esc, guard, md, menu, paperUrl, plural, refresh, setMain, sharedHead, short, sure, toast, today, wireMd } from './ui.js';
 
 const same = s => String(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase() || String(s).trim().toLowerCase();
@@ -31,9 +31,9 @@ export function termBox({ term = null, title = '', spot = {}, done } = {}) {
 export function viewGlossary(params) {
   let show = params.get('term') || '';
   const used = [...new Set(S.terms.map(t => t.paper))].map(k => S.paper.get(k)).filter(Boolean).sort((a, b) => a.meta.title.localeCompare(b.meta.title));
-  const el = setMain(`${sharedHead('glossary', '<button class="btn pri" id="ga1">Add a term</button>', 'Words and abbreviations from your papers, and what they mean.')}
+  const el = setMain(`${sharedHead('glossary', '<button class="btn pri" id="ga1">Add a term</button>', 'Terms and abbreviations from your papers, and what they mean.')}
     ${S.terms.length ? `<div class="libbar"><input id="gf" type="search" placeholder="Find a term" aria-label="Find a term"><select id="gp" aria-label="Paper"><option value="">All papers</option>${used.map(p => `<option value="${esc(p.id)}">${esc(short(p.meta.title, 70))}</option>`).join('')}</select><span class="sub" id="gc"></span></div><div id="gl"></div>`
-    : '<div class="card"><h3>No terms yet</h3><p class="sub" style="margin:0">While reading, select a word or abbreviation and choose “Add to glossary”. It keeps the page you found it on. Next time you select that word in any paper, its meaning shows up.</p></div>'}`);
+    : '<div class="card"><h3>No terms yet</h3><p class="sub" style="margin:0">While reading, select a term or abbreviation and choose “Add to glossary”. It keeps the page you found it on. Next time you select it in any paper, its meaning shows up.</p></div>'}`);
   $('#ga1', el).addEventListener('click', () => addTerm()); if (!S.terms.length) return;
   const draw = () => {
     const f = $('#gf').value.trim().toLowerCase(), k = $('#gp').value, l = S.terms.filter(t => (!k || t.paper === k) && `${t.title} ${t.aka} ${t.text}`.toLowerCase().includes(f)); let last = '';

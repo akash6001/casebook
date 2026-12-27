@@ -12,6 +12,17 @@ const said = x => !x.said?.length ? x.why?.length ? `<p class="how"><b>${why(x.w
 const num = n => n.toLocaleString('en-US');
 const link = x => x.arxiv ? 'https://arxiv.org/abs/' + x.arxiv : x.doi ? 'https://doi.org/' + x.doi : 'https://www.semanticscholar.org/paper/' + encodeURIComponent(x.id);
 
+/** Add one of its papers to Papers. Gives back its key here. */
+export async function addPaper(x) {
+  let meta = { title: x.title, authors: x.authors, year: x.year, venue: x.venue, doi: x.doi, arxiv: x.arxiv, bibtype: 'misc', kind: 'paper' };
+  if (x.arxiv || x.doi) { const f = await lookup(x.arxiv ? 'arXiv:' + x.arxiv : x.doi).catch(() => ({})); if (f.sure && f.meta) meta = f.meta; else if (x.arxiv) meta._pdf_url = 'https://arxiv.org/pdf/' + x.arxiv; }
+  const a = await api('paper', { meta }); await refresh(); toast(a.note || (a.duplicate ? 'You already have it' : 'Added to Papers'));
+  return a.key;
+}
+/** One of its papers as a row, with Add when it isn't here yet. */
+export const paperRow = (x, i, { key = '', below = '' } = {}) => `<div class="row" data-i="${i}"><div class="grow"><a class="t" href="${esc(x.have ? paperUrl(x.have) : link(x))}"${x.have ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(x.title)}</a><small>${[key, esc([authors(x.authors), x.year].filter(Boolean).join(' ')), x.count && `cited ${num(x.count)} ${x.count === 1 ? 'time' : 'times'}`].filter(Boolean).join(' · ')}</small>${below}</div>${x.have ? '<span class="pill">You have it</span>' : `<button class="btn sm" data-add aria-label="Add ${esc(x.title)}">Add</button>`}</div>`;
+export const aiLine = t => t ? `<p class="tldr"><b class="ai">AI</b> ${esc(t)}</p>` : '';
+
 export async function relatedPanel(el, key, again = false) {
   el.innerHTML = '<p class="sub" role="status">Looking up related papers…</p>';
   const here = $('p', el); let r;
@@ -40,24 +51,22 @@ export async function relatedPanel(el, key, again = false) {
   }
   function summary(row) {
     const t = r.short?.[r[row.closest('.rel').dataset.l][+row.dataset.i].id];
-    if (t && !$('.tldr', row)) $('.grow', row).insertAdjacentHTML('beforeend', `<p class="tldr"><b class="ai">AI</b> ${esc(t)}</p>`);
+    if (t && !$('.tldr', row)) $('.grow', row).insertAdjacentHTML('beforeend', aiLine(t));
   }
 
   function list(box, k, most) {
     const l = r[k], total = r.total[k] || 0;
     if (r.failed.includes(k)) { box.innerHTML = '<p class="sub">This list didn\'t load. Choose “Look again” in a minute.</p>'; return; }
     if (!l.length) { box.innerHTML = `<p class="sub">${total ? k === 'cites' ? 'The publisher doesn\'t share this list.' : 'Semantic Scholar didn\'t name any of them.' : 'None listed yet.'}</p>`; return; }
-    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">Key citations first, then the most cited, from the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => `<div class="row" data-i="${i}"><div class="grow"><a class="t" href="${esc(x.have ? paperUrl(x.have) : link(x))}"${x.have ? '' : ' target="_blank" rel="noopener noreferrer"'}>${esc(x.title)}</a><small>${[x.key && `<b class="key" title="${KEY[k]}">Key citation</b>`, esc([authors(x.authors), x.year].filter(Boolean).join(' ')), x.count && `cited ${num(x.count)} ${x.count === 1 ? 'time' : 'times'}`].filter(Boolean).join(' · ')}</small>${said(x)}</div>${x.have ? '<span class="pill">You have it</span>' : `<button class="btn sm" data-add aria-label="Add ${esc(x.title)}">Add</button>`}</div>`).join('')}${l.length > most ? `<button class="btn sm" data-more style="margin-top:8px">Show ${Math.min(l.length - most, most === STEP ? 40 : 100)} more</button>` : ''}`;
+    box.innerHTML = `${total > l.length && l.length >= 1000 ? `<p class="sub" style="margin:4px 0">Key citations first, then the most cited, from the ${num(l.length)} it gave.</p>` : ''}${l.slice(0, most).map((x, i) => paperRow(x, i, { key: x.key ? `<b class="key" title="${KEY[k]}">Key citation</b>` : '', below: said(x) })).join('')}${l.length > most ? `<button class="btn sm" data-more style="margin-top:8px">Show ${Math.min(l.length - most, most === STEP ? 40 : 100)} more</button>` : ''}`;
     $$('.row', box).forEach(summary);
     $('[data-more]', box)?.addEventListener('click', () => list(box, k, most + (most === STEP ? 40 : 100)));
     $$('[data-add]', box).forEach(b => b.addEventListener('click', guard(async () => {
       const x = l[+b.closest('.row').dataset.i]; b.disabled = true; b.textContent = 'Adding…';
       try {
-        let meta = { title: x.title, authors: x.authors, year: x.year, venue: x.venue, doi: x.doi, arxiv: x.arxiv, bibtype: 'misc', kind: 'paper' };
-        if (x.arxiv || x.doi) { const f = await lookup(x.arxiv ? 'arXiv:' + x.arxiv : x.doi).catch(() => ({})); if (f.sure && f.meta) meta = f.meta; else if (x.arxiv) meta._pdf_url = 'https://arxiv.org/pdf/' + x.arxiv; }
-        const a = await api('paper', { meta }); await refresh();
-        for (const [n] of LISTS) for (const y of r[n]) if (y.id === x.id && y.title === x.title) y.have = a.key;
-        toast(a.note || (a.duplicate ? 'You already have it' : 'Added to Papers')); if (box.isConnected) list(box, k, most);
+        const a = await addPaper(x);
+        for (const [n] of LISTS) for (const y of r[n]) if (y.id === x.id && y.title === x.title) y.have = a;
+        if (box.isConnected) list(box, k, most);
       } catch (e) { b.disabled = false; b.textContent = 'Add'; throw e; }
     })));
   }

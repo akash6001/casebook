@@ -2,7 +2,7 @@
 import { KEYS, $, S, api, askText, copy, dialog, esc, guard, plural, refresh, setMain, sure, toast, when } from './ui.js';
 import { idleLimit, setIdle, setSettle, settleTime } from './clock.js';
 import { hubBox } from './papers.js';
-import { resetAllPapers } from './reset.js';
+import { resetAll } from './reset.js';
 
 const opts = (l, now, name) => [...new Set([...l, now])].sort((a, b) => a - b).map(x => `<option value="${x}"${x === now ? ' selected' : ''}>${name(x)}</option>`).join('');
 const span = x => x < 60 || x % 60 ? x + ' seconds' : x / 60 + (x === 60 ? ' minute' : ' minutes');
@@ -38,8 +38,8 @@ export function viewSettings() {
     <section class="card set"><h3>Your files</h3>${row('Folder', `<code>${esc(S.root)}</code>`, '<button class="btn" id="cp">Copy path</button>')}
       ${row('Robotics hub', 'Copy papers from it, with their PDFs, highlights and notes.', '<button class="btn" id="hb">Choose papers</button>')}</section>
     <section class="card set"><h3>Backups</h3><div id="baks"><p class="sub">Looking…</p></div></section>
-    <section class="card set"><h3>Reset</h3>${row('Papers', 'Choose what to clear from all of them, such as reading time or highlights. To reset one, open it and use its … menu.', '<button class="btn danger" id="rp">Reset all papers</button>')}</section>`);
+    <section class="card set"><h3>Reset</h3>${row('All papers and books', 'You choose what to clear, such as reading time or highlights. To reset one, open it and use its … menu.', '<button class="btn danger" id="rp">Reset all</button>')}</section>`);
   $('#settle').addEventListener('change', e => setSettle(e.target.value)); $('#idle').addEventListener('change', e => setIdle(e.target.value));
-  $('#cp').addEventListener('click', () => copy(S.root)); $('#hb').addEventListener('click', () => hubBox()); $('#rp').addEventListener('click', resetAllPapers);
+  $('#cp').addEventListener('click', () => copy(S.root)); $('#hb').addEventListener('click', () => hubBox()); $('#rp').addEventListener('click', resetAll);
   drawBackups();
 }
