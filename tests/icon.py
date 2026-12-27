@@ -1,0 +1,89 @@
+"""Makes the icon for real, clicks it, and checks that Casebook answers.  It writes to the home folder, so it only runs on GitHub."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+if not os.environ.get("GITHUB_ACTIONS"):
+    sys.exit("This makes a real icon in the home folder, so it only runs on GitHub.")
+ROOT, TMP, PORT = Path(__file__).resolve().parents[1], Path(tempfile.mkdtemp()), 8791
+sys.path.insert(0, str(ROOT))
+from app import shortcut  # noqa: E402
+
+URL = f"http://127.0.0.1:{PORT}/api/"
+
+
+def ask(what, body=None):
+    with urllib.request.urlopen(URL + what, body, timeout=5) as r:
+        return json.loads(r.read())
+
+
+def until(test, seconds=40):
+    for _ in range(seconds * 4):
+        try:
+            if test():
+                return True
+        except (OSError, ValueError):
+            pass
+        time.sleep(.25)
+    return False
+
+
+def down():
+    try:
+        ask("ping")
+        return False
+    except OSError:
+        return True
+
+
+def check(good, what):
+    print("ok  " if good else "FAIL", what, flush=True)
+    if not good:
+        print("The log:", shortcut.log_file().read_text(encoding="utf-8", errors="replace") if shortcut.log_file().exists() else "none")
+        sys.exit(1)
+
+
+def press(made):
+    if sys.platform == "darwin":
+        subprocess.run(["open", made], check=True)
+    elif os.name == "nt":
+        os.startfile(made)
+    else:  # what the applications menu runs
+        line = re.search(r"(?m)^Exec=/bin/sh \"(.*)\"$", Path(made).read_text(encoding="utf-8")).group(1)
+        subprocess.Popen(["/bin/sh", line.replace("%%", "%")], start_new_session=True)
+
+
+copy = TMP / "my code" / "casebook"  # a folder with a space in its name
+shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "node_modules"))
+r = subprocess.run([sys.executable, str(copy / "casebook.py"), "--make-app", "--data", str(TMP / "files"), "--port", str(PORT)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+print(r.stdout, r.stderr)
+check(r.returncode == 0, "the icon is made")
+made = re.search(r"(?m)^Made (.+)$", r.stdout).group(1).strip()
+check(Path(made).exists() and down(), "and making it starts nothing")
+press(made)
+check(until(lambda: ask("ping")["ok"]), "a click starts Casebook")
+s = ask("state")
+check(s["icon"] and (TMP / "files" / "papers").is_dir(), "with the folder it was made for")
+s = ask("question", json.dumps({"title": "Still the same app?"}).encode())
+press(made)
+time.sleep(4)
+check(len(ask("state")["questions"]) == 1, "a second click leaves it running")
+ask("shutdown", b"{}")
+check(until(down), "Shut down ends it")
+press(made)
+check(until(lambda: ask("ping")["ok"]), "and the next click starts it again")
+ask("shutdown", b"{}")
+check(until(down), "and it ends again")
+time.sleep(2)
+copy.rename(copy.with_name("moved"))
+press(made)
+check(until(lambda: "any more" in shortcut.log_file().read_text(encoding="utf-8")), "it says so when the folder was moved")
+print("All good.")
+os._exit(0)

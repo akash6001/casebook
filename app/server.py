@@ -190,7 +190,7 @@ def make_handler(casebook: Casebook):
             return fn(b, q)
 
         def get_state(self, q):
-            self.ok({**casebook.state(), "start": START})
+            self.ok({**casebook.state(), "start": START, "icon": bool(os.environ.get("CASEBOOK_ICON"))})
 
         def get_paper(self, q):
             p = casebook.paper(q["key"])

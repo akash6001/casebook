@@ -40,7 +40,7 @@ function nav() {
 /** Stop the app itself, as Ctrl+C in Terminal does. */
 async function shutDown() {
   if ((typeof S.dirty === 'function' && S.dirty()) || boxUnsaved() || $('.notebox')) return toast('Save or cancel what you\'re writing first.');
-  if (!await sure('Shut down Casebook?', 'Everything is saved. To use it again, you start it from Terminal.', 'Shut down')) return;
+  if (!await sure('Shut down Casebook?', `Everything is saved. To use it again, you ${S.icon ? 'click its icon' : 'start it from Terminal'}.`, 'Shut down')) return;
   await flush(); await api('shutdown', {}); stopped(true);
   close();  // browsers only allow this while the tab has shown a single page, so the message stays for the rest
 }
