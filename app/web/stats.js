@@ -14,7 +14,7 @@ export function summarize(sessions, day) {
   return { days, questions: q, paper, detour, other, total: paper + detour + other, today: sum(day), week, prev };
 }
 /** Whole weeks from Monday, the last one holding today, and how dark each day is: 0 to 4 for none, under 15, 30 and 60 minutes, and more. */
-export function heat(days, day, weeks = 26) {
+export function heat(days, day, weeks = 24) {
   const back = (new Date(day + 'T12:00Z').getUTCDay() + 6) % 7, from = shift(day, -back - 7 * (weeks - 1)), out = [];
   for (let i = 0, d = from; d <= day; d = shift(from, ++i)) { const x = days[d], secs = x ? x.paper + x.detour + x.other : 0; out.push({ d, secs, level: !secs ? 0 : secs < 900 ? 1 : secs < 1800 ? 2 : secs < 3600 ? 3 : 4 }); }
   return out;
@@ -23,8 +23,8 @@ function heatmap(days, t, nice) {
   const cells = heat(days, t), months = []; let last = '';
   for (let w = 0; w * 7 < cells.length; w++) { const m = cells[w * 7].d.slice(0, 7); if (m !== last && (last || cells[w * 7].d.slice(8) <= '07')) months.push(`<span style="grid-column:${w + 2}">${new Date(m + '-15T12:00').toLocaleDateString(undefined, { month: 'short' })}</span>`); last = m; }
   const on = cells.filter(c => c.secs), names = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
-  return `<div class="card"><h3>Time spent reading by day</h3><div class="heat" role="img" aria-label="Reading time per day over the last 26 weeks: you read on ${plural(on.length, 'day')}">${months.join('')}${names.map((n, i) => n && `<b style="grid-row:${i + 2}">${n}</b>`).join('')}${cells.map((c, i) => `<i data-l="${c.level}" style="grid-area:${i % 7 + 2}/${(i / 7 | 0) + 2}" title="${nice(c.d)}: ${c.secs ? dur(c.secs) : 'no reading'}"></i>`).join('')}</div>
-    <div class="xl"><span>last 26 weeks</span><span class="key heatkey">less${[0, 1, 2, 3, 4].map((l, i) => `<i data-l="${l}" title="${['none', 'under 15 min', '15 to 30 min', '30 to 60 min', 'an hour or more'][i]}"></i>`).join('')}more</span></div></div>`;
+  return `<div class="card"><h3>Time spent reading by day</h3><div class="heat" role="img" aria-label="Reading time per day over the last 24 weeks: you read on ${plural(on.length, 'day')}">${months.join('')}${names.map((n, i) => n && `<b style="grid-row:${i + 2}">${n}</b>`).join('')}${cells.map((c, i) => `<i data-l="${c.level}" style="grid-area:${i % 7 + 2}/${(i / 7 | 0) + 2}" title="${nice(c.d)}: ${c.secs ? dur(c.secs) : 'no reading'}"></i>`).join('')}${Array.from({ length: (7 - cells.length % 7) % 7 }, (_, i) => `<i class="yet" style="grid-area:${(cells.length + i) % 7 + 2}/${((cells.length + i) / 7 | 0) + 2}" title="${nice(shift(t, i + 1))}: not here yet"></i>`).join('')}</div>
+    <div class="xl"><span>last 24 weeks</span><span class="key heatkey">less${[0, 1, 2, 3, 4].map((l, i) => `<i data-l="${l}" title="${['none', 'under 15 min', '15 to 30 min', '30 to 60 min', 'an hour or more'][i]}"></i>`).join('')}more</span></div></div>`;
 }
 export async function viewStats() {
   const { sessions } = await api('stats'), t = today(), s = summarize(sessions, t);
