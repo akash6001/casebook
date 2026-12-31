@@ -2,6 +2,7 @@
 // shows one with its answer and follow-ups, and the short list beside the paper.
 import { $, $$, S, api, esc, guard, md, plural, refresh, short, sure, toast, today, wireMd } from './ui.js';
 import { activeId, follow, spotUrl } from './trail.js';
+import { byPlace } from './columns.js';
 
 let box = null, dirty = () => false;
 export const closeBox = () => { box?.remove(); box = null; dirty = () => false; };
@@ -27,6 +28,8 @@ const add = async (title, spot) => { const r = await api('question', { title, ..
 const under = q => ({ paper: S.paper.has(q.paper) ? q.paper : '', page: q.page, y: q.y, parent: q.id });
 export const addFollowUp = (q, title) => add(title, under(q));
 export const samePlace = q => { const p = S.question.get(q.parent); return !!p && p.paper === q.paper && p.page === q.page && Math.abs(p.y - q.y) < .001; };
+/** The question whose passage this one is about: itself, or the one it follows up at the same place. */
+export const anchor = q => { const seen = new Set(); while (samePlace(q) && !seen.has(q.id)) { seen.add(q.id); q = S.question.get(q.parent); } return q; };
 const kidsOf = id => S.questions.filter(q => q.parent === id && q.id !== id).sort(inOrder);
 export const setStatus = async (q, status) => { await api('question', { id: q.id, status, date: today() }, 'PUT'); await refresh(); };
 
@@ -86,8 +89,8 @@ export function family(key) {
   for (let n = -1; n !== out.size;) { n = out.size; for (const q of S.questions) if (q.parent && [...out].some(x => x.id === q.parent)) out.add(q); }
   return [...out];
 }
-/** The order questions are listed in: where they sit in the paper, then when they were asked. */
-export const inOrder = (a, b) => a.page - b.page || a.y - b.y || (a.created + a.asked).localeCompare(b.created + b.asked);
+/** The order questions are listed in: where they sit in the paper, column by column, then when they were asked. */
+export const inOrder = (a, b) => byPlace(a, b) || (a.created + a.asked).localeCompare(b.created + b.asked);
 /** Each question's number: 1, 2, 3, with follow-ups as 1.1, 1.2. */
 export function numbers(list) {
   const ids = new Set(list.map(q => q.id)), out = new Map();

@@ -42,11 +42,11 @@ export async function viewPaper(key, params) {
   };
   // every highlight with its note, under the person's own notes. A click shows it in the PDF
   const highlights = () => {
-    const box = $('#hls'), l = inOrder(d.annotations.items); if (!box) return;
-    box.innerHTML = l.length ? `<h3 class="tgh">Highlights <span class="sub">${l.length}</span></h3><div class="hls">${l.map((a, i) => { const y = a.rects?.[0]?.[1] || 0; return `<div data-i="${i}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><a class="${a.note ? 'noted' : ''}" href="${paperUrl(key, a.page, y && y.toFixed(4))}"><q>${esc(short(a.text.replace(/\s+/g, ' ').trim(), 300))}</q>${a.note ? `<span class="hn">${esc(a.note)}</span>` : ''}<small>p. ${esc(a.page)}</small></a>${reader ? menu(ICON.more, `<button data-hn>${a.note ? 'Edit note' : 'Add a note'}</button><button data-hc>Copy to My notes</button><button data-hd class="danger">Delete</button>`, 'right') : ''}</div>`; }).join('')}</div>` : '';
+    const box = $('#hls'), l = inOrder(d.annotations.items, key); if (!box) return;
+    box.innerHTML = l.length ? `<h3 class="tgh">Highlights <span class="sub">${l.length}</span></h3><div class="hls">${l.map((a, i) => { const y = a.rects?.[0]?.[1] || 0; return `<div data-i="${i}" style="--hc:${COLORS[a.color] || COLORS.yellow}"><a class="${a.note ? 'noted' : ''}" href="${paperUrl(key, a.page, y && y.toFixed(4), '', 'h:' + a.id)}"><q>${esc(short(a.text.replace(/\s+/g, ' ').trim(), 300))}</q>${a.note ? `<span class="hn">${esc(a.note)}</span>` : ''}<small>p. ${esc(a.page)}</small></a>${reader ? menu(ICON.more, `<button data-hn>${a.note ? 'Edit note' : 'Add a note'}</button><button data-hc>Copy to My notes</button><button data-hd class="danger">Delete</button>`, 'right') : ''}</div>`; }).join('')}</div>` : '';
     $$('.hls>div', box).forEach(r => {
       const a = l[r.dataset.i], on = (s, f) => $(s, r)?.addEventListener('click', f); $('summary', r)?.setAttribute('aria-label', 'More for ' + short(a.text, 50));
-      on('a', e => { if (!reader || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); reader.go(a.page, a.rects?.[0]?.[1] || 0); });
+      on('a', e => { if (!reader || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); reader.go(a.page, a.rects?.[0]?.[1] || 0, 'h:' + a.id); });
       on('[data-hn]', () => reader.note(a, r.getBoundingClientRect())); on('[data-hd]', () => reader.remove(a));
       on('[data-hc]', guard(() => toNotes(`> ${a.text.replace(/\s+/g, ' ').trim()} [@${key}, p. ${a.page}]${a.note ? '\n\n' + a.note : ''}`)));
     });

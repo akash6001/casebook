@@ -44,7 +44,7 @@ export async function viewTag(id) {
   $('#pn').addEventListener('click', () => pasteNote({ tag: t.title, done: again }));
   for (const n of t.notes) { const b = document.createElement('div'); $('#notes').append(b); await noteCard(b, n, { open: t.notes.length === 1, changed: again }); if (!$('#notes')) return; }
   const r = (await api('search?q=' + encodeURIComponent(t.title.replace(/-/g, ' ')))).filter(h => h.kind !== 'tag' && !(h.kind === 'note' && t.notes.includes(h.id)) && !(h.kind === 'paper' && t.papers.includes(h.id))).slice(0, 6);
-  if ($('#fr')) $('#fr').innerHTML = r.map(hit).join('') || '<p class="sub" style="margin:0">Nothing else.</p>';
+  if ($('#fr')) $('#fr').innerHTML = r.map(h => hit(h, t.title.replace(/-/g, ' '))).join('') || '<p class="sub" style="margin:0">Nothing else.</p>';
 }
 
 /** The Tags tab of a paper: a label for each tag. A click moves it in or out of the prerequisites. */

@@ -31,7 +31,7 @@ const check = () => { const now = late(); if (was !== null && now !== was && sta
 setInterval(check, 5000); addEventListener('focus', check); document.addEventListener('visibilitychange', check);
 /** Questions from the outermost to this one. */
 export function chain(id) { const out = []; for (let q = S.question.get(id); q && !out.includes(q); q = S.question.get(q.parent)) out.unshift(q); return out; }
-export const spotUrl = q => q.paper && S.paper.has(q.paper) ? paperUrl(q.paper, q.page, q.y) : q.parent && S.question.has(q.parent) ? '#/question/' + q.parent : '#/questions';
+export const spotUrl = q => q.paper && S.paper.has(q.paper) ? paperUrl(q.paper, q.page, q.y, '', 'q:' + q.id) : q.parent && S.question.has(q.parent) ? '#/question/' + q.parent : '#/questions';
 export const place = q => { const p = S.paper.get(q.paper); return p ? `${short(p.meta.title, 44)}${q.page ? ', p. ' + q.page : q.place ? ', ' + q.place : ''}` : q.paper ? 'a paper you removed' : ''; };
 
 export function follow(id) { const up = chain(id).map(q => q.id); keep([...stack().filter(i => i !== id && up.includes(i)), id]); location.hash = '#/question/' + id; }

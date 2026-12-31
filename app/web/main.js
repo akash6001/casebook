@@ -87,7 +87,7 @@ function viewHome() {
     ${left && right ? `<div class="two"><div>${left}</div><div>${right}</div></div>` : left || right}`);
   robot($('.bot'));
 }
-const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.${unread() ? ` ${unread() === 1 ? 'One new PDF is' : unread() + ' new PDFs are'} still being read, so more may turn up.` : ''}</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
+const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.${unread() ? ` ${unread() === 1 ? 'One new PDF is' : unread() + ' new PDFs are'} still being read, so more may turn up.` : ''}</p><div class="card">${r.map(h => hit(h, q)).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
 
 /** What the reading clock counts on the open page. */
 function setClock() {
