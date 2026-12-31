@@ -25,8 +25,8 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | To find the papers around this one | **Related** lists what a paper cites, what cites it and similar papers, with why each one is there. |
 | A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
 | AI help ready to use | **AI prompts** fills in messages with your papers, for any AI chat. You can edit them and add your own. |
-| To know what to learn first | **Topics** holds your tags and a glossary. Mark a tag as a **prerequisite**, and it lists what comes up most. |
-| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos and code beside your papers, and one search covers all of it. |
+| To know what to learn first | Mark a tag as a **prerequisite**, and **Tags** lists what comes up most. |
+| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos, code and a glossary beside your papers, and one search covers all of it. |
 | To see what I wrote on a paper | **Notes** shows your own notes, then every highlight in page order. A #tag in a note goes on the paper with a click. |
 | To see how long I spend reading | **Statistics** shows time per day, per paper and on detours. |
 
