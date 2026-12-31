@@ -446,4 +446,4 @@ html:has(body.trailing){scroll-padding-bottom:90px}
 @keyframes tip{0%,100%{transform:none}35%,60%{transform:translateY(-3px) rotate(9deg)}}
 @keyframes puff{0%{opacity:0;transform:translateY(3px)}40%{opacity:.9}80%{opacity:0;transform:translateY(-5px)}81%{opacity:0;transform:none}100%{opacity:.7}}
 @media (prefers-reduced-motion:reduce){.robot *,.robot.tip .hat,.robot.tip .smoke{animation:none!important;transition:none!important}}
-@media (max-width:700px){.says{bottom:54px;max-width:50vw;font-size:13px;padding:5px 10px}}
+@media (max-width:700px){.says{max-width:50vw;font-size:13px;padding:5px 10px}}
