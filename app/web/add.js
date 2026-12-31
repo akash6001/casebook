@@ -41,6 +41,8 @@ export function addBox({ ask, term, note, done, book = false, folder = '', files
   d.addEventListener('close', () => { if (any) refresh().then(() => location.hash === from && done?.()); });
 
   const undoer = (kind, id) => `<button class="link" data-undo="${kind}:${esc(id)}">undo</button>`;
+  // the page a link opens has to know what was just added
+  res.addEventListener('click', guard(async e => { const a = e.target.closest('a[href^="#"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); await refresh(); if (location.hash === a.hash) d.close(); else location.hash = a.hash; }));
   res.addEventListener('click', guard(async e => { const b = e.target.closest('[data-undo]'); if (!b) return; const [kind, id] = b.dataset.undo.split(/:(.*)/s); b.disabled = true; await api(`item?kind=${kind}&id=${encodeURIComponent(id)}`, undefined, 'DELETE'); b.closest('td').innerHTML = 'Taken back. It\'s in the .trash folder.'; }));
   const table = names => addTable(res, names);
   const adder = paperAdder({ table, tell: html => res.insertAdjacentHTML('beforeend', html), undo: key => ' ' + undoer('paper', key), book, folder });

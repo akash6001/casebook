@@ -80,7 +80,7 @@ export function ask({ title = '', paper = '', page = 0, y = 0, quote = '' } = {}
   const go = guard(async now => {
     const r = await api('question', { title: input.value, paper, page, y, quote, parent: pq && $('#ap', d).checked ? parent : '', date: today() });
     await refresh(); d.close();
-    if (now) follow(r.id); else { drawTrail(); toast('Question saved'); }
+    if (now) follow(r.id); else { drawTrail(); toast('Question saved'); dispatchEvent(new Event('casebook-added')); }
   });
   $('[data-k]', d).addEventListener('click', () => go(false)); $('[data-f]', d).addEventListener('click', () => go(true));
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) go(false); });
