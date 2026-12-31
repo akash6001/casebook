@@ -432,3 +432,7 @@ html:has(body.trailing){scroll-padding-bottom:90px}
 @media (max-width:440px){.ltable :is(th,td):nth-child(4){display:none}}
 .row small{overflow-wrap:anywhere} /* some PDFs give words without the spaces between them */
 .md [data-ask]{margin-left:8px;vertical-align:1px}.md [data-ask=all]{margin:2px 0 8px}
+
+/* people: laid out like the glossary */
+.pubs{list-style:none;margin:0 0 6px;padding:0;font-size:15px}.pubs li+li{margin-top:5px}.pubs a{text-decoration:none;font-weight:600}.pubs a:hover{text-decoration:underline}.person .gmean{grid-column:2/-1}.person .rest>p{margin:4px 0}
+@media (max-width:700px){.person .gmean{grid-column:1/-1}}

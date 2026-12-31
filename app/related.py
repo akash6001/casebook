@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 
@@ -135,6 +136,34 @@ def search(words: list) -> dict:
             if l:
                 break
     return {"words": " ".join(words), "used": " ".join(words[:n]), "at": time.strftime("%Y-%m-%dT%H:%M"), "list": l}
+
+
+def _same_person(last: str, first: str, name: str) -> int:
+    """How well the author a paper names fits one of its authors there: 0 not at all, 1 by initial, 2 by first name."""
+    words = lambda s: re.findall(r"[^\W_]+", "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c)))
+    l, f, n = words(last), words(first), words(name)
+    if not l or n[-len(l):] != l:
+        return 0
+    n = n[:-len(l)]
+    if not f or not n:
+        return 1
+    return 2 if f[0] == n[0] else int(f[0][0] == n[0][0] and 1 in (len(f[0]), len(n[0])))
+
+
+def publications(metas: list, last: str, first: str) -> dict:
+    """What a person wrote, the most cited first.  They are found through one of their papers, since many people share a name."""
+    with _one:
+        for meta in metas:
+            me = find(meta)
+            who = (ask("graph/v1/paper/" + urllib.parse.quote(me["paperId"]), fields="authors") or {}).get("authors") or [] if me else []
+            fit = [(s, a["authorId"]) for a in who if a.get("authorId") and (s := _same_person(last, first, str(a.get("name") or "")))]
+            fit = [i for s, i in fit if s == max(fit)[0]]
+            if len(fit) != 1:
+                continue
+            got = ask(f"graph/v1/author/{urllib.parse.quote(fit[0])}/papers", fields=FIELDS, limit=MOST)
+            l = {biblio.norm_title(t["title"]): t for t in sorted(filter(None, map(tidy, (got or {}).get("data") or [])), key=lambda t: t["count"])}
+            return {"found": True, "id": fit[0], "at": time.strftime("%Y-%m-%dT%H:%M"), "list": sorted(l.values(), key=lambda t: -t["count"])}
+    return {"found": False}
 
 
 def look_up(meta: dict) -> dict:

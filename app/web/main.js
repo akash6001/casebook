@@ -16,6 +16,7 @@ import { viewSettings } from './settings.js';
 import { flipTheme, isDark } from './theme.js';
 import { viewPrompts } from './prompts.js';
 import { viewVideos } from './videos.js';
+import { viewPeople } from './people.js';
 import { readWords, unread } from './words.js';
 
 addEventListener('casebook-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
@@ -118,7 +119,7 @@ async function route() {
   setClock();
   try {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
-    else if (k === 'papers') viewPapers(params); else if (k === 'books') viewBooks(params); else if (k === 'videos') viewVideos(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
+    else if (k === 'papers') viewPapers(params); else if (k === 'books') viewBooks(params); else if (k === 'videos') viewVideos(params); else if (k === 'people') viewPeople(); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
     else if (k === 'tags') viewTags(); else if (k === 'glossary') viewGlossary(params); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
     else if (k === 'code') viewCode(params); else if (k === 'prompts' || k === 'claude') viewPrompts(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'settings') viewSettings(); else if (k === 'search') await viewSearch(params); else viewHome();
   } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/home">Go home</a></p>`); }

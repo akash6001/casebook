@@ -220,7 +220,7 @@ document.addEventListener('keydown', e => { const s = !e.defaultPrevented && !e.
 
 /** Pages that share one entry in the side menu, each as a tab: [its address, its name, how many it holds]. */
 const SHARED = {
-  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['glossary', 'Glossary', () => S.terms.length], ['prompts', 'AI prompts']],
+  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['glossary', 'Glossary', () => S.terms.length], ['people', 'People'], ['prompts', 'AI prompts']],
 };
 /** The page of these that was open last, on this computer. */
 export const lastTab = name => { const k = localStorage.getItem('casebook.tab.' + name); return (SHARED[name].find(([x]) => x === k) || SHARED[name][0])[0]; };

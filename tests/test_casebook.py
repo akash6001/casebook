@@ -917,6 +917,20 @@ class Related(AppCase):
         self.call(f"related?key={k}&again=1")
         self.assertGreater(len(self.asked), n)
 
+    def test_people(self):
+        k, here = self.paper(title="Flying small robots", arxiv="2309.09000", authors=["Peña Queralta, J.", "Li, Ming"]), self.paper(title="One That Is Here")
+        work = lambda i, title, n: {"paperId": i, "title": title, "year": 2020, "authors": [{"name": "Jorge Peña Queralta"}], "externalIds": {}, "citationCount": n}
+        self.web = {"paper/me?": {"authors": [{"authorId": "7", "name": "Jorge Pena Queralta"}, {"authorId": "8", "name": "Mei Li"}, {"authorId": "9", "name": "Ming Li"}, {"authorId": None, "name": "M. Li"}]},
+                    "author/7/papers": {"data": [work("a", "Seldom cited paper", 2), work("b", "Often cited paper", 90), work("b2", "Often Cited Paper", 1), work("c", "One that is here", 5), {"title": None}]}, "author/9/papers": {"data": []}, **self.web}
+        ask = lambda last, first, keys=(k,): self.call("person", {"last": last, "first": first, "keys": list(keys)})
+        r = ask("Peña Queralta", "J.")
+        self.assertEqual((r["id"], [(x["title"], x["count"], x["have"]) for x in r["list"]]), ("7", [("Often cited paper", 90, ""), ("One that is here", 5, here), ("Seldom cited paper", 2, "")]))
+        n = len(self.asked)
+        self.assertEqual((ask("Peña Queralta", "J.")["list"], len(self.asked)), (r["list"], n))  # kept
+        self.assertEqual((ask("Li", "Ming")["id"], ask("Li", "M.")["found"], ask("Li", "Bo")["found"]), ("9", False, False))  # two could be M. Li
+        self.busy = 99
+        self.assertIn("Try again", self.fails(400, "person", {"last": "Li", "first": "Bo", "keys": [k]}))
+
     def test_when_it_does_not_answer(self):
         k = self.paper(title="Flying small robots")
         self.busy = 99
