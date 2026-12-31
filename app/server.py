@@ -93,6 +93,10 @@ class Tabs:
         stop()
 
 
+def no_answer() -> str:
+    return "Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute" + ("." if related.KEY else ", or add a free key of your own in Settings.")
+
+
 def make_handler(casebook: Casebook, tabs: Tabs):
     backups = casebook.backups
 
@@ -344,7 +348,7 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             try:
                 self.ok(casebook.related(q["key"], bool(q.get("again"))))
             except (related.Busy, OSError, json.JSONDecodeError):
-                raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
+                raise ValueError(no_answer())
 
         def get_related_summaries(self, q):
             try:
@@ -363,7 +367,7 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             try:
                 self.ok(casebook.suggested(b["id"], str(b.get("words") or "")))
             except (related.Busy, OSError, json.JSONDecodeError):
-                raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
+                raise ValueError(no_answer())
 
         def post_people(self, b, q):
             self.ok({"ids": casebook.add_people(b.get("people") or [])})
@@ -377,7 +381,7 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             try:
                 self.ok(casebook.written(str(b.get("last") or ""), str(b.get("first") or ""), [str(k) for k in b.get("keys") or []]))
             except (related.Busy, OSError, json.JSONDecodeError):
-                raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
+                raise ValueError(no_answer())
 
         def post_split(self, b, q):
             self.ok({"items": biblio.split_references(str(b.get("text") or ""))[:300]})
@@ -526,6 +530,13 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             if keys == []:
                 raise ValueError("no papers chosen")
             self.ok({"trash": casebook.reset(keys, as_list(b.get("what")))})
+
+        def get_scholar_key(self, q):
+            self.ok({"set": bool(related.KEY)})  # the key itself never goes back to the page
+
+        def put_scholar_key(self, b, q):
+            casebook.set_scholar_key(b.get("key"))
+            self.ok({"set": bool(related.KEY)})
 
         def get_backup(self, q):
             p = casebook.root / ".cache" / f"backup-{time.time_ns()}.zip"

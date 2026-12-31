@@ -19,16 +19,18 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 
 | What I wanted | How the app does it |
 |---|---|
-| To follow a question without losing my place | Select a passage and ask about it. The question keeps its exact spot, and one click takes you back to the line you left. |
+| To follow a question without losing my place | Select a passage and ask about it. The question keeps its exact spot. One click takes you back and lights up those words, in the right column too. |
 | To find what answers a question | The question's page searches your papers, books, videos and code for the words you choose, and can look for papers you don't have. |
 | To check a citation without scrolling away | Hover over one, like [12], to read its reference, or click it to go there and back. This works in older PDFs without links too, if the references are numbered. |
 | To find the papers around this one | **Related** lists what a paper cites, what cites it and similar papers, with why each one is there. |
 | A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
 | AI help ready to use | **AI prompts** fills in messages with your papers, for any AI chat. You can edit them and add your own. |
+| To know what an abbreviation means | Select a term in a paper to add it to your **Glossary**. Select it again in any paper to see its meaning. One abbreviation can have several. |
+| To keep up with the people behind the papers | **People** lists the authors you choose, with what they wrote. |
 | To know what to learn first | Mark a tag as a **prerequisite**, and **Tags** lists what comes up most. |
-| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos, code, a glossary and the people you follow, and one search covers all of it. |
+| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos, code, the glossary, people and AI prompts. One search covers all but the last two. |
 | To see what I wrote on a paper | **Notes** shows your own notes, then every highlight in page order. A #tag in a note goes on the paper with a click. |
-| To see how long I spend reading | **Statistics** shows time per day, per paper and on detours. |
+| To see how long I spend reading | **Statistics** shows time spent reading by day, by paper and on detours. |
 
 ## Get started
 
@@ -49,6 +51,10 @@ On Windows, the last line is `py casebook.py`. It opens at <http://127.0.0.1:877
 **One question, start to finish:** the passage that raised it, what you learned, its follow-ups, and what could help you answer it.
 
 ![A question's page in Casebook](docs/question.png)
+
+**Home picks up where you left off.** The detective watches your mouse. Click him and he tells you how many questions are still open.
+
+![The Home page in Casebook, with a small detective in a fedora sitting on the first card](docs/home.png)
 
 **All your papers in one list,** tinted by status: blue while you're reading, green when you've finished.
 
@@ -86,7 +92,27 @@ Open a paper's **Related** tab to see the papers around it, from [Semantic Schol
 - **What comes first:** papers you already have, then each **Key citation**, which Semantic Scholar thinks shaped the citing paper most, then the most cited. **Similar** puts yours first too and otherwise keeps Semantic Scholar's order.
 - **Next time:** the lists are saved once all three have loaded, so they open straight away, even offline. Choose **Look again** for newer ones.
 
-**If it doesn't load,** Semantic Scholar is probably busy, since everyone without a key shares one limit. Casebook keeps trying for about 15 seconds. After that, wait a minute and press **Try again**. **If it can't find the paper,** add its arXiv ID or DOI under **Edit details**.
+**If it doesn't load,** Semantic Scholar is probably busy, since everyone without a key shares one limit. Casebook keeps trying for about 15 seconds. After that, wait a minute and press **Try again**, or [add your own key](#using-your-own-semantic-scholar-key). **If it can't find the paper,** add its arXiv ID or DOI under **Edit details**.
+
+## Following people
+
+**Resources > People** starts empty. Choose **Add people** to tick authors from your papers and books, or type any name.
+
+![The People page in Casebook, with one starred author and their papers](docs/people.png)
+
+- **What they wrote:** their papers and books in Casebook are listed under their name, and books are marked.
+- **Find their other papers:** this asks Semantic Scholar for everything they wrote, the most cited first. If it stays busy, you get what arXiv has under that name, which can include someone else with the same name.
+- **Star or remove:** starred people come first. Removing someone leaves their papers alone.
+
+## Using your own Semantic Scholar key
+
+Lookups work without a key, but they often fail because everyone without one shares a limit. With your own, you get one request a second to yourself.
+
+1. Ask for a key on [Semantic Scholar's site](https://www.semanticscholar.org/product/api#api-key). They email it to you.
+2. In Casebook, open **Settings** and choose **Add a key**.
+3. Paste it and press **Save**. Casebook checks that it works first.
+
+The key stays on your computer, in `semantic-scholar-key.txt` in your files folder. It's sent only to Semantic Scholar, and it isn't in Casebook's backups. **Remove** in Settings deletes it.
 
 ## Shortcuts
 
@@ -117,7 +143,10 @@ Zotero and Gemini Notebook are here because they are the well-known choices, one
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 casebook.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
-- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab for new papers when you press **Find new papers** or for what someone wrote when you press **Find their other papers** (it asks arXiv if Semantic Scholar is busy), and to get a video's title from YouTube when you add one.
+- It goes online only for these:
+  - **arXiv and Crossref:** to look up citations and download arXiv PDFs.
+  - **Semantic Scholar:** when you open **Related**, press **Find new papers** or **Find their other papers**, or save a key. arXiv is asked for a person's papers if it's busy.
+  - **YouTube:** to get a video's title when you add one.
 - It never runs the files you keep under Code.
 - It reads each PDF in the background when you add it, so search covers all of them while the app is open. A scanned PDF has no text to search.
 

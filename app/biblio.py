@@ -15,8 +15,10 @@ def _ctx():
     return ssl.create_default_context()
 
 
-def _get(url, accept=None, timeout=30, data=None):
+def _get(url, accept=None, timeout=30, data=None, key=""):
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **({"Accept": accept} if accept else {}), **({"Content-Type": "application/json"} if data else {})})
+    if key:
+        req.add_unredirected_header("x-api-key", key)  # never passed on to another address
     with urllib.request.urlopen(req, timeout=timeout, context=_ctx()) as r:
         return r.read()
 

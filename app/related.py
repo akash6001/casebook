@@ -1,10 +1,12 @@
 """What a paper cites, what cites it, papers like it, and papers on a question, from Semantic Scholar.  Standard library only.
 
-It needs no key.  People without one share a limit, so a request is often turned away for a moment: it is tried
+It needs no key.  But people without one share a limit, so a request is often turned away for a moment: it is tried
 again for about 15 seconds, and what was found is kept in .cache/ so that opening the list again asks nothing.
 
 How a paper is cited comes with the lists themselves.  The one-line summaries take one request more, which is
-made after the lists are shown and kept, so that they never wait for it."""
+made after the lists are shown and kept, so that they never wait for it.
+
+With a key of their own, from Settings, a person has a limit to themselves: one request a second."""
 from __future__ import annotations
 
 import itertools
@@ -29,21 +31,51 @@ WHY = {"background": "background", "methodology": "method", "method": "method", 
 WAITS = (1, 2, 4, 8)
 LISTS = ("cites", "citedBy", "similar")
 _one = threading.Lock()  # one paper at a time, to be polite
+_turn, _last = threading.Lock(), [0.0]
+KEY = ""  # the person's own, or none
+PACE = 1.1  # seconds between requests with a key
 
 
 class Busy(Exception):
     pass
 
 
+class BadKey(ValueError):
+    def __init__(self):
+        super().__init__("Semantic Scholar didn't accept your key. Check it in Settings, or remove it there to go on without one.")
+
+
+def _wait_turn():
+    with _turn:
+        time.sleep(max(0.0, _last[0] + PACE - time.monotonic()))
+        _last[0] = time.monotonic()
+
+
+def check_key(key: str):
+    """Raises BadKey when it isn't one.  A busy answer says nothing against it."""
+    try:
+        biblio._get(f"{SITE}/graph/v1/paper/ARXIV:1706.03762?fields=title", key=key)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            raise BadKey()
+        if e.code != 429:
+            raise
+
+
 def ask(path: str, body=None, **q):
     """The answer, or None when Semantic Scholar has no such paper."""
     url = f"{SITE}/{path}" + ("?" + urllib.parse.urlencode(q) if q else "")
     for wait in (*WAITS, None):
+        key = KEY
+        if key:
+            _wait_turn()
         try:
-            return json.loads(biblio._get(url, **({"data": json.dumps(body).encode()} if body else {})))
+            return json.loads(biblio._get(url, **({"data": json.dumps(body).encode()} if body else {}), **({"key": key} if key else {})))
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
+            if key and e.code in (401, 403):
+                raise BadKey()
             busy = e.code == 429 or e.code >= 500
             if not busy or wait is None:
                 raise Busy() if busy else e
