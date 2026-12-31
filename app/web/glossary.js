@@ -11,7 +11,7 @@ export const findTerms = (s, paper = '') => {
 /** What another meaning of this is called: "RSSI", also when "RSSIs" was selected. */
 export const termName = s => (S.terms.find(t => same(t.title) === same(s)) || S.terms.find(t => same(t.title) === one(s)))?.title || s;
 export const termUrl = id => '#/glossary?term=' + encodeURIComponent(id);
-const from = t => { const p = S.paper.get(t.paper); return p ? `<a href="${paperUrl(p.id, t.page, t.y)}">${esc(short(p.meta.title, 60))}${t.page ? ', p. ' + t.page : ''}</a>` : ''; };
+const from = t => { const p = S.paper.get(t.paper); return p ? `<a href="${paperUrl(p.id, t.page, t.y, '', 't:' + t.id)}">${esc(short(p.meta.title, 60))}${t.page ? ', p. ' + t.page : ''}</a>` : ''; };
 
 /** Add a term or change one. spot says where it was met: {paper, page, y}. */
 export function termBox({ term = null, title = '', spot = {}, done } = {}) {

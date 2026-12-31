@@ -8,7 +8,7 @@ import { videoUrl } from './videos.js';
 import { codeUrl } from './code.js';
 import { passage } from './reader.js';
 import { addPaper, aiLine, moreOrLess, paperRow } from './related.js';
-import { addFollowUp, family, inOrder, numbers, numbersFor, questionList } from './qbox.js';
+import { addFollowUp, anchor, family, inOrder, numbers, numbersFor, questionList } from './qbox.js';
 
 const QS = { open: 'Open', answered: 'Answered', dropped: 'Not needed' };
 const mark = { open: '?', answered: '✓', dropped: '–' };
@@ -75,7 +75,7 @@ export async function viewQuestion(id) {
   ownWords($('#own'), { at: 'question:' + id, title: 'What I learned', text: q.answer, ready: true, save: (v, base) => api('question', { id, answer: v, base }, 'PUT') });
   chipEditor($('#qt'), q.tags, { draw: (t, x) => `<span class="pill"><a href="${tagUrl(t)}" style="text-decoration:none">${esc(t)}</a>${x}</span>`, options: S.tags.map(t => t.title), placeholder: 'Add a tag', save: tags => api('question', { id, tags }, 'PUT') });
   $('#tg')?.addEventListener('click', () => { $('#qt').hidden = false; $('#qt input').focus(); });
-  if (pic) passage($('#crop'), q.paper, q.page, q.y).catch(() => { $('#crop')?.remove(); if ($('#oq')) $('#oq').hidden = false; });
+  if (pic) passage($('#crop'), q.paper, q.page, q.y, anchor(q).rects).catch(() => { $('#crop')?.remove(); if ($('#oq')) $('#oq').hidden = false; });
   $$('[data-a]', el).forEach(b => b.addEventListener('click', guard(async () => {
     const a = b.dataset.a; if (a === 'follow') { follow(id); return viewQuestion(id); }
     if (a !== 'open' && on) return goBack(id, a);
@@ -169,16 +169,16 @@ function elsewhere(el, id, words) {
   return { words: links };
 }
 const bookOr = h => S.paper.get(h.id)?.book ? 'Book' : 'Paper';
-export const hitUrl = h => h.kind === 'paper' ? paperUrl(h.id, h.page) : h.kind === 'question' ? '#/question/' + h.id : h.kind === 'tag' ? '#/tag/' + h.id : h.kind === 'term' ? termUrl(h.id) : h.kind === 'video' ? videoUrl(h.id) : h.kind === 'code' ? codeUrl(h.id) : '#/note/' + h.id;
+export const hitUrl = (h, words) => h.kind === 'paper' ? paperUrl(h.id, h.page, 0, '', h.page && words ? 'w:' + words : '') : h.kind === 'question' ? '#/question/' + h.id : h.kind === 'tag' ? '#/tag/' + h.id : h.kind === 'term' ? termUrl(h.id) : h.kind === 'video' ? videoUrl(h.id) : h.kind === 'code' ? codeUrl(h.id) : '#/note/' + h.id;
 /** A search result in two short lines, with the words found in bold. */
 const hitLine = (h, words, here) => {
   const n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
   const ws = words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2).map(w => w.replace(/i[sz](e[ds]?|ing|ations?)$/, 'i').replace(/(?<=.{4})(ations?|ments?|ings?|e[sd]?|s)$/, '')), s = (h.snippet || '').replace(/^…\s*/, '');
   const at = Math.min(...ws.map(w => s.toLowerCase().indexOf(w)).filter(i => i >= 0), s.length), from = at > 24 && at < s.length ? s.indexOf(' ', at - 24) + 1 : 0;
   const line = s.slice(from).split(/(\s+)/).map(x => ws.some(w => x.toLowerCase().includes(w)) ? `<b>${esc(x)}</b>` : esc(x)).join('');
-  return `<a class="hitline" href="${hitUrl(h)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? (h.id === here ? 'This paper' : bookOr(h)) + (h.page ? `, p. ${h.page}` : '') : { note: 'AI note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
+  return `<a class="hitline" href="${hitUrl(h, words)}" title="${esc(title)}"><span>${esc(title)}</span><small>${h.kind === 'paper' ? (h.id === here ? 'This paper' : bookOr(h)) + (h.page ? `, p. ${h.page}` : '') : { note: 'AI note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind]}${line ? ' · ' + (from ? '…' : '') + line : ''}</small></a>`;
 };
-export const hit = h => {
+export const hit = (h, words) => {
   const kind = { paper: bookOr(h) + (h.page ? `, page ${h.page}` : ''), note: 'AI note', question: 'Question', tag: 'Tag', term: 'Term', video: 'Video', code: 'Code' }[h.kind], n = h.kind === 'note' && S.notes.find(n => n.id === h.id), title = n && n.id.startsWith('hub-') ? targetName(n.on) || h.title : h.title;
-  return `<div class="row"><div class="grow"><a class="t" href="${hitUrl(h)}">${esc(title)}</a><small>${kind}${h.snippet ? ' · ' + esc(h.snippet) : ''}</small></div></div>`;
+  return `<div class="row"><div class="grow"><a class="t" href="${hitUrl(h, words)}">${esc(title)}</a><small>${kind}${h.snippet ? ' · ' + esc(h.snippet) : ''}</small></div></div>`;
 };

@@ -91,7 +91,8 @@ export function citations(doc, pagesEl, { go, pos }) {
   const label = () => { const b = back[back.length - 1]; pill.hidden = !b; if (b) pill.textContent = `Back to page ${b.page}`; };
   async function follow(l) {
     hide(); over = null; const from = { ...pos(), top: pagesEl.scrollTop, high: pagesEl.scrollHeight }, w = await where(l.dest).catch(() => null); if (!w || closed) return;
-    go(w.n, w.top); back.push(from); label(); pagesEl.focus({ preventScroll: true });
+    const words = await textOf(l).catch(() => ''); if (closed) return;
+    go(w.n, w.top, { words, x: w.x == null ? undefined : w.page.getViewport({ scale: 1 }).convertToViewportPoint(w.x, w.y || 0)[0] / w.page.getViewport({ scale: 1 }).width }); back.push(from); label(); pagesEl.focus({ preventScroll: true });
   }
   pill.addEventListener('click', () => { const b = back.pop(); label(); if (!b) return; if (b.high === pagesEl.scrollHeight) pagesEl.scrollTop = b.top; else go(b.page, b.y, false); pagesEl.focus({ preventScroll: true }); });
 

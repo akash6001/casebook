@@ -16,6 +16,8 @@ import { viewSettings } from './settings.js';
 import { flipTheme, isDark } from './theme.js';
 import { viewPrompts } from './prompts.js';
 import { viewVideos } from './videos.js';
+import { viewPeople } from './people.js';
+import { robot } from './robot.js';
 import { readWords, unread } from './words.js';
 
 addEventListener('casebook-theme', () => { if (!document.body.dataset.ready) return; const back = document.activeElement?.id === 'theme'; nav(); if (back) $('#theme').focus(); });
@@ -61,11 +63,12 @@ addEventListener('casebook-added', async () => {
 
 addEventListener('casebook-add', () => add(shelfHere()));
 function firstRun() {
-  const el = setMain(`<h1>Welcome to Casebook</h1><p class="lede">Read papers without losing your place. Start by adding a few.</p>
+  const el = setMain(`<div class="homehead"><h1>Welcome to Casebook</h1><div class="bot"></div></div><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
       <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" data-t="ref">Paste them</button></div>
       <div class="card"><h3 style="margin:0">Copy from your robotics hub</h3><p class="sub">Brings PDFs, highlights and notes. The hub isn't changed.</p><button class="btn" data-t="hub">Choose papers</button></div></div>
     <h2 class="sec">Then</h2><ol class="steps" style="max-width:640px"><li><b>Select a passage that stops you</b><span class="sub">Highlight it, or ask a question about it.</span></li><li><b>Follow the question wherever it goes</b><span class="sub">Into other papers, or a chat with an AI.</span></li><li><b>Go back with one click</b><span class="sub">You return to the exact line you left.</span></li></ol>`);
+  robot($('.bot', el));
   $$('[data-t]', el).forEach(b => b.addEventListener('click', () => b.dataset.t === 'hub' ? hubBox(route) : add()));
   $('#fd input').addEventListener('change', e => add({ files: [...e.target.files] }));
 }
@@ -80,10 +83,11 @@ function viewHome() {
   const begun = others.length ? `<div class="card" style="margin-bottom:12px"><h3>Also started</h3>${others.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${where(p)}</small></div></div>`).join('')}</div>` : '';
   const later = up.length ? `<div class="card"><h3>Read next</h3>${up.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}</small></div>${p.first.length ? `<a class="pill weak" href="${paperUrl(p.id, 0, 0, 'first')}">${plural(p.first.length, 'prerequisite')}</a>` : ''}</div>`).join('')}</div>` : '';
   const [left, right] = asked ? [asked, begun + later] : [later, begun];  // no empty column when there are no questions
-  setMain(`<h1>Home</h1>${now ? `<div class="card" style="margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 320px"><span class="sub">Pick up where you left off</span><h2 style="margin:2px 0 4px;font-size:20px;line-height:1.3">${esc(now.meta.title)}</h2><span class="sub">${where(now)}</span></div><a class="btn pri" href="${paperUrl(now.id)}">Continue reading</a></div>` : ''}
+  setMain(`<div class="homehead"><h1>Home</h1><div class="bot"></div></div>${now ? `<div class="card" style="margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 320px"><span class="sub">Pick up where you left off</span><h2 style="margin:2px 0 4px;font-size:20px;line-height:1.3">${esc(now.meta.title)}</h2><span class="sub">${where(now)}</span></div><a class="btn pri" href="${paperUrl(now.id)}">Continue reading</a></div>` : ''}
     ${left && right ? `<div class="two"><div>${left}</div><div>${right}</div></div>` : left || right}`);
+  robot($('.bot'));
 }
-const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.${unread() ? ` ${unread() === 1 ? 'One new PDF is' : unread() + ' new PDFs are'} still being read, so more may turn up.` : ''}</p><div class="card">${r.map(hit).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
+const viewSearch = async p => { const q = p.get('q') || ''; if (!q) { setMain('<h1>Search</h1><p class="lede">Type in the search box to look through papers, PDFs, highlights, questions, terms, videos, code and notes.</p>'); setTimeout(() => $('#q')?.focus(), 50); return; } const r = await api('search?q=' + encodeURIComponent(q)); if (seg()[0] !== 'search') return; setMain(`<h1>Results for “${esc(q)}”</h1><p class="lede">${plural(r.length, 'result')} in your papers, highlights, questions, tags, terms, videos, code and notes.${unread() ? ` ${unread() === 1 ? 'One new PDF is' : unread() + ' new PDFs are'} still being read, so more may turn up.` : ''}</p><div class="card">${r.map(h => hit(h, q)).join('') || '<p class="empty">Nothing found.</p>'}</div>`); };
 
 /** What the reading clock counts on the open page. */
 function setClock() {
@@ -118,7 +122,7 @@ async function route() {
   setClock();
   try {
     if (k === 'paper') { const v = await viewPaper(id, params); if (my === turn) page = v; }
-    else if (k === 'papers') viewPapers(params); else if (k === 'books') viewBooks(params); else if (k === 'videos') viewVideos(params); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
+    else if (k === 'papers') viewPapers(params); else if (k === 'books') viewBooks(params); else if (k === 'videos') viewVideos(params); else if (k === 'people') viewPeople(); else if (k === 'questions') viewQuestions(params); else if (k === 'question') await viewQuestion(id);
     else if (k === 'tags') viewTags(); else if (k === 'glossary') viewGlossary(params); else if (k === 'tag') await viewTag(id); else if (k === 'note') await viewNote(id);
     else if (k === 'code') viewCode(params); else if (k === 'prompts' || k === 'claude') viewPrompts(); else if (k === 'stats') { await refresh(); await viewStats(); } else if (k === 'settings') viewSettings(); else if (k === 'search') await viewSearch(params); else viewHome();
   } catch (e) { console.error(e); if (my === turn && e.stopped) { setMain('<h1>Waiting for the app</h1><p class="lede">This page opens as soon as the app is running again.</p>'); again = true; } else if (my === turn) setMain(`<h1>That didn't open</h1><p>${esc(e.message)}</p><p><a class="btn" href="#/home">Go home</a></p>`); }

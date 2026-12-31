@@ -1,13 +1,15 @@
 // The PDF reader: highlights, margin notes, question pins, links.
 import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
 import { guessTitle, oldGuess } from './pdftext.js';
-import { askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
+import { byPlace, findGap, inColumns, setGap } from './columns.js';
+import { light, lineAt, merge, wordsOn } from './spots.js';
+import { anchor, askBox, closeBox, family, numbers, questionBox, samePlace } from './qbox.js';
 import { findTerms, termBox, termName } from './glossary.js';
 import { at, engaged, onTick, toggleClock } from './clock.js';
 import { citations } from './cites.js';
 export const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pink: '#ff8fc8', orange: '#ffa24a' };
 /** Highlights from the first page to the last. */
-export const inOrder = items => [...items || []].sort((a, b) => a.page - b.page || (a.rects?.[0]?.[1] || 0) - (b.rects?.[0]?.[1] || 0));
+export const inOrder = (items, paper) => (items || []).map(a => [a, { ...a, paper }]).sort((a, b) => byPlace(a[1], b[1])).map(x => x[0]);
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
 
 export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
@@ -18,13 +20,14 @@ export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><bu
   <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div></div></div>`;
 
 /** A picture of the passage around a spot, for the question's page. */
-export async function passage(el, key, page, y) {
+export async function passage(el, key, page, y, rects = []) {
   const lib = await pdfjs(), doc = await lib.getDocument({ url: '/pdf/' + key, cMapUrl: './vendor/pdfjs/cmaps/', cMapPacked: true, standardFontDataUrl: './vendor/pdfjs/standard_fonts/' }).promise;
   try {
     const p = await doc.getPage(page), w = el.clientWidth || 600, r = devicePixelRatio || 1, vp = p.getViewport({ scale: w * r / p.getViewport({ scale: 1 }).width }), cv = document.createElement('canvas');
     cv.width = vp.width | 0; cv.height = vp.height | 0; await p.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
     const top = Math.max(0, Math.min(vp.height / r - 230, y * vp.height / r - 80)); cv.style.top = -top + 'px'; el.append(cv);
-    const m = document.createElement('i'); m.style.top = y * vp.height / r - top - 4 + 'px'; el.append(m);
+    const wide = vp.width / r, high = vp.height / r;
+    for (const b of rects) { const m = document.createElement('i'); Object.assign(m.style, { left: b[0] * wide + 'px', top: b[1] * high - top + 'px', width: b[2] * wide + 'px', height: b[3] * high + 'px' }); el.append(m); }
   } finally { doc.destroy().catch(() => {}); }
 }
 
@@ -70,7 +73,14 @@ export async function openReader(d, params, hooks) {
     if (g !== gen) return;
     const tl = document.createElement('div'); tl.className = 'textLayer'; tl.style.setProperty('--scale-factor', scale); div.append(tl);
     try { await new lib.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: vp }).render(); } catch (e) { console.warn(e); }
-    marks(n); cites.draw(page, n, div).catch(e => console.warn('links not read', e));
+    await columns(n).catch(() => {}); if (g !== gen) return; tl.dataset.ready = 1;
+    marks(n); show(); cites.draw(page, n, div).catch(e => console.warn('links not read', e));
+  }
+  /** Find out whether a page has two columns. True if that wasn't known. */
+  const asked = new Map(), columns = n => { if (!asked.has(n)) asked.set(n, look(n)); return asked.get(n); };
+  async function look(n) {
+    const page = await doc.getPage(n), vp = page.getViewport({ scale: 1 }), { items } = await page.getTextContent();
+    return setGap(d.id, n, findGap(items.filter(t => t.str?.trim()).map(t => { const [x, y] = vp.convertToViewportPoint(t.transform[4], t.transform[5]), h = Math.abs(t.transform[3]) || t.height; return [x / vp.width, (y - h) / vp.height, t.width / vp.width, h / vp.height]; })));
   }
   function marks(n) {
     const div = divs[n - 1]; if (!div || !done.has(n)) return;
@@ -119,10 +129,28 @@ export async function openReader(d, params, hooks) {
     const a = ann.items.find(a => a.page === +pg.dataset.n && a.rects.some(r => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3])); if (a) noteBox(a, { left: e.clientX, top: e.clientY - 8, bottom: e.clientY + 8 });
   });
   const save = () => api('annotations?key=' + d.id, ann, 'PUT');
-  function go(n, y = 0, flash = true) {
+  /** Go to a spot. at: what is there (see paperUrl), a point { x } or { words }, or false to light nothing up. */
+  let due = null;
+  function go(n, y = 0, at = '') {
     n = Math.max(1, Math.min(doc.numPages, n | 0)); const div = divs[n - 1];
     pagesEl.scrollTop = div.offsetTop + y * div.clientHeight - (y ? 90 : 8); here();
-    if (flash && y) { const s = document.createElement('div'); s.className = 'spot'; s.style.top = `calc(${y * 100}% - 8px)`; div.append(s); setTimeout(() => s.remove(), 7000); }
+    due = at === false ? null : { n, y, at }; show();
+  }
+  /** Light up what the last jump was for, once its page has its words. */
+  function show() {
+    if (!due) return; const { n, y, at } = due, div = divs[n - 1]; if (!div || !$('.textLayer[data-ready]', div)) return; due = null;
+    const [kind, id] = typeof at === 'string' ? [at.slice(0, 2), at.slice(2)] : ['', ''], near = l => l.filter(b => Math.abs(b[0][1] - y) < .03).sort((a, b) => Math.abs(a[0][1] - y) - Math.abs(b[0][1] - y))[0];
+    if (kind === 'w:') {
+      let l = wordsOn(div, id); if (!l.length) l = id.split(/\s+/).filter(w => w.length > 2).flatMap(w => wordsOn(div, w)); if (!l.length) return;
+      light(div, l.flat()); const top = Math.min(...l.map(b => inColumns(d.id, n, b)[0][1])); pagesEl.scrollTop = div.offsetTop + top * div.clientHeight - 90; return here();
+    }
+    if (kind === 'q:' && S.question.has(id)) {
+      const q = anchor(S.question.get(id)); if (q.rects.length) return light(div, q.rects);
+      const pin = $(`.qpin[data-q="${CSS.escape(q.id)}"]`, div); pin?.classList.add('look'); return void setTimeout(() => pin?.classList.remove('look'), 3000);  // it is about the whole page
+    }
+    const a = kind === 'h:' && ann.items.find(a => a.id === id), t = kind === 't:' && S.term.get(id); if (a?.rects?.length) return light(div, a.rects);
+    const words = t ? near([t.title, t.aka].flatMap(w => wordsOn(div, w))) : at.words && near(wordsOn(div, at.words));
+    if (words) light(div, words); else if (y) light(div, lineAt(div, y, at.x));
   }
   // where the reader is: the page under a line a third of the way down
   let pos = { page: 1, y: 0 };
@@ -162,7 +190,7 @@ export async function openReader(d, params, hooks) {
     else if (text.length < 120) $('[data-note]', pop).insertAdjacentHTML('afterend', '<button class="btn sm" data-term="">Add to glossary</button>');
     pop.style.left = Math.max(8, Math.min(innerWidth - 550, last.left)) + 'px'; document.body.append(pop); pop.style.top = (last.top - pop.offsetHeight - 8 > 8 ? last.top - pop.offsetHeight - 8 : last.bottom + 8) + 'px';
     $$('button', pop).forEach(b => b.addEventListener('mousedown', guard(async e => {
-      e.preventDefault(); e.stopPropagation(); const page = +pg.dataset.n, merged = merge(rects); kill();
+      e.preventDefault(); e.stopPropagation(); const page = +pg.dataset.n, merged = inColumns(d.id, page, merge(rects)); kill();
       if (b.dataset.term !== undefined) { sel.removeAllRanges(); const t = S.term.get(b.dataset.term); return termBox(t ? { term: t } : { title: known.length ? termName(text) : text, spot: { paper: d.id, page, y: merged[0][1] } }); }
       if (b.dataset.ask) { sel.removeAllRanges(); const g = document.createElement('div'); g.className = 'ql1 open'; g.innerHTML = merged.map(r => `<i style="left:${r[0] * 100}%;top:${r[1] * 100}%;width:${r[2] * 100}%;height:${r[3] * 100}%"></i>`).join(''); pg.append(g); return askBox(last, { paper: d.id, page, y: merged[0][1], quote: text, rects: merged }, { saved: hooks.asked, closed: () => g.remove() }); }
       const a = { id: Math.random().toString(36).slice(2, 10), page, rects: merged, text, note: '', color: b.dataset.c, created: today() };
@@ -179,20 +207,13 @@ export async function openReader(d, params, hooks) {
   const cites = citations(doc, pagesEl, { go, pos: () => pos });
   layout(); list();
   const pl = S.paper.get(d.id)?.place;
-  if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0); else if (pl) go(pl.page, pl.y, false); else here();
+  if (+params.get('page')) go(+params.get('page'), +params.get('y') || 0, params.get('at') || ''); else if (pl) go(pl.page, pl.y, false); else here();
   fixTitle(doc, d);
+  // lists and numbers follow the columns, so the pages with something on them are looked at first
+  Promise.all([...new Set([...ann.items, ...S.questions.filter(q => q.paper === d.id && q.page)].map(a => a.page))].filter(n => n >= 1 && n <= doc.numPages).map(n => columns(n).catch(() => false))).then(l => { if (l.some(Boolean) && pagesEl.isConnected) { list(); dispatchEvent(new Event('casebook-state')); } });
   /** Scroll to a question and open it there. */
-  const showQuestion = q => { go(q.page, q.y, false); const top = samePlace(q) ? S.question.get(q.parent) : q; setTimeout(() => { const p = $(`.qpin[data-q="${CSS.escape(top.id)}"]`, pagesEl); questionBox(q.id, p ? p.getBoundingClientRect() : { left: 200, top: 120, bottom: 140 }); }, 350); };
+  const showQuestion = q => { go(q.page, q.y, 'q:' + q.id); const top = samePlace(q) ? S.question.get(q.parent) : q; setTimeout(() => { const p = $(`.qpin[data-q="${CSS.escape(top.id)}"]`, pagesEl); questionBox(q.id, p ? p.getBoundingClientRect() : { left: 200, top: 120, bottom: 140 }); }, 350); };
   return { go, pos: () => pos, redraw, askPage, showQuestion, note: noteBox, remove: guard(remove) };
-}
-function merge(rs) {  // the browser gives one box per piece of text: join them into one box per line and column
-  const out = [];
-  for (const r of rs.map(r => [...r]).sort((a, b) => a[0] - b[0])) {
-    const l = out.find(l => Math.min(l[1] + l[3], r[1] + r[3]) - Math.max(l[1], r[1]) > .6 * Math.min(l[3], r[3]) && r[0] <= l[0] + l[2] + .01);
-    if (!l) { out.push(r); continue; }
-    const y = Math.min(l[1], r[1]), h = Math.max(l[1] + l[3], r[1] + r[3]) - y; l[2] = Math.max(l[0] + l[2], r[0] + r[2]) - l[0]; l[1] = y; l[3] = h;
-  }
-  return out.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(r => r.map(v => +v.toFixed(5)));
 }
 // Earlier versions put spaces inside words when a PDF splits them. A title nobody has edited since is put right.
 async function fixTitle(doc, d) {

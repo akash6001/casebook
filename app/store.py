@@ -19,6 +19,7 @@ read, searched, backed up and edited without this app:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -456,6 +457,19 @@ class Casebook:
                 l = [{**x, "have": have(x)} for x in out[name]]
                 out[name] = sorted((x for x in l if x["have"] != key), key=lambda x: not x["have"])
         return out
+
+    def person(self, last: str, first: str, keys: list) -> dict:
+        """What one author wrote, from Semantic Scholar, with what is here marked.  Asked once, and kept."""
+        keys = [k for k in keys if self.path("paper", self.check_id(k)).exists()][:3]
+        name = hashlib.sha256(fold(f"{last}|{first}").encode()).hexdigest()[:20]
+        f = self.root / ".cache" / "people" / f"{name}.json"
+        out = self.json(f, {})
+        if not out.get("found") or not set(out.get("of") or []) & set(keys):
+            out = {**related.publications([self.paper(k)["meta"] for k in keys], last, first), "of": keys}
+            if out["found"]:
+                self.dump(f, out)
+        have = self.owned()
+        return {**out, "list": [{**x, "have": have(x)} for x in out.get("list") or []]}
 
     def summaries(self, key) -> dict:
         """One line on each related paper, looked up once and kept with its lists."""

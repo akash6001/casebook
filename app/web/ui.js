@@ -31,7 +31,8 @@ export async function refresh() {
   dispatchEvent(new Event('casebook-state'));
 }
 export const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '') || 'untitled';
-export const paperUrl = (key, page, y, tab) => { const q = new URLSearchParams(); if (page) q.set('page', page); if (y) q.set('y', y); if (tab) q.set('tab', tab); const s = q.toString(); return `#/paper/${key}${s ? '?' + s : ''}`; };
+/** at: what is there, as "q:id" for a question, "h:id" for a highlight, "t:id" for a term, or "w:words" to look for. */
+export const paperUrl = (key, page, y, tab, at) => { const q = new URLSearchParams(); if (page) q.set('page', page); if (y) q.set('y', y); if (tab) q.set('tab', tab); if (at) q.set('at', at); const s = q.toString(); return `#/paper/${key}${s ? '?' + s : ''}`; };
 export const md = makeRenderer({ paper: k => S.paper?.get(k) || S.paper?.get(String(k).toLowerCase()) || null, href: (k, loc) => paperUrl(k, (/p(?:p|age)?\.?\s*(\d+)/i.exec(loc || '') || [])[1]), tag: n => S.tag?.has(slug(n)) ? tagUrl(n) : '' });
 export function wireMd(el) { $$('pre .copy', el).forEach(b => b.addEventListener('click', () => copy(b.previousElementSibling.textContent))); }
 export async function copy(t, msg = 'Copied') { try { await navigator.clipboard.writeText(t); toast(msg); } catch { const d = dialog('Copy this', '<textarea class="big" readonly aria-label="Copy this"></textarea>'), a = $('textarea', d); a.value = t; a.select(); } }
@@ -220,7 +221,7 @@ document.addEventListener('keydown', e => { const s = !e.defaultPrevented && !e.
 
 /** Pages that share one entry in the side menu, each as a tab: [its address, its name, how many it holds]. */
 const SHARED = {
-  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['glossary', 'Glossary', () => S.terms.length], ['prompts', 'AI prompts']],
+  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['glossary', 'Glossary', () => S.terms.length], ['people', 'People'], ['prompts', 'AI prompts']],
 };
 /** The page of these that was open last, on this computer. */
 export const lastTab = name => { const k = localStorage.getItem('casebook.tab.' + name); return (SHARED[name].find(([x]) => x === k) || SHARED[name][0])[0]; };

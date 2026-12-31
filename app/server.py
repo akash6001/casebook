@@ -365,6 +365,13 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
+        def post_person(self, b, q):
+            """Asks Semantic Scholar, so it is only called when the person presses the button."""
+            try:
+                self.ok(casebook.person(str(b.get("last") or ""), str(b.get("first") or ""), [str(k) for k in b.get("keys") or []]))
+            except (related.Busy, OSError, json.JSONDecodeError):
+                raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
+
         def post_split(self, b, q):
             self.ok({"items": biblio.split_references(str(b.get("text") or ""))[:300]})
 
