@@ -959,6 +959,38 @@ class Related(AppCase):
         self.busy = 0
         self.assertEqual(ask("Ada C.")["id"], "4")  # what arXiv said wasn't kept
 
+    def test_a_key_of_your_own(self):
+        k, sent, plain, pace = self.paper(title="Flying small robots", arxiv="2309.09000"), [], biblio._get, related.PACE
+        good = "s2k-made-up-for-tests"
+
+        def get(url, *a, key="", **kw):
+            sent.append(key)
+            if key and key != good:
+                raise urllib.error.HTTPError(url, 403, "no", {}, None)
+            return b"{}" if "1706.03762" in url else plain(url, *a, **kw)
+        biblio._get, related.PACE = get, 0
+        try:
+            f = self.d.root / "semantic-scholar-key.txt"
+            self.assertIn("accept", self.fails(400, "scholar_key", {"key": "wrong-key"}, "PUT"))
+            self.assertIn("only the key", self.fails(400, "scholar_key", {"key": "two words here"}, "PUT"))
+            self.assertEqual((f.exists(), self.call("scholar_key")), (False, {"set": False}))
+            self.assertEqual(self.call("scholar_key", {"key": f" {good} "}, "PUT"), {"set": True})
+            if os.name != "nt":
+                self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+            sent.clear()
+            self.call("related?key=" + k)
+            self.assertEqual(set(sent), {good})
+            self.assertNotIn(good, json.dumps(self.call("state")) + json.dumps(self.call("scholar_key")))
+            self.assertNotIn(f, list(self.d.backups.items()))
+            f.write_text("expired-key\n")
+            related.KEY = self.d.scholar_key()
+            self.assertIn("Settings", self.fails(400, f"related?key={k}&again=1"))  # it says so, and doesn't call it busy
+            self.assertIn("Settings", self.fails(400, "written", {"last": "Li", "first": "Bo", "keys": [k]}))
+            self.assertEqual(self.call("scholar_key", {"key": ""}, "PUT"), {"set": False})
+            self.assertFalse(f.exists())
+        finally:
+            related.KEY, related.PACE = "", pace
+
     def test_the_list_of_people(self):
         people = lambda: self.call("state")["people"]
         ids = self.call("people", {"people": [{"last": "Zhou", "first": "Bo"}, {"last": "Peña  Queralta", "first": "J."}]})["ids"]

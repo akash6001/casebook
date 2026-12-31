@@ -30,6 +30,19 @@ const drawBackups = guard(async () => {
     }));
   });
 });
+const drawKey = guard(async () => {
+  const { set } = await api('scholar_key'), el = $('#sk'); if (!el) return;
+  const site = '<a href="https://www.semanticscholar.org/product/api#api-key" target="_blank" rel="noopener noreferrer">Ask for a free key</a>';
+  el.innerHTML = set ? row('Your key', 'Semantic Scholar accepted it. Your lookups no longer share a limit with everyone else.', '<span class="btns"><button class="btn" data-new>Replace</button><button class="btn" data-off>Remove</button></span>')
+    : row('Your own key', `Optional. Without one, everybody shares one limit and lookups often fail. ${site} on their site, then paste it here.`, '<button class="btn" data-new>Add a key</button>');
+  $('[data-new]', el).addEventListener('click', () => {
+    const d = dialog('Semantic Scholar key', '<label class="f" for="skv" style="margin-top:0">Your key</label><input class="inp" id="skv" type="password" style="width:100%" autocomplete="off" spellcheck="false"><p class="sub" style="margin:10px 0 0">It stays on this computer, is sent only to Semantic Scholar, and isn\'t in your backups.</p>', '<button class="btn pri" data-ok disabled>Save</button>');
+    const f = $('#skv', d), ok = $('[data-ok]', d), check = () => { ok.disabled = !f.value.trim(); };
+    const save = guard(async () => { if (ok.disabled) return; ok.disabled = true; ok.textContent = 'Checking…'; try { await api('scholar_key', { key: f.value }, 'PUT'); d.close(); toast('Key saved'); drawKey(); } finally { ok.textContent = 'Save'; check(); } });
+    f.addEventListener('input', check); ok.addEventListener('click', save); f.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }); f.focus();
+  });
+  $('[data-off]', el)?.addEventListener('click', guard(async () => { await api('scholar_key', { key: '' }, 'PUT'); toast('Key removed'); drawKey(); }));
+});
 export function viewSettings() {
   setMain(`<h1>Settings</h1>
     <section class="card set"><h3>Reading timer</h3>${row('<label for="settle">Start after</label>', 'Time on one page. Selecting text, writing or asking starts it right away.', `<select class="inp" id="settle">${opts([15, 30, 60, 120], settleTime(), span)}</select>`)}
@@ -37,9 +50,10 @@ export function viewSettings() {
     <section class="card set"><h3>Keyboard shortcuts</h3>${KEYS}</section>
     <section class="card set"><h3>Your files</h3>${row('Folder', `<code>${esc(S.root)}</code>`, '<button class="btn" id="cp">Copy path</button>')}
       ${row('Robotics hub', 'Copy papers from it, with their PDFs, highlights and notes.', '<button class="btn" id="hb">Choose papers</button>')}</section>
+    <section class="card set"><h3>Semantic Scholar</h3><div id="sk"><p class="sub">Looking…</p></div></section>
     <section class="card set"><h3>Backups</h3><div id="baks"><p class="sub">Looking…</p></div></section>
     <section class="card set"><h3>Reset</h3>${row('All papers and books', 'You choose what to clear, such as reading time or highlights. To reset one, open it and use its … menu.', '<button class="btn danger" id="rp">Reset all</button>')}</section>`);
   $('#settle').addEventListener('change', e => setSettle(e.target.value)); $('#idle').addEventListener('change', e => setIdle(e.target.value));
   $('#cp').addEventListener('click', () => copy(S.root)); $('#hb').addEventListener('click', () => hubBox()); $('#rp').addEventListener('click', resetAll);
-  drawBackups();
+  drawBackups(); drawKey();
 }

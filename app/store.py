@@ -249,6 +249,33 @@ class Casebook:
         (self.root / ".cache" / "words").mkdir(parents=True, exist_ok=True)
         self.convert_concepts()
         self.gather_code()
+        related.KEY = self.scholar_key()
+
+    # ----- the person's own Semantic Scholar key.  It isn't in FOLDERS, so no backup holds it -----
+    def scholar_key(self) -> str:
+        try:
+            return (self.root / "semantic-scholar-key.txt").read_text(encoding="utf-8").strip()
+        except (OSError, ValueError):
+            return ""
+
+    def set_scholar_key(self, key: str):
+        """Keep a key once Semantic Scholar has accepted it, or remove it when it's empty."""
+        key, f = str(key or "").strip(), self.root / "semantic-scholar-key.txt"
+        if key:
+            if not re.fullmatch(r"[\x21-\x7e]{8,200}", key):
+                raise ValueError("That doesn't look like a key. Paste only the key itself.")
+            try:
+                related.check_key(key)
+            except OSError:
+                raise ValueError("Semantic Scholar couldn't be reached to check the key, so it wasn't saved. Try again in a minute.")
+            self.write(f, key + "\n")
+            try:
+                f.chmod(0o600)  # nobody else on this computer needs it
+            except OSError:
+                pass
+        else:
+            f.unlink(missing_ok=True)
+        related.KEY = key
 
     # ----- files -----
     def write(self, p: Path, text: str):
@@ -496,6 +523,8 @@ class Casebook:
                 out = {**related.publications([self.paper(k)["meta"] for k in keys], last, first), "of": keys}
                 if out["found"]:
                     self.dump(f, out)
+            except related.BadKey:
+                raise
             except (related.Busy, OSError, ValueError):
                 try:
                     out = related.on_arxiv(last, first)
