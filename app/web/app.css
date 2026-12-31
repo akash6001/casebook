@@ -352,7 +352,7 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .gterm{display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr) auto;gap:4px 22px;padding:12px 0;align-items:start}.gterm+.gterm{border-top:1px solid var(--line)}
 .gname b{display:block;font-size:16px;overflow-wrap:anywhere}.gname .sub{display:block}.gmean .md{font-size:15px}.gmean .md>:first-child{margin-top:0}.gmean .md>:last-child{margin-bottom:4px}
 @media (max-width:700px){.gterm{grid-template-columns:minmax(0,1fr) auto}.gmean{grid-column:1;grid-row:2}}
-.selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}
+.selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}.selpop:has(.def+.def+.def){max-height:min(420px,60vh);overflow:auto}
 @media (min-width:1101px){body.reading main{padding-bottom:0}body.reading.trailing main{padding-bottom:68px}} /* a paper fills the window exactly */
 .hiddenCanvasElement{display:none;position:absolute;width:0;height:0} /* the PDF reader's own scratch space */
 @media (max-height:785px) and (min-width:861px){.navlink{padding-block:5px}.rail-foot{padding-top:4px}#nav{padding-bottom:12px}}

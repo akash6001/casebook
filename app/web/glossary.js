@@ -2,8 +2,14 @@
 import { $, $$, S, ICON, api, dialog, esc, guard, md, menu, paperUrl, plural, refresh, setMain, sharedHead, short, sure, toast, today, wireMd } from './ui.js';
 
 const same = s => String(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().toLowerCase() || String(s).trim().toLowerCase();
-/** The term called this, or that has it as its other name. "RSSIs" finds "RSSI". */
-export const findTerm = s => { const k = same(s), one = k.replace(/s$/, ''); return !k ? null : S.terms.find(t => same(t.title) === k) || S.terms.find(t => t.aka && same(t.aka) === k) || (one.length > 1 && S.terms.find(t => same(t.title) === one)) || null; };
+const one = s => same(s).replace(/s$/, '');
+/** Every meaning of this: the terms called it, or that have it as their other name. "RSSIs" finds "RSSI". Those met in this paper come first. */
+export const findTerms = (s, paper = '') => {
+  const k = same(s); if (!k) return []; let l = S.terms.filter(t => same(t.title) === k || same(t.aka) === k); if (!l.length && one(s).length > 1) l = S.terms.filter(t => same(t.title) === one(s));
+  const mine = t => !!paper && t.paper === paper; return l.sort((a, b) => mine(b) - mine(a));
+};
+/** What another meaning of this is called: "RSSI", also when "RSSIs" was selected. */
+export const termName = s => (S.terms.find(t => same(t.title) === same(s)) || S.terms.find(t => same(t.title) === one(s)))?.title || s;
 export const termUrl = id => '#/glossary?term=' + encodeURIComponent(id);
 const from = t => { const p = S.paper.get(t.paper); return p ? `<a href="${paperUrl(p.id, t.page, t.y)}">${esc(short(p.meta.title, 60))}${t.page ? ', p. ' + t.page : ''}</a>` : ''; };
 
@@ -16,9 +22,14 @@ export function termBox({ term = null, title = '', spot = {}, done } = {}) {
     <label class="f" for="gm">What it means</label><textarea class="big" id="gm" style="min-height:110px" placeholder="In your own words"></textarea>
     ${p ? `<p class="sub" style="margin:10px 0 0">From ${esc(short(p.meta.title, 80))}${(term || spot).page ? ', p. ' + (term || spot).page : ''}</p>` : ''}`, '<button class="btn pri" data-ok>Save</button>');
   const gt = $('#gt', d), ga = $('#ga', d), gm = $('#gm', d), ok = $('[data-ok]', d); gt.value = term ? term.title : title; ga.value = term ? term.aka : aka; gm.value = term ? term.text : '';
-  const check = () => { const o = S.terms.find(t => t !== term && t.id !== term?.id && same(t.title) === same(gt.value)); ok.disabled = !gt.value.trim() || !!o; $('#gh', d).innerHTML = o ? `<p class="sub" style="margin:6px 0 0">Already in your glossary. <a href="${termUrl(o.id)}">Open it</a></p>` : ''; };
-  gt.addEventListener('input', check); check(); (gt.value ? gm : gt).focus();
-  if (!term && spot.paper && gt.value && !ga.value) api(`stands-for?key=${encodeURIComponent(spot.paper)}&term=${encodeURIComponent(gt.value)}`).then(r => { if (r.text && !ga.value && ga.isConnected) ga.value = r.text; }).catch(() => {});
+  // the same term again is another meaning, once it says what it stands for
+  const check = () => {
+    const l = S.terms.filter(t => t.id !== term?.id && same(t.title) === same(gt.value)), twin = l.find(t => same(t.aka) === same(ga.value)) || (!term && !ga.value.trim() && l[0]);
+    ok.disabled = !gt.value.trim() || !!twin; const names = l.map(t => `<a href="${termUrl(t.id)}">${esc(t.aka || t.title)}</a>`).join(', ');
+    $('#gh', d).innerHTML = twin ? `<p class="sub" style="margin:6px 0 0">Already in your glossary: ${names}. For another meaning, fill in what it stands for.</p>` : l.length ? `<p class="sub" style="margin:6px 0 0">Another meaning, beside ${names}.</p>` : '';
+  };
+  gt.addEventListener('input', check); ga.addEventListener('input', check); check(); (gt.value ? gm : gt).focus();
+  if (!term && spot.paper && gt.value && !ga.value) api(`stands-for?key=${encodeURIComponent(spot.paper)}&term=${encodeURIComponent(gt.value)}`).then(r => { if (r.text && !ga.value && ga.isConnected) { ga.value = r.text; check(); } }).catch(() => {});
   const save = guard(async () => {
     if (ok.disabled) return;
     const b = { title: gt.value, aka: ga.value, text: gm.value }, r = await (term ? api('term', { ...b, id: term.id, base: term.text }, 'PUT') : api('term', { ...b, ...spot, date: today() }));
@@ -41,9 +52,9 @@ export function viewGlossary(params) {
     $('#gc').textContent = l.length === S.terms.length ? plural(l.length, 'term') : `${l.length} of ${S.terms.length}`;
     $('#gl').innerHTML = l.map(t => { const c = letter(t), head = c !== last ? `${last ? '</div>' : ''}<h2 class="sec gletter">${c}</h2><div class="card gls">` : ''; last = c;
       return `${head}<div class="gterm" id="term-${esc(t.id)}"><div class="gname"><b>${esc(t.title)}</b>${t.aka ? `<span class="sub">${esc(t.aka)}</span>` : ''}</div><div class="gmean">${t.text ? `<div class="md">${md(t.text)}</div>` : `<button class="link" data-ed="${esc(t.id)}">Add what it means</button>`}${from(t) ? `<div class="sub">${from(t)}</div>` : ''}</div>${menu(ICON.more, `<button data-ed="${esc(t.id)}">Edit</button><button data-rm="${esc(t.id)}" class="danger">Delete</button>`, 'right')}</div>`; }).join('') + (l.length ? '</div>' : '<p class="sub">Nothing matches.</p>');
-    wireMd($('#gl')); $$('.gterm details.menu summary', el).forEach(s => s.setAttribute('aria-label', 'More for ' + $('.gname b', s.closest('.gterm')).textContent));
+    wireMd($('#gl')); $$('.gterm details.menu summary', el).forEach(s => s.setAttribute('aria-label', 'More for ' + $$('.gname > *', s.closest('.gterm')).map(x => x.textContent).join(', ')));
     $$('[data-ed]', el).forEach(b => b.addEventListener('click', () => termBox({ term: S.term.get(b.dataset.ed), done: draw })));
-    $$('[data-rm]', el).forEach(b => b.addEventListener('click', guard(async () => { const t = S.term.get(b.dataset.rm); if (!await sure(`Delete “${short(t.title, 60)}”?`, 'You can still get it back from the .trash folder.', 'Delete')) return; await api('item?kind=term&id=' + encodeURIComponent(t.id), undefined, 'DELETE'); await refresh(); toast('Deleted'); S.terms.length ? draw() : viewGlossary(new URLSearchParams()); })));
+    $$('[data-rm]', el).forEach(b => b.addEventListener('click', guard(async () => { const t = S.term.get(b.dataset.rm); if (!await sure(`Delete “${short(t.title + (t.aka ? `, ${t.aka}` : ''), 80)}”?`, 'You can still get it back from the .trash folder.', 'Delete')) return; await api('item?kind=term&id=' + encodeURIComponent(t.id), undefined, 'DELETE'); await refresh(); toast('Deleted'); S.terms.length ? draw() : viewGlossary(new URLSearchParams()); })));
     const at = show && document.getElementById('term-' + show); show = ''; if (at) { at.classList.add('here'); at.scrollIntoView({ block: 'center' }); }
   };
   $('#gf').addEventListener('input', draw); $('#gp').addEventListener('change', draw); draw();
