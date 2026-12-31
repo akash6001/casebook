@@ -352,7 +352,7 @@ button.clock{background:none;cursor:pointer;min-height:26px}button.clock:hover{b
 .gterm{display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr) auto;gap:4px 22px;padding:12px 0;align-items:start}.gterm+.gterm{border-top:1px solid var(--line)}
 .gname b{display:block;font-size:16px;overflow-wrap:anywhere}.gname .sub{display:block}.gmean .md{font-size:15px}.gmean .md>:first-child{margin-top:0}.gmean .md>:last-child{margin-bottom:4px}
 @media (max-width:700px){.gterm{grid-template-columns:minmax(0,1fr) auto}.gmean{grid-column:1;grid-row:2}}
-.selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}
+.selpop{flex-wrap:wrap;max-width:min(540px,calc(100vw - 16px))}.selpop .def{flex:0 0 100%;border-top:1px solid var(--line);margin-top:4px;padding:8px 6px 4px;font-size:14px;line-height:1.45}.selpop .def p{margin:2px 0 4px}.selpop:has(.def+.def+.def){max-height:min(420px,60vh);overflow:auto}
 @media (min-width:1101px){body.reading main{padding-bottom:0}body.reading.trailing main{padding-bottom:68px}} /* a paper fills the window exactly */
 .hiddenCanvasElement{display:none;position:absolute;width:0;height:0} /* the PDF reader's own scratch space */
 @media (max-height:785px) and (min-width:861px){.navlink{padding-block:5px}.rail-foot{padding-top:4px}#nav{padding-bottom:12px}}
@@ -436,3 +436,17 @@ html:has(body.trailing){scroll-padding-bottom:90px}
 /* people: laid out like the glossary */
 .pubs{list-style:none;margin:0 0 6px;padding:0;font-size:15px}.pubs li+li{margin-top:5px}.pubs a{text-decoration:none;font-weight:600}.pubs a:hover{text-decoration:underline}.person .gmean{grid-column:2/-1}.person .rest>p{margin:4px 0}
 @media (max-width:700px){.person .gmean{grid-column:1/-1}}
+/* the detective on the homepage: he stands on the first card */
+.homehead{display:flex;align-items:flex-end;gap:12px}.homehead h1{flex:1;margin-bottom:14px}.bot{position:relative;flex:none;margin:-14px 14px -4px 0}.homehead+*{margin-top:0}
+.robot{display:block;border:0;background:none;padding:0;cursor:pointer;border-radius:16px}.robot svg{display:block;overflow:visible}
+.robot .head{transform-origin:62px 88px;transform:rotate(var(--tilt,0deg));transition:transform .18s ease-out}.robot .pupil{transition:transform .08s ease-out}
+.robot .eye{transform-box:fill-box;transform-origin:center;animation:blink 5.5s infinite}.robot.nap .eye{animation:none;transform:scaleY(.12)}
+.robot .smoke circle{opacity:0;transform-box:fill-box;transform-origin:center}.robot .lens{transform-origin:88px 96px;transition:transform .25s}.robot:hover .lens{transform:rotate(-9deg)}
+.robot.hop .all{animation:hop .5s ease-out}.robot.hop .smoke circle{animation:puff 1.8s ease-out}.robot.hop .smoke circle:nth-child(2){animation-delay:.2s}.robot.hop .smoke circle:nth-child(3){animation-delay:.4s}
+.says{position:absolute;right:calc(100% + 12px);bottom:38px;width:max-content;max-width:min(270px,44vw);background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:7px 12px;font-size:14.5px;line-height:1.4;z-index:2}.says[hidden]{display:none}
+.says::after{content:"";position:absolute;right:-6px;bottom:12px;width:10px;height:10px;background:inherit;border:1px solid var(--edge);border-width:1px 1px 0 0;transform:rotate(45deg)}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.1)}}
+@keyframes hop{0%,100%{transform:none}35%{transform:translateY(-10px)}70%{transform:translateY(0)}84%{transform:translateY(-3px)}}
+@keyframes puff{0%{opacity:0;transform:translateY(6px) scale(.5)}30%{opacity:.6}100%{opacity:0;transform:translateY(-16px) scale(1.5)}}
+@media (prefers-reduced-motion:reduce){.robot *,.robot.hop .all,.robot.hop .smoke circle{animation:none!important;transition:none!important}}
+@media (max-width:700px){.says{bottom:54px;max-width:50vw;font-size:13px;padding:5px 10px}}
