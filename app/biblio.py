@@ -40,14 +40,30 @@ def detect_identifier(s: str):
     return None, None
 
 
+ATOM = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
+
+
 def arxiv_lookup(aid: str):
     base = re.sub(r"v\d+$", "", aid)
-    xml = _get("https://export.arxiv.org/api/query?id_list=" + urllib.parse.quote(aid))
-    ns = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
-    root = ET.fromstring(xml)
-    e = root.find("a:entry", ns)
-    if e is None or e.find("a:title", ns) is None:
+    e = ET.fromstring(_get("https://export.arxiv.org/api/query?id_list=" + urllib.parse.quote(aid))).find("a:entry", ATOM)
+    if e is None or e.find("a:title", ATOM) is None:
         raise ValueError(f"arXiv has no entry for {aid}")
+    return _arxiv_entry(e, base, aid)
+
+
+def arxiv_author(last: str, initial: str) -> list:
+    """The papers there by people with this last name and initial, the newest first."""
+    who = "_".join(re.findall(r"[a-z0-9]+", f"{last} {initial}".lower()))
+    q = urllib.parse.urlencode({"search_query": "au:" + who, "max_results": 200, "sortBy": "submittedDate", "sortOrder": "descending"})
+    out = []
+    for e in ET.fromstring(_get("https://export.arxiv.org/api/query?" + q)).findall("a:entry", ATOM):
+        if m := re.search(r"/abs/(.+?)(v\d+)?$", e.findtext("a:id", "", ATOM).strip()):
+            out.append(_arxiv_entry(e, m.group(1), m.group(1)))
+    return out
+
+
+def _arxiv_entry(e, base: str, aid: str) -> dict:
+    ns = ATOM
     title = re.sub(r"\s+", " ", e.findtext("a:title", "", ns)).strip()
     if title.lower() == "error":
         raise ValueError(f"arXiv has no entry for {aid}")

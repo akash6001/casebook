@@ -26,7 +26,7 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | A standard way to keep what AI explains | Paste a note and it's filed under the right paper, question or tag. The AI's words are pink and yours are green. |
 | AI help ready to use | **AI prompts** fills in messages with your papers, for any AI chat. You can edit them and add your own. |
 | To know what to learn first | Mark a tag as a **prerequisite**, and **Tags** lists what comes up most. |
-| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos, code, a glossary and the people behind your papers, and one search covers all of it. |
+| Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos, code, a glossary and the people you follow, and one search covers all of it. |
 | To see what I wrote on a paper | **Notes** shows your own notes, then every highlight in page order. A #tag in a note goes on the paper with a click. |
 | To see how long I spend reading | **Statistics** shows time per day, per paper and on detours. |
 
@@ -86,7 +86,7 @@ Open a paper's **Related** tab to see the papers around it, from [Semantic Schol
 - **What comes first:** papers you already have, then each **Key citation**, which Semantic Scholar thinks shaped the citing paper most, then the most cited. **Similar** puts yours first too and otherwise keeps Semantic Scholar's order.
 - **Next time:** the lists are saved once all three have loaded, so they open straight away, even offline. Choose **Look again** for newer ones.
 
-**If it doesn't load,** Semantic Scholar is probably busy, since everyone without a key shares one limit. Wait a minute and press **Try again**. **If it can't find the paper,** add its arXiv ID or DOI under **Edit details**.
+**If it doesn't load,** Semantic Scholar is probably busy, since everyone without a key shares one limit. Casebook keeps trying for about 15 seconds. After that, wait a minute and press **Try again**. **If it can't find the paper,** add its arXiv ID or DOI under **Edit details**.
 
 ## Shortcuts
 
@@ -117,7 +117,7 @@ Zotero and Gemini Notebook are here because they are the well-known choices, one
 
 - Your papers and notes stay on your computer, as plain files in `~/CasebookFiles`. Pick another folder with `python3 casebook.py --data <folder>`.
 - It backs that folder up once a day while it runs, if anything changed, and keeps the last 7 in `~/CasebookBackups`. **Settings** lets you pick another place, such as iCloud Drive, and restore a backup.
-- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab or for new papers when you press **Find new papers**, and to get a video's title from YouTube when you add one.
+- It goes online only to look up citations on arXiv and Crossref, to download arXiv PDFs, to ask Semantic Scholar for related papers when you open that tab for new papers when you press **Find new papers** or for what someone wrote when you press **Find their other papers** (it asks arXiv if Semantic Scholar is busy), and to get a video's title from YouTube when you add one.
 - It never runs the files you keep under Code.
 - It reads each PDF in the background when you add it, so search covers all of them while the app is open. A scanned PDF has no text to search.
 

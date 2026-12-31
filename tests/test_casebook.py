@@ -926,16 +926,49 @@ class Related(AppCase):
     def test_people(self):
         k, here = self.paper(title="Flying small robots", arxiv="2309.09000", authors=["Peña Queralta, J.", "Li, Ming"]), self.paper(title="One That Is Here")
         work = lambda i, title, n: {"paperId": i, "title": title, "year": 2020, "authors": [{"name": "Jorge Peña Queralta"}], "externalIds": {}, "citationCount": n}
-        self.web = {"paper/me?": {"authors": [{"authorId": "7", "name": "Jorge Pena Queralta"}, {"authorId": "8", "name": "Mei Li"}, {"authorId": "9", "name": "Ming Li"}, {"authorId": None, "name": "M. Li"}]},
-                    "author/7/papers": {"data": [work("a", "Seldom cited paper", 2), work("b", "Often cited paper", 90), work("b2", "Often Cited Paper", 1), work("c", "One that is here", 5), {"title": None}]}, "author/9/papers": {"data": []}, **self.web}
-        ask = lambda last, first, keys=(k,): self.call("person", {"last": last, "first": first, "keys": list(keys)})
+        self.web["paper/ARXIV:2309.09000?"]["authors"] = [{"authorId": "7", "name": "Jorge Pena Queralta"}, {"authorId": "8", "name": "Mei Li"}, {"authorId": "9", "name": "Ming Li"}, {"authorId": None, "name": "M. Li"}]
+        self.web = {"author/7/papers": {"data": [work("a", "Seldom cited paper", 2), work("b", "Often cited paper", 90), work("b2", "Often Cited Paper", 1), work("c", "One that is here", 5), {"title": None}]}, "author/9/papers": {"data": []}, **self.web}
+        ask = lambda last, first, keys=(k,): self.call("written", {"last": last, "first": first, "keys": list(keys)})
         r = ask("Peña Queralta", "J.")
         self.assertEqual((r["id"], [(x["title"], x["count"], x["have"]) for x in r["list"]]), ("7", [("Often cited paper", 90, ""), ("One that is here", 5, here), ("Seldom cited paper", 2, "")]))
         n = len(self.asked)
         self.assertEqual((ask("Peña Queralta", "J.")["list"], len(self.asked)), (r["list"], n))  # kept
         self.assertEqual((ask("Li", "Ming")["id"], ask("Li", "M.")["found"], ask("Li", "Bo")["found"]), ("9", False, False))  # two could be M. Li
         self.busy = 99
-        self.assertIn("Try again", self.fails(400, "person", {"last": "Li", "first": "Bo", "keys": [k]}))
+        self.assertIn("Try again", self.fails(400, "written", {"last": "Li", "first": "Bo", "keys": [k]}))
+
+    def test_people_when_it_is_busy_or_has_none_of_their_papers(self):
+        k = self.paper(title="Not on Semantic Scholar", authors=["Peña, Ada B."])
+        work = lambda i, title: {"paperId": i, "title": title, "year": 2020, "authors": [], "externalIds": {}, "citationCount": 1}
+        self.web = {"author/search": {"data": [{"authorId": "4", "name": "Ada Pena", "paperCount": 50}, {"authorId": "5", "name": "A. Pena", "paperCount": 900}, {"authorId": "6", "name": "Ada B. Pena", "paperCount": 2}]}, "author/4/papers": {"data": [work("a", "By her")]}}
+        ask = lambda first="Ada B.", keys=(k,): self.call("written", {"last": "Peña", "first": first, "keys": list(keys)})
+        self.assertEqual((ask()["id"], ask("Ada", ())["id"], ask("A.", ())["found"]), ("4", "4", False))
+        entry = lambda i, title, *who: f"<entry><id>http://arxiv.org/abs/{i}</id><title>{title}</title><published>2024-01-01T00:00:00Z</published>" + "".join(f"<author><name>{w}</name></author>" for w in who) + "</entry>"
+        plain = biblio._get
+        def get(url, *a, **kw):
+            if "export.arxiv.org" not in url:
+                return plain(url, *a, **kw)
+            self.url = url
+            return ('<feed xmlns="http://www.w3.org/2005/Atom">' + entry("2401.00001v2", "Hers  too", "Ada Pe\u00f1a", "Bo Li") + entry("2401.00002v1", "By Anna", "Anna Pena") + "</feed>").encode()
+        biblio._get = get
+        self.busy = 99
+        r = ask("Ada C.")
+        self.assertEqual((r["from"], [(x["title"], x["arxiv"], x["authors"][0]) for x in r["list"]]), ("arxiv", [("Hers too", "2401.00001", "Pe\u00f1a, Ada")]))
+        self.assertIn("au%3Apena_a&", self.url)
+        self.assertIn("Try again", self.fails(400, "written", {"last": "Peña", "first": "A.", "keys": [k]}))  # an initial isn't enough there
+        self.busy = 0
+        self.assertEqual(ask("Ada C.")["id"], "4")  # what arXiv said wasn't kept
+
+    def test_the_list_of_people(self):
+        people = lambda: self.call("state")["people"]
+        ids = self.call("people", {"people": [{"last": "Zhou", "first": "Bo"}, {"last": "Peña  Queralta", "first": "J."}]})["ids"]
+        self.assertEqual([(x["last"], x["first"], x["star"]) for x in people()], [("Peña Queralta", "J.", False), ("Zhou", "Bo", False)])
+        self.assertEqual(self.call("people", {"people": [{"last": "pena queralta", "first": "j."}]})["ids"], [ids[1]])  # not twice
+        self.call("person", {"id": ids[0], "star": True}, "PUT")
+        self.assertEqual([x["star"] for x in people()], [False, True])
+        self.call("item?kind=person&id=" + ids[0], method="DELETE")
+        self.assertEqual([x["id"] for x in people()], [ids[1]])
+        self.assertIn("name", self.fails(400, "people", {"people": [{"last": " ", "first": "Bo"}]}))
 
     def test_when_it_does_not_answer(self):
         k = self.paper(title="Flying small robots")
