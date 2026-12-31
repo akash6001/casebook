@@ -51,6 +51,11 @@ try {
   const bare = await (await fetch(BASE + '/api/paper', { method: 'POST', body: JSON.stringify({ meta: { title: 'Walls Without a Map', authors: ['Sample, A.'], year: 2001 } }) })).json(), t2 = await b.newPage(); await t2.setContent('<h1 style="font-size:30px">Walls Without a Map</h1><p>Short.</p>'); const pdf2 = await t2.pdf(); await t2.close();
   await at('#/paper/' + bare.key); await p.click('#addm'); await p.setInputFiles('#af', { name: 'map.pdf', mimeType: 'application/pdf', buffer: pdf2 }); await p.waitForSelector('#res .ok'); await p.click('dialog [data-x]'); ok(await p.waitForSelector('.pg canvas', { timeout: 8000 }).catch(() => null), 'a missing PDF from the Add box shows on its paper');
 
+  // the detective on Home
+  await at('#/home'); const eyes = () => p.evaluate(() => { const m = new DOMMatrix(getComputedStyle(document.querySelector('.robot .pupil')).transform); return [m.e, m.f]; }); await p.mouse.move(300, 800); await wait(400); const [ax, ay] = await eyes(); await p.mouse.move(1290, 5); await wait(400); const [bx, by] = await eyes();
+  ok(ax < -1 && ay > 1 && bx > 1 && by < -1, `its eyes follow the pointer: ${[ax, ay, bx, by].map(n => n.toFixed(1))}`); const line = async () => { await p.click('.robot'); return p.innerText('.says'); }, one1 = await line(); ok(/open case/.test(one1) && await line() !== one1, 'and it says something else each time: ' + one1);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/robot.png' });
+
   await fetch(BASE + '/api/shutdown', { method: 'POST', body: '{}' }); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'quitting from the Dock or taskbar stops the app');
 
   await p.close(); app = start(); const again = end(app); await up();
