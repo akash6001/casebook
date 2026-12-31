@@ -365,10 +365,17 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
-        def post_person(self, b, q):
+        def post_people(self, b, q):
+            self.ok({"ids": casebook.add_people(b.get("people") or [])})
+
+        def put_person(self, b, q):
+            casebook.edit("person", casebook.check_id(b.get("id")), {"star": "yes" if b.get("star") else ""})
+            self.ok()
+
+        def post_written(self, b, q):
             """Asks Semantic Scholar, so it is only called when the person presses the button."""
             try:
-                self.ok(casebook.person(str(b.get("last") or ""), str(b.get("first") or ""), [str(k) for k in b.get("keys") or []]))
+                self.ok(casebook.written(str(b.get("last") or ""), str(b.get("first") or ""), [str(k) for k in b.get("keys") or []]))
             except (related.Busy, OSError, json.JSONDecodeError):
                 raise ValueError("Semantic Scholar didn't answer. It may be busy, or you may be offline. Try again in a minute.")
 
@@ -416,7 +423,7 @@ def make_handler(casebook: Casebook, tabs: Tabs):
             self.reply(out.encode(), "text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="papers.bib"'} if q.get("download") else None)
 
         def delete_item(self, b, q):
-            if q.get("kind") not in ("paper", "question", "note", "term", "skill", "video", "code"):
+            if q.get("kind") not in ("paper", "question", "note", "term", "skill", "video", "code", "person"):
                 raise ValueError("unknown kind")
             self.ok({"trash": str(casebook.trash(q["kind"], q["id"]))})
 

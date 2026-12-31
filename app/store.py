@@ -9,6 +9,7 @@ read, searched, backed up and edited without this app:
   questions/<id>.md            a question (detour), where it came from, your answer
   tags/<id>.md                 your note on a tag, and whether you know it already
   terms/<id>.md                a word or abbreviation, what it means and where you met it
+  people/<id>.md               someone you follow: their name, and whether they have a star
   claude-notes/<id>.md         a pasted AI note: its words, then your own words
   skills/<id>.md               an AI prompt you wrote, changed or hid
   videos/<id>.md               a YouTube link, its category and your note
@@ -236,7 +237,7 @@ def data_folder(home=None) -> Path:
 
 
 class Casebook:
-    FOLDERS = ("papers", "questions", "tags", "terms", "claude-notes", "skills", "videos", "code", "reading")
+    FOLDERS = ("papers", "questions", "tags", "terms", "people", "claude-notes", "skills", "videos", "code", "reading")
 
     def __init__(self, root: Path):
         self.root = Path(root).expanduser().resolve()
@@ -287,7 +288,8 @@ class Casebook:
         return {"paper": self.root / "papers" / i / "paper.md", "question": self.root / "questions" / f"{i}.md",
                 "tag": self.root / "tags" / f"{i}.md", "note": self.root / "claude-notes" / f"{i}.md",
                 "term": self.root / "terms" / f"{i}.md", "skill": self.root / "skills" / f"{i}.md",
-                "video": self.root / "videos" / f"{i}.md", "code": self.root / "code" / f"{i}.md"}[kind]
+                "video": self.root / "videos" / f"{i}.md", "code": self.root / "code" / f"{i}.md",
+                "person": self.root / "people" / f"{i}.md"}[kind]
 
     def need(self, kind, i) -> Path:
         p = self.path(kind, i)
@@ -458,16 +460,49 @@ class Casebook:
                 out[name] = sorted((x for x in l if x["have"] != key), key=lambda x: not x["have"])
         return out
 
-    def person(self, last: str, first: str, keys: list) -> dict:
-        """What one author wrote, from Semantic Scholar, with what is here marked.  Asked once, and kept."""
+    def people(self) -> list:
+        """The people that were added, by last name."""
+        out = []
+        for i in self.ids("person"):
+            m = self.read(self.path("person", i))[0]
+            out.append({"id": i, "last": str(m.get("last") or i), "first": str(m.get("first") or ""), "star": str(m.get("star") or "") == "yes"})
+        return sorted(out, key=lambda x: (fold(x["last"]), fold(x["first"])))
+
+    def add_people(self, names: list) -> list:
+        """Add people by name.  One who is here already is left as they are."""
+        line = lambda x, k: re.sub(r"\s+", " ", str(x.get(k) or "")).strip()[:120]
+        ids, names = [], [(line(x, "last"), line(x, "first")) for x in names if isinstance(x, dict)]
+        if not names or not all(last for last, _ in names):
+            raise ValueError("Write a name first.")
+        with self.lock:
+            here = {(fold(x["last"]), fold(x["first"])): x["id"] for x in self.people()}
+            for last, first in names:
+                k = (fold(last), fold(first))
+                if k not in here:
+                    here[k] = self.free_id("person", slugify(fold(f"{last} {first}"))[:50].strip("-"))
+                    self.write(self.path("person", here[k]), dump_md({"last": last, "first": first, "star": "", "created": time.strftime("%Y-%m-%d")}, "\n"))
+                ids.append(here[k])
+        return ids
+
+    def written(self, last: str, first: str, keys: list) -> dict:
+        """What one author wrote, from Semantic Scholar, with what is here marked.  Asked once, and kept.
+        When it doesn't answer, arXiv is asked, and that isn't kept."""
         keys = [k for k in keys if self.path("paper", self.check_id(k)).exists()][:3]
         name = hashlib.sha256(fold(f"{last}|{first}").encode()).hexdigest()[:20]
         f = self.root / ".cache" / "people" / f"{name}.json"
         out = self.json(f, {})
-        if not out.get("found") or not set(out.get("of") or []) & set(keys):
-            out = {**related.publications([self.paper(k)["meta"] for k in keys], last, first), "of": keys}
-            if out["found"]:
-                self.dump(f, out)
+        if not out.get("found") or (keys and not set(out.get("of") or []) & set(keys)):
+            try:
+                out = {**related.publications([self.paper(k)["meta"] for k in keys], last, first), "of": keys}
+                if out["found"]:
+                    self.dump(f, out)
+            except (related.Busy, OSError, ValueError):
+                try:
+                    out = related.on_arxiv(last, first)
+                except Exception:  # it doesn't answer either
+                    out = {}
+                if not out.get("found"):
+                    raise
         have = self.owned()
         return {**out, "list": [{**x, "have": have(x)} for x in out.get("list") or []]}
 
@@ -1327,6 +1362,7 @@ class Casebook:
                 "folders": self.folders(papers),
                 "videos": self.videos(), "codes": self.codes(),
                 "skills": [self.skill(i) for i in self.ids("skill")],
+                "people": self.people(),
                 "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: (fold(t["title"]), fold(t["aka"])))}
 
     @staticmethod

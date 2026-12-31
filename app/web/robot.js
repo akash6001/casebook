@@ -1,11 +1,10 @@
-// The detective on the homepage: a plain icon of a hat, two eyes and a cigar. The eyes follow the pointer, and it says something when clicked.
+// The detective on the homepage: a plain icon of a hat, two eyes and a collar, sitting on the first card. The eyes follow the pointer, and it says something when clicked.
 import { $, S, plural } from './ui.js';
 
-const ART = `<svg viewBox="4 5 56 52" width="70" height="65" aria-hidden="true" fill="currentColor">
-  <g class="hat"><path d="M17 28C17 17 23 10.500 32 10.500S47 17 47 28c4.800.800 9 3.500 11.500 7.800C50 36 45 32.500 32 32.500S14 36 5.500 35.800C8 31.500 12.200 28.800 17 28z"/><circle cx="32" cy="9" r="2"/>
-    <path class="seam" d="M17 28c4.500-1.300 9.500-2 15-2s10.500.700 15 2M22.500 26.800C23 19.500 26.500 14 32 10.500c5.500 3.500 9 9 9.500 16.300"/></g>
-  <g class="pupil"><circle class="eye" cx="25.500" cy="42" r="2.700"/><circle class="eye" cx="38.500" cy="42" r="2.700"/></g>
-  <path class="cigar" d="M31 52h12"/><circle class="ember" cx="46" cy="52" r="1.300"/><path class="smoke" d="M50.500 48c3-2-1.500-4.300 1.200-7.600"/></svg>`;
+const ART = `<svg viewBox="5 9 54 49" width="76" height="69" aria-hidden="true" fill="currentColor">
+  <g class="hat"><path d="M19 25c.5-7 2.500-13.500 6-14.500 2.500-.7 4.500 1.500 7 1.500s4.500-2.200 7-1.500c3.500 1 5.500 7.500 6 14.500z"/><path d="M6 29.500c7-3 16-4.500 26-4.500s19 1.500 26 4.500c-6 2.800-15 4-26 4S12 32.300 6 29.500z"/><path class="seam" d="M19.500 23.500c8-1.700 17-1.700 25 0"/></g>
+  <g class="pupil"><circle class="eye" cx="25.500" cy="40" r="2.700"/><circle class="eye" cx="38.500" cy="40" r="2.700"/></g>
+  <path d="M13 58l2.500-15L32 58zM51 58l-2.500-15L32 58z"/></svg>`;
 
 /** What it says, one line per click: what is open here first, then small talk. */
 function lines() {
@@ -22,7 +21,7 @@ export function robot(el) {
   const look = e => {
     if (!b.isConnected) { document.removeEventListener('pointermove', look); document.removeEventListener('pointerdown', look); clearTimeout(nap); return; }
     wake(); cancelAnimationFrame(next); next = requestAnimationFrame(() => {
-      const r = b.getBoundingClientRect(), x = e.clientX - (r.left + r.width * .5), y = e.clientY - (r.top + r.height * .71), d = Math.hypot(x, y) || 1, far = Math.min(1, d / 70);
+      const r = b.getBoundingClientRect(), x = e.clientX - (r.left + r.width * .5), y = e.clientY - (r.top + r.height * .63), d = Math.hypot(x, y) || 1, far = Math.min(1, d / 70);
       eyes.style.transform = `translate(${(x / d * far * 3).toFixed(2)}px,${(y / d * far * 2.4).toFixed(2)}px)`;
     });
   };

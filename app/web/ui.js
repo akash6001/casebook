@@ -72,7 +72,7 @@ export const ICON = {
   code: I('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), stats: I('<path d="M5 21V11M12 21V4M19 21v-7"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'),
   chat: I('<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'), compare: I('<path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.500 8h2M15.500 8h2M6.500 12h2M15.500 12h2"/>'), check: I('<path d="M12 3l8 3v6c0 4.500-3.300 7.700-8 9-4.700-1.300-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
   gear: I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
-  moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
+  moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), book: I('<path d="M12 6.500C10 5 7 4.500 3 4.500v14c4 0 7 .5 9 2 2-1.500 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.500v14"/>'), people: I('<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.3-4 2.800-6.500 6.500-6.500s6.200 2.500 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.200c2.100.900 3.300 2.900 3.500 5.800"/>'), star: I('<path d="M12 3.500l2.600 5.500 6 .800-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6-4.400-4.200 6-.800z"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
 };
 export const menu = (label, items, cls = '') => `<details class="menu ${cls}"><summary class="btn" aria-label="${label === ICON.more ? 'More' : ''}">${label}</summary><div class="pop">${items}</div></details>`;
 addEventListener('click', e => $$('details.menu[open]').forEach(m => { if (!m.contains(e.target) || (e.target.closest('.pop') && !m.classList.contains('stay'))) m.open = false; }));
@@ -221,15 +221,16 @@ document.addEventListener('keydown', e => { const s = !e.defaultPrevented && !e.
 
 /** Pages that share one entry in the side menu, each as a tab: [its address, its name, how many it holds]. */
 const SHARED = {
-  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['glossary', 'Glossary', () => S.terms.length], ['people', 'People'], ['prompts', 'AI prompts']],
+  Resources: [['books', 'Books', () => S.papers.filter(p => p.book).length], ['videos', 'Videos', () => S.videos.length], ['code', 'Code', () => S.codes.length], ['glossary', 'Glossary', () => S.terms.length], ['people', 'People', () => S.people.length], ['prompts', 'AI prompts']],
 };
 /** The page of these that was open last, on this computer. */
 export const lastTab = name => { const k = localStorage.getItem('casebook.tab.' + name); return (SHARED[name].find(([x]) => x === k) || SHARED[name][0])[0]; };
 export const sharedBy = k => Object.keys(SHARED).find(n => SHARED[n].some(([x]) => x === k));
 /** The top of such a page: the shared name, the buttons of the open tab, the tabs, and what this one is for. */
+const TAB = { books: 'book', videos: 'videos', code: 'code', glossary: 'glossary', people: 'people', prompts: 'chat' };
 export const sharedHead = (on, buttons, about) => {
   const name = sharedBy(on); localStorage.setItem('casebook.tab.' + name, on);
-  return `<div class="pagehead"><h1>${name}</h1>${buttons}</div><nav class="tabs" aria-label="${name}">${SHARED[name].map(([k, t, n]) => `<a href="#/${k}"${k === on ? ' aria-current="page"' : ''}>${t}${n?.() ? ` <span class="n">${n()}</span>` : ''}</a>`).join('')}</nav><p class="lede">${about}</p>`;
+  return `<div class="pagehead"><h1>${name}</h1>${buttons}</div><nav class="tabs" aria-label="${name}">${SHARED[name].map(([k, t, n]) => `<a href="#/${k}"${k === on ? ' aria-current="page"' : ''}>${ICON[TAB[k]] || ''}${t}${n?.() ? ` <span class="n">${n()}</span>` : ''}</a>`).join('')}</nav><p class="lede">${about}</p>`;
 };
 
 /** An editable row of tags. save(list) is called after each change. */

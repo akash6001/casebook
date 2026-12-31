@@ -1,7 +1,7 @@
 """What a paper cites, what cites it, papers like it, and papers on a question, from Semantic Scholar.  Standard library only.
 
-It needs no key.  People without one share a limit, so a request can be turned away for a moment: it is tried
-twice more, and what was found is kept in .cache/related/ so that opening the list again asks nothing.
+It needs no key.  People without one share a limit, so a request is often turned away for a moment: it is tried
+again for about 15 seconds, and what was found is kept in .cache/ so that opening the list again asks nothing.
 
 How a paper is cited comes with the lists themselves.  The one-line summaries take one request more, which is
 made after the lists are shown and kept, so that they never wait for it."""
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import random
 import re
 import threading
 import time
@@ -25,7 +26,7 @@ MOST = 1000  # the most it gives in one answer
 BATCH = 500  # the most papers it takes in one question
 VERSION = 2  # of a saved answer: 1 had no word on how a paper is cited
 WHY = {"background": "background", "methodology": "method", "method": "method", "result": "results", "results": "results"}
-WAITS = (2, 5)
+WAITS = (1, 2, 4, 8)
 LISTS = ("cites", "citedBy", "similar")
 _one = threading.Lock()  # one paper at a time, to be polite
 
@@ -43,9 +44,10 @@ def ask(path: str, body=None, **q):
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
-            if e.code != 429 or wait is None:
-                raise Busy() if e.code == 429 else e
-            time.sleep(wait)
+            busy = e.code == 429 or e.code >= 500
+            if not busy or wait is None:
+                raise Busy() if busy else e
+            time.sleep(wait * random.uniform(1, 1.3))  # so that several requests don't all come back at once
 
 
 def tidy(p) -> dict | None:
@@ -103,9 +105,9 @@ def summaries(r: dict) -> dict:
     return out
 
 
-def find(meta: dict) -> dict | None:
+def find(meta: dict, more="") -> dict | None:
     """The paper itself on Semantic Scholar: by its arXiv id or DOI, or else by its exact title."""
-    q = "title,citationCount,referenceCount"
+    q = "title,citationCount,referenceCount" + more
     arxiv, doi = re.sub(r"v\d+$", "", str(meta.get("arxiv") or "").strip()), str(meta.get("doi") or "").strip()
     if m := re.match(r"10\.48550/arxiv\.(.+)", doi, re.I):
         arxiv, doi = arxiv or m.group(1), ""
@@ -151,19 +153,52 @@ def _same_person(last: str, first: str, name: str) -> int:
 
 
 def publications(metas: list, last: str, first: str) -> dict:
-    """What a person wrote, the most cited first.  They are found through one of their papers, since many people share a name."""
+    """What a person wrote, the most cited first.  They are found through one of their papers, since many people share a name,
+    and by the name alone only when it has none of those papers."""
     with _one:
+        known, i = False, ""
         for meta in metas:
-            me = find(meta)
-            who = (ask("graph/v1/paper/" + urllib.parse.quote(me["paperId"]), fields="authors") or {}).get("authors") or [] if me else []
+            who = (find(meta, ",authors") or {}).get("authors") or []
+            known = known or bool(who)
             fit = [(s, a["authorId"]) for a in who if a.get("authorId") and (s := _same_person(last, first, str(a.get("name") or "")))]
             fit = [i for s, i in fit if s == max(fit)[0]]
-            if len(fit) != 1:
-                continue
-            got = ask(f"graph/v1/author/{urllib.parse.quote(fit[0])}/papers", fields=FIELDS, limit=MOST)
-            l = {biblio.norm_title(t["title"]): t for t in sorted(filter(None, map(tidy, (got or {}).get("data") or [])), key=lambda t: t["count"])}
-            return {"found": True, "id": fit[0], "at": time.strftime("%Y-%m-%dT%H:%M"), "list": sorted(l.values(), key=lambda t: -t["count"])}
-    return {"found": False}
+            if len(fit) == 1:
+                i = fit[0]
+                break
+        if not i and not known:
+            i = _by_name(last, first)
+        if not i:
+            return {"found": False}
+        got = ask(f"graph/v1/author/{urllib.parse.quote(i)}/papers", fields=FIELDS, limit=MOST)
+    l = {biblio.norm_title(t["title"]): t for t in sorted(filter(None, map(tidy, (got or {}).get("data") or [])), key=lambda t: t["count"])}
+    return {"found": True, "id": i, "at": time.strftime("%Y-%m-%dT%H:%M"), "list": sorted(l.values(), key=lambda t: -t["count"])}
+
+
+def _full(first: str) -> bool:
+    """More than an initial."""
+    return len((re.findall(r"[^\W_]+", first) or [""])[0]) > 1
+
+
+def _by_name(last: str, first: str) -> str:
+    """The one person there with this full name, or the one who wrote nearly everything under it.  Otherwise ''."""
+    if not _full(first):
+        return ""
+    got = (ask("graph/v1/author/search", query=f"{first} {last}".replace("-", " "), fields="name,paperCount", limit=100) or {}).get("data") or []
+    n = sorted(((int(a.get("paperCount") or 0), str(a["authorId"])) for a in got if a.get("authorId") and _same_person(last, first, str(a.get("name") or "")) == 2), reverse=True)
+    return n[0][1] if n and n[0][0] >= 5 * sum(c for c, _ in n[1:]) else ""
+
+
+def on_arxiv(last: str, first: str) -> dict:
+    """The same from arXiv, for when Semantic Scholar doesn't answer.  It knows names and not people, so it needs a full first name."""
+    ascii_ = lambda s: "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+    if not _full(first):
+        return {"found": False}
+    l = []
+    for x in biblio.arxiv_author(ascii_(last), ascii_(first)[:1]):
+        names = [" ".join(reversed(a.split(", ", 1))) for a in x["authors"]]
+        if any(_same_person(last, first, n) == 2 for n in names):
+            l.append({"id": "arxiv:" + x["arxiv"], "title": x["title"], "authors": x["authors"][:30], "year": x["year"], "venue": x["venue"], "doi": x["doi"], "arxiv": x["arxiv"], "count": 0})
+    return {"found": bool(l), "from": "arxiv", "at": time.strftime("%Y-%m-%dT%H:%M"), "list": l}
 
 
 def look_up(meta: dict) -> dict:

@@ -299,7 +299,7 @@ body.trailing .side1{max-height:calc(100vh - 100px)}
 .start{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin:18px 0 26px}
 .start .card{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.start .card p{margin:0 0 8px;flex:1}
 .start .drop{background:var(--panel);border-color:var(--edge);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px}
-.pagehead{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}.pagehead h1{margin:0;flex:1 1 280px}
+.pagehead{min-height:44px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}.pagehead h1{margin:0;flex:1 1 280px}
 .toast{background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-left:3px solid var(--acc);border-radius:6px;font-weight:500}
 @media (max-width:1100px){.paper,.paper.reading{grid-template-columns:1fr}.side1{position:static;max-height:none;overflow:visible}.reader{position:relative;top:0;height:85vh;grid-row:1}}
 @media (max-width:860px){body.reading .app{grid-template-columns:1fr}#trail,body.reading #trail{left:0}}
@@ -435,19 +435,18 @@ html:has(body.trailing){scroll-padding-bottom:90px}
 .md [data-ask]{margin-left:8px;vertical-align:1px}.md [data-ask=all]{margin:2px 0 8px}
 
 /* people: laid out like the glossary */
-.pubs{list-style:none;margin:0 0 6px;padding:0;font-size:15px}.pubs li+li{margin-top:5px}.pubs a{text-decoration:none;font-weight:600}.pubs a:hover{text-decoration:underline}.person .gmean{grid-column:2/-1}.person .rest>p{margin:4px 0}
-@media (max-width:700px){.person .gmean{grid-column:1/-1}}
-/* the detective on the homepage: a plain icon beside the title */
-.homehead{display:flex;align-items:flex-end;gap:12px}.homehead h1{flex:1;margin-bottom:14px}.bot{position:relative;flex:none;margin:-14px 14px 14px 0}.homehead+*{margin-top:0}
+.tabs a svg{width:18px;height:18px;flex:none;margin-right:7px;vertical-align:-3.500px}
+.pubs{list-style:none;margin:0 0 6px;padding:0;font-size:15px}.pubs li+li{margin-top:5px}.pubs a{text-decoration:none;font-weight:600}.pubs a:hover{text-decoration:underline}.pubs .pill{vertical-align:1px}.person .tools{display:flex;gap:6px}.star[aria-pressed=true]{color:var(--acc)}.star[aria-pressed=true] svg{fill:currentColor}.person .rest>p{margin:4px 0}
+.names{max-height:min(380px,48vh);overflow:auto;margin-top:10px}
+/* the detective on the homepage: a plain icon that sits on the first card */
+.homehead{display:flex;align-items:flex-end;gap:12px}.homehead h1{flex:1;margin-bottom:14px}.bot{position:relative;flex:none;margin:-8px 22px -1px 0}.homehead+*{margin-top:0}
 .robot{display:block;border:0;background:none;padding:0;cursor:pointer;border-radius:12px;color:var(--ink)}.robot svg{display:block;overflow:visible}
-.robot .hat{transform-origin:46px 32px;transition:transform .3s ease-out}.robot:hover .hat{transform:translateY(-1px)}.robot.tip .hat{animation:tip .9s ease-in-out}
+.robot .hat{transform-origin:50px 30px;transition:transform .3s ease-out}.robot:hover .hat{transform:translateY(-1px)}.robot.tip .hat{animation:tip .9s ease-in-out}
 .robot .seam{fill:none;stroke:var(--bg);stroke-width:1.5;stroke-linecap:round}.robot .pupil{fill:var(--acc);transition:transform .12s ease-out}
 .robot .eye{transform-box:fill-box;transform-origin:center;animation:blink 6s infinite}.robot.nap .eye{animation:none;transform:scaleY(.15)}
-.robot .cigar{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}.robot .ember{fill:var(--acc)}.robot .smoke{fill:none;stroke:var(--mut);stroke-width:1.3;stroke-linecap:round;opacity:.7}.robot.tip .smoke{animation:puff 1.6s ease-out}
-.says{position:absolute;right:calc(100% + 12px);bottom:12px;width:max-content;max-width:min(270px,44vw);background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:7px 12px;font-size:14.5px;line-height:1.4;z-index:2}.says[hidden]{display:none}
+.says{position:absolute;right:calc(100% + 12px);bottom:16px;width:max-content;max-width:min(270px,44vw);background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:7px 12px;font-size:14.5px;line-height:1.4;z-index:2}.says[hidden]{display:none}
 .says::after{content:"";position:absolute;right:-6px;bottom:12px;width:10px;height:10px;background:inherit;border:1px solid var(--edge);border-width:1px 1px 0 0;transform:rotate(45deg)}
 @keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.1)}}
 @keyframes tip{0%,100%{transform:none}35%,60%{transform:translateY(-3px) rotate(9deg)}}
-@keyframes puff{0%{opacity:0;transform:translateY(3px)}40%{opacity:.9}80%{opacity:0;transform:translateY(-5px)}81%{opacity:0;transform:none}100%{opacity:.7}}
-@media (prefers-reduced-motion:reduce){.robot *,.robot.tip .hat,.robot.tip .smoke{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.robot *,.robot.tip .hat{animation:none!important;transition:none!important}}
 @media (max-width:700px){.says{max-width:50vw;font-size:13px;padding:5px 10px}}
