@@ -37,6 +37,20 @@ try {
 
   await p.goto(BASE + '/#/papers'); await p.locator('#tb tr').first().click({ button: 'right' }); await p.waitForSelector('.menu[open] .pop'); await p.locator('h1').click({ button: 'right' }); await wait(200); ok(!await p.locator('.menu[open]').count(), 'one menu at a time'); await p.keyboard.press('Escape');
 
+  // what is saved shows on the page that is open, without leaving it
+  const at = async h => { await p.goto('about:blank'); await p.goto(BASE + '/' + h); await p.waitForSelector('body[data-ready]'); }, saved = async () => { await p.click('dialog .btn.pri'); await p.waitForSelector('dialog', { state: 'detached' }); };
+  const ask = async t => { await p.keyboard.press('q'); await p.fill('#aq', t); await saved(); }, has = (sel, t, m) => p.waitForFunction(([s, t]) => document.querySelector(s)?.innerText.includes(t), [sel, t], { timeout: 4000 }).then(() => ok(true, m), () => ok(false, m));
+  await at('#/questions'); await p.click('#new'); await p.fill('#aq', 'Why not tied to a paper?'); await saved(); await has('main .tree', 'Why not tied to a paper?', 'a question without a paper is listed once it is saved'); await has('[data-s=open]', 'Open 1', 'and counted'); ok(await p.evaluate(() => document.activeElement.id) === 'new', 'with the focus back on the button');
+  await at('#/questions?show=answered'); await ask('Counted from another filter?'); await has('[data-s=open]', 'Open 2', 'and counted while another filter is on');
+  await at('#/questions'); await p.click('#addm'); await p.fill('#ax', 'From the Add box?'); await p.click('[data-w=ask]'); await saved(); await has('main .tree', 'From the Add box?', 'so is one from the Add box');
+  await at('#/home'); await ask('Asked on Home?'); await has('main .tree', 'Asked on Home?', 'and Home lists one too'); await at('#/stats'); await ask('Asked on Statistics?'); await has('main', '0 of 5', 'Statistics counts it'); await at('#/search?q=quokka'); await ask('What is a quokka?'); await has('main', 'What is a quokka?', 'and a search finds it');
+  const { id } = (await get('state')).questions.find(x => x.title === 'Asked on Home?'), note = '---\nnote: detour\ntitle: Asked on Home?\n---\n\n## In one line\nPasted just now.\n';
+  await at('#/question/' + id); await p.click('[data-a=follow]'); await p.waitForSelector('#trail [data-b]'); await p.fill('#own textarea', 'half an answer'); await p.locator('h1').click(); await ask('And then?'); await has('#fu', 'And then?', 'a follow-up shows on its question'); ok(await p.inputValue('#own textarea') === 'half an answer', 'and words being written stay');
+  await p.keyboard.press('v'); await p.fill('#nt', note); await p.waitForSelector('#nw'); await saved(); await has('#notes', 'Pasted just now.', 'a pasted note shows on the page it is for'); await p.click('#trail [data-end]');
+  await at('#/code'); await p.click('#addm'); await p.fill('#ax', 'https://github.com/example/walls'); await p.click('#ag'); await p.click('#res td a'); await has('main .here', 'example/walls', 'what was just added opens from the Add box');
+  const bare = await (await fetch(BASE + '/api/paper', { method: 'POST', body: JSON.stringify({ meta: { title: 'Walls Without a Map', authors: ['Sample, A.'], year: 2001 } }) })).json(), t2 = await b.newPage(); await t2.setContent('<h1 style="font-size:30px">Walls Without a Map</h1><p>Short.</p>'); const pdf2 = await t2.pdf(); await t2.close();
+  await at('#/paper/' + bare.key); await p.click('#addm'); await p.setInputFiles('#af', { name: 'map.pdf', mimeType: 'application/pdf', buffer: pdf2 }); await p.waitForSelector('#res .ok'); await p.click('dialog [data-x]'); ok(await p.waitForSelector('.pg canvas', { timeout: 8000 }).catch(() => null), 'a missing PDF from the Add box shows on its paper');
+
   await fetch(BASE + '/api/shutdown', { method: 'POST', body: '{}' }); ok(await Promise.race([ended, wait(10000).then(() => 'still running')]) === 0, 'quitting from the Dock or taskbar stops the app');
 
   await p.close(); app = start(); const again = end(app); await up();

@@ -85,6 +85,9 @@ export async function viewQuestion(id) {
   $('#paste').addEventListener('click', () => pasteNote({ question: id, paper: q.paper, done: again }));
   const below = () => { const out = new Set([id]); for (let n = 0; n !== out.size;) { n = out.size; for (const x of S.questions) if (out.has(x.parent)) out.add(x.id); } out.delete(id); return S.questions.filter(x => out.has(x.id)); };
   const fl = questionList($('#fu'), { list: below, num: () => numbersFor(S.question.get(id)) });
+  // a follow-up saved from a box over the page shows here too
+  const fu = $('#fu'), sync = () => { if (!fu.isConnected) return removeEventListener('casebook-state', sync); if (S.question.has(id) && !fl.busy() && !fu.contains(document.activeElement)) fl.draw(); };
+  addEventListener('casebook-state', sync);
   $('#fun').addEventListener('keydown', guard(async e => { const v = e.target.value.trim(); if (e.key !== 'Enter' || e.isComposing || !v) return; e.target.value = ''; await addFollowUp(q, v); fl.draw(); }));
   $('#re').addEventListener('click', guard(async () => { const t = await askText('Reword the question', q.title); if (t) { await api('question', { id, title: t.replace(/\s+/g, ' ') }, 'PUT'); await refresh(); again(); } }));
   noteFormat().catch(() => {});

@@ -49,4 +49,4 @@ export function viewGlossary(params) {
   $('#gf').addEventListener('input', draw); $('#gp').addEventListener('change', draw); draw();
 }
 /** Add from anywhere; the glossary, if it's open, shows the new term. */
-export const addTerm = (spot = {}, title = '') => termBox({ title, spot, done: id => { if (location.hash.startsWith('#/glossary')) viewGlossary(new URLSearchParams({ term: id })); } });
+export const addTerm = (spot = {}, title = '') => termBox({ title, spot, done: id => { if (location.hash.startsWith('#/glossary')) viewGlossary(new URLSearchParams({ term: id })); else dispatchEvent(new Event('casebook-added')); } });

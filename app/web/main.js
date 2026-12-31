@@ -50,8 +50,14 @@ const here = () => { const [k, i] = seg(); return k === 'paper' ? { paper: i } :
 let page = null;
 const termHere = title => { const s = page?.spot?.(); addTerm(s || {}, title); };
 const askHere = () => page?.ask ? page.ask() : ask();
-/** The Add box, knowing the page that is open. A page being read stays as it is. */
-const add = more => addBox({ note: text => pasteNote({ ...here(), text }), ask: title => ask({ title, ...page?.spot?.() }), term: termHere, done: () => { if (!/^(paper|question|note)$/.test(seg()[0])) route(); }, ...more });
+/** The Add box, knowing the page that is open. A page being read stays as it is, unless its missing PDF was added. */
+const add = more => addBox({ note: text => pasteNote({ ...here(), text }), ask: title => ask({ title, ...page?.spot?.() }), term: termHere, done: () => { const [k, id] = seg().map(decodeURIComponent); if (!/^(paper|question|note)$/.test(k) || (k === 'paper' && $('#pp.nopdf') && S.paper.get(id)?.hasPdf)) route(); }, ...more });
+// a question or term was saved from a box over the page: a page that lists them is drawn again, where it was. The question and paper pages do it themselves
+addEventListener('casebook-added', async () => {
+  if (!/^(home|questions|stats|search)?$/.test(seg()[0])) return;
+  const from = location.hash, y = scrollY, on = document.activeElement?.id; await route(); if (location.hash !== from) return;
+  scrollTo(0, y); if (on) document.getElementById(on)?.focus({ preventScroll: true });
+});
 
 addEventListener('casebook-add', () => add(shelfHere()));
 function firstRun() {

@@ -130,6 +130,6 @@ export function pasteNote({ paper = '', question = '', tag = '', text = '', done
     const v = $('#nw', d).value, k = v.split(':')[0], id = v.slice(k.length + 1), inside = question || activeId();
     const r = await api('note', { text: ta.value, target: k, id, addTags: $('#na', d)?.checked ?? true, paper: parsed.match.paper || paper, parent: k === 'question' && !id ? inside : '' });
     await refresh(); d.close(); toast(r.duplicate ? 'You already saved this note there.' : 'Saved');
-    if (done) done(r); else location.hash = targetUrl(r.on);
+    const to = targetUrl(r.on); if (done) done(r); else if (location.hash === to) dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = to;  // its page may be open already
   }));
 }
