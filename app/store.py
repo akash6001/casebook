@@ -1035,9 +1035,10 @@ class Casebook:
                 self.need("term", i)
             if not title:
                 raise ValueError("Write the term first.")
-            for o in self.ids("term"):
-                if o != i and same(self.term(o)["title"]) == same(title):
-                    raise ValueError(f"“{self.term(o)['title']}” is already in your glossary.")
+            # an acronym can have several meanings, as long as each says what it stands for
+            for o in (self.term(o) for o in self.ids("term") if o != i):
+                if same(o["title"]) == same(title) and (same(o["aka"]) == same(aka) or not (i or aka)):
+                    raise ValueError(f"“{o['title']}” is already in your glossary." + ("" if aka else " For another meaning, say what it stands for."))
             if i:
                 self.edit("term", i, {"title": title, "aka": aka}, str(b.get("text") or "").strip(), b.get("base"))
                 return i
@@ -1312,7 +1313,7 @@ class Casebook:
                 "folders": self.folders(papers),
                 "videos": self.videos(), "codes": self.codes(),
                 "skills": [self.skill(i) for i in self.ids("skill")],
-                "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: fold(t["title"]))}
+                "terms": sorted((self.term(i) for i in self.ids("term")), key=lambda t: (fold(t["title"]), fold(t["aka"])))}
 
     @staticmethod
     def one_line(t):

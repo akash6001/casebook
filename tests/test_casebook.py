@@ -742,6 +742,12 @@ class Clock(AppCase):
         t = self.call("state")["terms"][0]
         self.assertEqual((t["id"], t["title"], t["text"], t["paper"], t["page"], t["y"]), (i, "RSSI", "How strong it is, $P$.", k, 3, .25))
         self.assertIn("already", self.fails(400, "term", {"title": "rssi"}))
+        self.assertIn("already", self.fails(400, "term", {"title": "rssi", "aka": "received  Signal strength"}))
+        two = self.call("term", {"title": "RSSI", "aka": "Really small sensor interface"})["id"]  # another meaning
+        self.assertEqual([x["aka"] for x in self.call("state")["terms"]], ["Really small sensor interface", "Received signal strength"])
+        self.fails(400, "term", {"id": two, "title": "RSSI", "aka": "Received signal strength", "base": ""}, "PUT")
+        self.call("term", {"id": two, "title": "RSSI", "aka": "", "text": "A plug.", "base": ""}, "PUT")
+        self.call(f"item?kind=term&id={two}", method="DELETE")
         self.fails(400, "term", {"title": "  "})
         b = self.call("term", {"title": "β"})["id"]  # no letters a file name can use
         g = self.call("term", {"title": "γ"})["id"]
