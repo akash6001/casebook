@@ -71,6 +71,7 @@ export const ICON = {
   glossary: I('<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12M9.500 12l2.500-5 2.500 5M10.300 10.500h3.400"/>'),
   code: I('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), stats: I('<path d="M5 21V11M12 21V4M19 21v-7"/>'), search: I('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'), plus: I('<path d="M12 5v14M5 12h14"/>'),
   chat: I('<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'), compare: I('<path d="M4 4h7v16H4zM13 4h7v16h-7z"/><path d="M6.500 8h2M15.500 8h2M6.500 12h2M15.500 12h2"/>'), check: I('<path d="M12 3l8 3v6c0 4.500-3.300 7.700-8 9-4.700-1.300-8-4.500-8-9V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
+  panel: I('<rect x="3" y="4" width="18" height="16" rx="2.500"/><path d="M9.500 4v16"/>'),
   gear: I('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'), sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.500 17.5L5 19"/>'), book: I('<path d="M12 6.500C10 5 7 4.500 3 4.500v14c4 0 7 .5 9 2 2-1.500 5-2 9-2v-14c-4 0-7 .5-9 2zM12 6.500v14"/>'), people: I('<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c.3-4 2.800-6.500 6.500-6.500s6.200 2.500 6.500 6.500M15.500 4.800a3.500 3.500 0 0 1 0 6.400M18 14.200c2.100.900 3.300 2.900 3.500 5.800"/>'), star: I('<path d="M12 3.500l2.600 5.500 6 .800-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6-4.400-4.200 6-.800z"/>'), more: I('<path d="M5 12h.01M12 12h.01M19 12h.01"/>'), back: I('<path d="M9 7l-5 5 5 5M4 12h16"/>')
 };
@@ -120,8 +121,6 @@ document.addEventListener('scroll', e => $$('details.menu[open]').forEach(m => {
 addEventListener('resize', () => $$('details.menu[open]').forEach(place));
 
 export const KEYS = `<dl class="keys">${[['/', 'Search'], ['q', 'Ask a question'], ['t', 'Add a term to the glossary'], ['v', 'Paste an AI note']].map(([k, what]) => `<div><dt><kbd>${k}</kbd></dt><dd>${what}</dd></div>`).join('')}</dl>`;
-/** The Add box, as the side menu opens it. */
-export const openAdd = () => dispatchEvent(new Event('casebook-add'));
 /** A short text from the person, or null if they close the box. */
 export const askText = (title, value = '', ok = 'Save') => new Promise(done => {
   const d = dialog(title, `<textarea class="big" style="min-height:64px" aria-label="${esc(title)}"></textarea>`, `<button class="btn pri" data-ok>${ok}</button>`), t = $('textarea', d); t.value = value; t.focus();
@@ -249,18 +248,23 @@ export function chipEditor(el, list, { draw, options = [], placeholder, save }) 
   paint();
 }
 
+/** The boxes being written in, by where they are. A paper has one for its notes and one under each AI note. */
+const writing = new Map(), written = () => [...writing.values()].filter(w => w.wrote());
+const track = () => { S.dirty = () => !!written().length; S.forget = () => written().forEach(w => w.forget()); };
+
 /** A box for the person's own words: shows text, edits in place, warns before losing it. */
 /** ready: show an open box when empty. small: show only a button when empty. shown(el): called each time the text is drawn. */
 export function ownWords(el, { at, title, text, hint = '', save, ready, small, shown }) {
   const kept = draft(at), same = (a, b) => a.trim() === b.trim();
   const show = () => {
+    writing.delete(at); track();
     const d = kept.get(); if (d && (!d.text.trim() || same(d.text, text))) kept.drop();
     else if (d && same(d.was || '', text)) return edit(false, d);
     else if (d) setTimeout(() => older(d));
-    if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); S.dirty = false; return; }
+    if (small && !text) { el.innerHTML = `<div style="margin:-6px 0 14px"><button class="btn sm" data-e>${esc(small)}</button></div>`; $('[data-e]', el).addEventListener('click', edit); return; }
     if (ready && !text) return edit(true);
     el.innerHTML = `<div class="mine"><div class="who">${esc(title)}<span class="sp"></span>${text ? '<button class="btn sm" data-e>Edit</button>' : ''}</div><div class="in">${text ? `<div class="md">${md(text)}</div>` : `<button class="btn" data-e>Write it</button> <span class="sub">${esc(hint)}</span>`}</div></div>`;
-    wireMd(el); shown?.(el); $('[data-e]', el).addEventListener('click', edit); S.dirty = false;
+    wireMd(el); shown?.(el); $('[data-e]', el).addEventListener('click', edit);
   };
   /** The saved words have changed since, so these stay apart from them. */
   const older = d => {
@@ -275,7 +279,7 @@ export function ownWords(el, { at, title, text, hint = '', save, ready, small, s
     if (d) $('.toolbar', el).insertAdjacentHTML('beforeend', '<span class="sub">Not saved yet. This is from before.</span>');
     ta.addEventListener('input', () => { $('.toolbar', el).hidden = false; wrote() ? kept.keep(ta.value, text) : kept.drop(); });
     const wrote = () => ta.value.trim() && ta.value.trim() !== text.trim();  // an empty box has nothing to lose
-    S.dirty = () => ta.isConnected && !!wrote(); S.forget = () => { kept.drop(); S.forget = null; };
+    writing.set(at, { wrote: () => ta.isConnected && !!wrote(), forget: () => kept.drop() }); track();
     const go = guard(async () => { const v = ta.value.trim(); await save(v, text); text = v; kept.drop(); show(); toast('Saved'); await refresh(); });
     $('[data-s]', el).addEventListener('click', go);
     ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'Enter')) { e.preventDefault(); go(); } });

@@ -10,7 +10,7 @@ import { passage } from './reader.js';
 import { addPaper, aiLine, moreOrLess, paperRow } from './related.js';
 import { addFollowUp, anchor, family, inOrder, numbers, numbersFor, questionList } from './qbox.js';
 
-const QS = { open: 'Open', answered: 'Answered', dropped: 'Not needed' };
+const QS = { answered: 'Answered', dropped: 'Not needed' };
 const mark = { open: '?', answered: '✓', dropped: '–' };
 /** Questions as an indented tree. A question whose parent isn't in the list starts its own branch.
  *  withPlace: name the paper of each one, unless it's `under`, or the one its parent is about. */
@@ -60,7 +60,7 @@ export async function viewQuestion(id) {
   drawTrail();
   const p = S.paper.get(q.paper), notes = S.notes.filter(n => n.on === 'question:' + id), on = activeId() === id, up = chain(id).slice(0, -1), pic = p?.hasPdf && q.page;
   const el = setMain(`<div class="crumb"><a href="#/questions">Questions</a>${up.map(x => ` / <a href="#/question/${x.id}">${esc(x.title)}</a>`).join('')}</div>
-    <div class="pagehead"><h1><span class="qn">${numbersFor(q).get(id) || ''}</span> ${esc(q.title)}</h1><span class="pill ${q.status}">${QS[q.status]}</span>${q.status !== 'open' ? '<button class="btn" data-a="open">Open it again</button>' : on ? '' : '<button class="btn" data-a="answered">Mark as answered</button><button class="btn pri" data-a="follow">Look into it now</button>'}
+    <div class="pagehead"><h1><span class="qn">${numbersFor(q).get(id) || ''}</span> ${esc(q.title)}</h1>${q.status !== 'open' ? `<span class="pill ${q.status}">${QS[q.status]}</span>` + '<button class="btn" data-a="open">Open it again</button>' : on ? '' : '<button class="btn" data-a="answered">Mark as answered</button><button class="btn pri" data-a="follow">Look into it now</button>'}
       ${menu(ICON.more, `<button id="re">Reword it</button>${q.tags.length ? '' : '<button id="tg">Add a tag</button>'}${q.status === 'open' ? '<button data-a="dropped">Not needed after all</button>' : ''}<button id="del" class="danger">Delete</button>`, 'right')}</div>
     <div id="qt"${q.tags.length ? '' : ' hidden'}></div>
     <div class="two" style="margin-top:14px"><div>

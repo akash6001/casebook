@@ -1,5 +1,5 @@
 // The PDF reader: highlights, margin notes, question pins, links.
-import { $, $$, S, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
+import { $, $$, S, ICON, api, sure, esc, guard, paperUrl, refresh, short, stopped, toast, today } from './ui.js';
 import { guessTitle, oldGuess } from './pdftext.js';
 import { byPlace, findGap, inColumns, setGap } from './columns.js';
 import { light, lineAt, merge, wordsOn } from './spots.js';
@@ -12,12 +12,12 @@ export const COLORS = { yellow: '#ffd84a', green: '#7be08a', blue: '#7fb8ff', pi
 export const inOrder = (items, paper) => (items || []).map(a => [a, { ...a, paper }]).sort((a, b) => byPlace(a[1], b[1])).map(x => x[0]);
 export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.mjs'); m.GlobalWorkerOptions.workerSrc = './vendor/pdfjs/pdf.worker.min.mjs'; return m; }
 
-export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
-  <span class="grp2"><input id="pgn" aria-label="Page number"><span id="pgc" class="sub"></span></span>
-  <span class="grp2"><button class="btn sm" id="zo" title="Zoom out" aria-label="Zoom out">−</button><button class="btn sm" id="zi" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" id="fw" title="Fit the page to the window">Fit</button></span><span style="flex:1"></span>
-  <button class="clock off" id="clock">just looking</button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
+/** The paper, and a quiet line under it: the notes, the page, the reading time and the size. */
+export const readerHtml = `<div class="reader" id="reader">
   <div class="tip" id="tip" hidden><span style="flex:1"><b>Stuck on something?</b> Select the text to highlight it or ask about it.</span><button class="btn sm" id="tipx">Got it</button></div>
-  <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div></div></div>`;
+  <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div></div>
+  <div class="rfoot"><span><button id="wide"></button></span><span class="pgno"><input id="pgn" inputmode="numeric" aria-label="Page number" title="Type a page to go there"><span id="pgc"></span></span>
+  <span><button class="clock off" id="clock" hidden></button><button id="zo" title="Zoom out" aria-label="Zoom out">−</button><button id="fw" title="Fit the page to the window">Fit</button><button id="zi" title="Zoom in" aria-label="Zoom in">+</button></span></div></div>`;
 
 /** A picture of the passage around a spot, for the question's page. */
 export async function passage(el, key, page, y, rects = []) {
@@ -33,7 +33,8 @@ export async function passage(el, key, page, y, rects = []) {
 
 export async function openReader(d, params, hooks) {
   let resized = () => {};  // hiding the notes works while the PDF is still loading
-  const side = hide => { $('#pp').classList.toggle('noside', hide); $('#wide').textContent = hide ? 'Show notes' : 'Hide notes'; $('#wide').setAttribute('aria-pressed', hide); };
+  const side = hide => { $('#pp').classList.toggle('noside', hide); const b = $('#wide'), say = hide ? 'Show notes' : 'Hide notes'; b.innerHTML = ICON.panel + (hide ? say : ''); b.title = say; b.setAttribute('aria-label', say); };
+  side($('#pp').classList.contains('noside'));
   $('#wide').addEventListener('click', () => { const hide = !$('#pp').classList.contains('noside'); hide ? localStorage.setItem('casebook.noside', 1) : localStorage.removeItem('casebook.noside'); side(hide); setTimeout(() => resized(), 40); });
   const pagesEl = $('#pages'), lib = await pdfjs();
   let doc;
@@ -169,9 +170,9 @@ export async function openReader(d, params, hooks) {
   resized = () => zoom(fit());
   hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
   if (!localStorage.getItem('casebook.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('casebook.tip', 1); $('#tip').hidden = true; }); }
-  const askPage = () => askBox($('#askp').getBoundingClientRect(), { paper: d.id, page: pos.page, y: pos.y }, { saved: hooks.asked });
-  $('#askp').addEventListener('click', askPage);
-  const off = onTick((st, s, held) => { const c = $('#clock'); if (!c) return off(); const time = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; c.className = 'clock ' + (st === 'on' ? 'on' : 'off'); c.textContent = st === 'on' ? time : st === 'paused' ? 'paused ' + time : 'just looking'; const tip = st === 'looking' ? 'Not counting yet. It starts once you stay on a page, or select, write or ask something. Click to start it now.' : held ? 'Paused by you. Click to go on.' : st === 'paused' ? 'Paused because you stopped. It goes on when you do. Click to keep it paused.' : 'Reading time on this visit. Click to pause.'; if (c.title !== tip) { c.title = tip; c.setAttribute('aria-label', `Reading clock, ${c.textContent}. ${tip}`); } });
+  /** Ask about the page, in a box at the top of the paper. */
+  const askPage = () => { const r = pagesEl.getBoundingClientRect(); askBox({ mid: r.left + r.width / 2, top: r.top, bottom: r.top + 6 }, { paper: d.id, page: pos.page, y: pos.y }, { saved: hooks.asked }); };
+  const off = onTick((st, s, held) => { const c = $('#clock'); if (!c) return off(); c.hidden = st === 'looking'; if (c.hidden) return; const time = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; c.className = 'clock ' + (st === 'on' ? 'on' : 'off'); c.textContent = st === 'on' ? time : 'paused ' + time; const tip = held ? 'Paused by you. Click to go on.' : st === 'paused' ? 'Paused because you stopped. It goes on when you do. Click to keep it paused.' : 'Reading time on this visit. Click to pause.'; if (c.title !== tip) { c.title = tip; c.setAttribute('aria-label', `Reading clock, ${c.textContent}. ${tip}`); } });
   $('#clock').addEventListener('click', toggleClock);
 
   // select text -> highlight, note, or question

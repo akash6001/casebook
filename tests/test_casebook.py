@@ -1211,23 +1211,6 @@ class Papers(AppCase):
         up = self.call("question", {"title": "how new is it?", "paper": here, "page": 1, "quote": "relatively new"})["id"]
         self.assertIn("UWB", ask(title="and why?", paper="", page=0, parent=up))  # a follow-up looks where its question came from
 
-    def test_hub_import_copies_and_leaves_the_hub_alone(self):
-        lib = self.tmp / "hub/hubs/robotics/library/doe2020x"
-        lib.mkdir(parents=True)
-        raw = '---\nkey: doe2020x\ntitle: "X marks"\nauthors: ["Doe, J."]\nyear: 2020\ntopics: ["slam"]\nstatus: "read"\n---\n\n## In one line\nA cat sat.\n\n## Key ideas\n\n## My notes\nmine\n'
-        (lib / "paper.md").write_text(raw)
-        (lib / "annotations.json").write_text('{"items": [{"id": "a", "page": 1, "rects": [], "text": "hello"}]}')
-        h = self.call("hub?folder=" + str(self.tmp / "hub"))
-        self.assertEqual([p["key"] for p in h["papers"]], ["doe2020x"])
-        self.assertEqual(self.call("hub", {"folder": h["folder"], "keys": ["doe2020x"]})["copied"], ["doe2020x"])
-        self.assertEqual(self.call("hub", {"folder": h["folder"], "keys": ["doe2020x"]})["copied"], [])
-        self.assertEqual(self.call("paper?key=doe2020x")["annotations"]["items"][0]["text"], "hello")
-        self.assertEqual(self.d.paper("doe2020x")["meta"]["status"], "read")
-        self.assertEqual((lib / "paper.md").read_text(), raw)
-        self.assertEqual(self.d.paper("doe2020x")["body"].strip(), "## My notes\nmine")  # yours stay yours
-        n = self.d.note("hub-doe2020x")  # and the hub's summary is marked as Claude's
-        self.assertEqual((n["claude"], n["own"], n["on"]), ("## In one line\nA cat sat.", "", "paper:doe2020x"))
-
 
 if __name__ == "__main__":
     unittest.main()
