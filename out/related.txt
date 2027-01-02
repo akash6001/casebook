@@ -1,0 +1,51 @@
+Why does losing the wall make the drift worse? 1 0.4774
+Cites
+6
+Wall Following with Four Range Sensors on a Palm-Sized Robot
+Key citation · Placeholder & Example 2023 · cited 41 times
+Method “Our wall follower is the one of Placeholder and Example, with four range sensors and a shorter reaction time.”
+
+AI A palm-sized robot can follow walls reliably with four range sensors and no camera.
+
+You have it
+Finding the Start Again: Radio Beacons for Robots without Maps
+Sample & Specimen 2024 · cited 18 times
+Background “Radio beacons have guided robots home before.”
+
+AI Averaging a radio signal over a few readings is enough to lead a small robot back to its start.
+
+You have it
+Office Floors for Testing Robot Teams
+Key citation · Mockup 2020 · cited 57 times
+Method, results “We use the 100 office layouts of Mockup to compare teams of different sizes.”
+
+AI Offers 100 office floor plans, so that search methods for robot teams can be compared fairly.
+
+Add
+How Little Memory Does a Searching Robot Need?
+Specimen et al. 2019 · cited 212 times
+Background “A map of a whole building needs more memory than such a robot has.”
+
+AI Shows how far a robot can search a building when it remembers only a few places.
+
+Add
+Drift in Short Indoor Flights, Measured Room by Room
+Draft & Sample 2021 · cited 96 times
+Background, results “Drift grows fastest where there is no wall to follow.”
+
+AI Measures how position errors build up on short flights in 40 rooms.
+
+Add
+When More Robots Stop Helping
+Template & Placeholder 2022 · cited 33 times
+Results “Each added robot helped less, as Template and Placeholder also found.”
+Add
+Cited by
+2
+Similar
+2
+
+AI marks a one-line summary written by Semantic Scholar's AI. It can be wrong.
+
+From Semantic Scholar, 03:44 pm. Look again
+Its key citations and reasons are worked out by software, so some can be wrong or missing.

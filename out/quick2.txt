@@ -1,0 +1,81 @@
+ok   old settings and addresses carry over
+ok   an added PDF is read by itself and found by search
+ok   citations are found without links
+ok   and hovering shows the reference
+ok   unsaved words survive a reload
+ok   and can be saved
+ok   one menu at a time
+ok   a question without a paper is listed once it is saved
+ok   and counted
+ok   with the focus back on the button
+ok   and counted while another filter is on
+ok   so is one from the Add box
+ok   and Home lists one too
+ok   Statistics counts it
+ok   and a search finds it
+ok   a follow-up shows on its question
+ok   and words being written stay
+ok   a pasted note shows on the page it is for
+ok   what was just added opens from the Add box
+ok   a missing PDF from the Add box shows on its paper
+ok   initials join the name they fit, and stay apart when they fit two: Karl Åström bc,IEEE c,Ming Li a,Kimberly Nancy McGuire abc,B. Zhou b,Bin Zhou b,Boyu Zhou a
+ok   the people list starts empty, and the tabs stay where they were
+ok   an author has their papers under their name, and anyone can be typed in
+ok   a star puts someone on top
+ok   book authors can be listed apart
+ok   and they can be removed
+ok   and the others are one click away, without the ones listed already
+ok   all of them on request
+ok   one that is added moves up to their papers here
+ok   a key that is refused stays in the box, unseen
+ok   one that works is saved, and never shown again
+ok   and it can be removed
+ok   its eyes follow the pointer: -2.3,1.5,2.6,-1.2
+ok   and it says something else each time: 7 open cases. Shall we?
+ok   an acronym says what it stands for
+ok   its meaning shows in another paper
+ok   which can add its own meaning
+ok   but not without saying what it stands for
+ok   and not the same one twice
+ok   then both show, this paper's first
+ok   each with its own Edit
+ok   and the other way round in the first paper
+ok   the glossary lists both
+ok   highlights are listed down the left column, then the right
+ok   a highlight lights up in its own column: 0.52 to 0.94
+ok   questions are numbered that way too
+ok   the picture on a question's page marks only the passage
+ok   and its link lights that up
+ok   q opens the question box at the top of the paper, and the Questions tab says so
+ok   with the notes hidden too
+ok   a question about the whole page shows its number instead of a line
+ok   a search result lights up the words that were searched for
+ok   three tabs beside a paper
+ok   a tag under the title can be made a prerequisite, and comes first
+ok   and taken off
+ok   a pasted AI note joins the Notes tab, apart from the words being written
+ok   and the tags it brings show under the title
+ok   words in one box are still guarded after another one closes
+ok   an old link to the AI tab opens its notes
+ok   one to the Tags tab points out the tags
+ok   the page shows under the paper, and no clock before it counts
+ok   zoom and fit are there too
+ok   hidden notes stay hidden, with a way back
+ok   but a link to the questions shows them
+ok   and they come back
+ok   the clock shows once it counts
+ok   Statistics opens from Home
+ok   Add in the side menu still knows the open folder
+ok   ? shows the shortcuts
+Casebook is running at http://127.0.0.1:39989/
+Your files are in /tmp/casebook-7DD7Y8/files
+To stop it, press Ctrl+C here.
+Casebook has quit.
+ok   quitting from the Dock or taskbar stops the app
+ok   it stays while a tab is open
+Casebook is running at http://127.0.0.1:39989/
+Your files are in /tmp/casebook-7DD7Y8/files
+To stop it, press Ctrl+C here.
+Casebook has quit.
+ok   and quits after the last one
+72 passed, 0 failed
