@@ -131,6 +131,7 @@ if sys.platform == "darwin":
     time.sleep(6)  # its page opens in Safari
     subprocess.run(["osascript", "-e", 'tell application "Safari" to quit'], timeout=60)
     check(until(down), "quitting the browser ends it too")
+    check(until(lambda: not shown(), 20), "and its dot goes away")  # a click before that only brings the closing app forward
 time.sleep(2)
 copy.rename(copy.with_name("moved"))
 press(made)

@@ -153,3 +153,5 @@ Zotero and Gemini Notebook are here because they are the well-known choices, one
 ## Licence and credits
 
 MIT, see [LICENSE](LICENSE). Built with [Claude Code](https://claude.com/claude-code), using PDF.js, KaTeX, marked, highlight.js and the Geist fonts under their own licences. The colours come from [Vitesse](https://github.com/antfu/vscode-theme-vitesse) for VS Code.
+
+Paper details, citations, recommendations and one-line summaries come from [Semantic Scholar](https://www.semanticscholar.org), under its own terms.
