@@ -10,7 +10,7 @@ document.addEventListener('mousedown', e => { if (box && !box.contains(e.target)
 addEventListener('hashchange', closeBox);
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || !box || $('dialog[open]')) return; const { back } = box; closeBox(); if (back?.isConnected) back.focus(); });
 
-/** Put the box beside a spot on the screen, inside the window. */
+/** Put the box beside a spot on the screen, inside the window. A spot with a middle gets the box centred on it. */
 function open(at, label) {
   const back = document.activeElement; closeBox();
   box = document.createElement('div'); box.className = 'notebox qbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', label); document.body.append(box);
@@ -19,7 +19,7 @@ function open(at, label) {
 }
 function settle() {
   const { at } = box, w = box.offsetWidth, h = box.offsetHeight;
-  box.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.left)) + 'px';
+  box.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.mid ? at.mid - w / 2 : at.left)) + 'px';
   box.style.top = Math.max(8, at.bottom + 8 + h > innerHeight - 8 ? Math.min(at.top - h - 8, innerHeight - h - 8) : at.bottom + 8) + 'px';
 }
 const onEnter = (input, f) => input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f(e.ctrlKey || e.metaKey); } });
@@ -115,7 +115,7 @@ export function questionList(el, { key, num: given, list = () => family(key), sh
     const row = q => `<li><div class="qi ${q.status}">${circle(q)}
       <span class="qn">${num.get(q.id) || ''}</span><a class="qt" data-show="${esc(q.id)}" href="${esc(q.paper === key && key ? spotUrl(q) : '#/question/' + q.id)}">${esc(q.title)}${q.page && !samePlace(q) ? ` <small>${key && q.paper !== key && S.paper.has(q.paper) ? esc(short(S.paper.get(q.paper).meta.title, 24)) + ', ' : ''}p. ${q.page}</small>` : ''}</a>
       <button class="qp" data-add="${esc(q.id)}" aria-label="Add a follow-up to ${esc(q.title)}" title="Add a follow-up">+</button></div>${adding === q.id ? `<input class="inp qin" placeholder="Your follow-up, then Enter" aria-label="Follow-up to ${esc(q.title)}" autocomplete="off">` : ''}${level(q.id)}</li>`;
-    el.innerHTML = `${ask ? '<input class="inp" id="qnew" placeholder="Ask about this page, then Enter" aria-label="Ask about this page" autocomplete="off">' : ''}${level('') || (empty ? `<p class="sub">${empty}</p>` : '')}`;
+    el.innerHTML = `${ask ? '<div class="qask"><input class="inp" id="qnew" placeholder="Ask about this page, then Enter" aria-label="Ask about this page" aria-keyshortcuts="q" autocomplete="off"><span class="sub" aria-hidden="true">or press <kbd>q</kbd></span></div>' : ''}${level('') || (empty ? `<p class="sub">${empty}</p>` : '')}`;
     if (ask) onEnter($('#qnew', el), guard(async () => { const v = $('#qnew', el).value; if (!v.trim()) return; await add(v, ask()); draw('#qnew'); }));
     $$('[data-done]', el).forEach(b => b.addEventListener('click', guard(async () => { const q = S.question.get(b.dataset.done); await setStatus(q, q.status === 'open' ? 'answered' : 'open'); draw(`[data-done="${q.id}"]`); })));
     $$('[data-show]', el).forEach(a => a.addEventListener('click', e => { const q = S.question.get(a.dataset.show); if (!show || e.metaKey || e.ctrlKey || e.shiftKey || (key && q.paper !== key)) return; e.preventDefault(); show(q); }));
