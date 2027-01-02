@@ -27,10 +27,10 @@ I'd rather build a tool for this than pay for another subscription, so I did.
 | AI help ready to use | **AI prompts** fills in messages with your papers, for any AI chat. You can edit them and add your own. |
 | To know what an abbreviation means | Select a term in a paper to add it to your **Glossary**. Select it again in any paper to see its meaning. One abbreviation can have several. |
 | To keep up with the people behind the papers | **People** lists the authors you choose, with what they wrote. |
-| To know what to learn first | Mark a tag as a **prerequisite**, and **Tags** lists what comes up most. |
+| To know what to learn first | Tags sit under a paper's title. Mark one as a **prerequisite**, and **Tags** lists what comes up most. |
 | Everything in one place | **Add** takes files, links and text, and sorts them. **Resources** holds books, videos, code, the glossary, people and AI prompts. One search covers all but the last two. |
-| To see what I wrote on a paper | **Notes** shows your own notes, then every highlight in page order. A #tag in a note goes on the paper with a click. |
-| To see how long I spend reading | **Statistics** shows time spent reading by day, by paper and on detours. |
+| To see what I wrote on a paper | **Notes** shows your own notes, then the AI's notes folded up, then every highlight in page order. A #tag in a note goes on the paper with a click. |
+| To see how long I spend reading | **Statistics**, which opens from Home, shows time spent reading by day, by paper and on detours. |
 
 ## Get started
 
@@ -52,7 +52,7 @@ On Windows, the last line is `py casebook.py`. It opens at <http://127.0.0.1:877
 
 ![A question's page in Casebook](docs/question.png)
 
-**Home picks up where you left off.** The detective watches your mouse. Click him and he tells you how many questions are still open.
+**Home picks up where you left off,** and **Statistics** opens from here. The detective watches your mouse. Click him and he tells you how many questions are still open.
 
 ![The Home page in Casebook, with a small detective in a fedora sitting on the first card](docs/home.png)
 
@@ -117,6 +117,7 @@ The key stays on your computer, in `semantic-scholar-key.txt` in your files fold
 ## Shortcuts
 
 - **Keys:** `/` search, `q` ask a question, `t` add a term, `v` paste an AI note, `?` these shortcuts.
+- **The line under a paper** has the button that hides your notes, the page (type a number to go there), the reading time once it counts, and the zoom.
 - **Right click** something in a list to open its menu.
 - **Tick several** papers or books to change or delete them together. In Books, hold Shift to tick a whole run.
 
