@@ -1,5 +1,5 @@
 // Settings: when the reading clock runs, where the files are, and resets.
-import { KEYS, $, S, api, askText, copy, dialog, esc, guard, plural, refresh, setMain, sure, toast, when } from './ui.js';
+import { $, S, api, askText, copy, dialog, esc, guard, plural, refresh, setMain, sure, toast, when } from './ui.js';
 import { idleLimit, setIdle, setSettle, settleTime } from './clock.js';
 import { resetAll } from './reset.js';
 
@@ -46,7 +46,6 @@ export function viewSettings() {
   setMain(`<h1>Settings</h1>
     <section class="card set"><h3>Reading timer</h3>${row('<label for="settle">Start after</label>', 'Time on one page. Selecting text, writing or asking starts it right away.', `<select class="inp" id="settle">${opts([15, 30, 60, 120], settleTime(), span)}</select>`)}
       ${row('<label for="idle">Pause after</label>', 'Time without scrolling, typing or moving the mouse.', `<select class="inp" id="idle">${opts([60, 120, 180, 300, 600], idleLimit(), span)}</select>`)}</section>
-    <section class="card set"><h3>Keyboard shortcuts</h3>${KEYS}</section>
     <section class="card set"><h3>Your files</h3>${row('Folder', `<code>${esc(S.root)}</code>`, '<button class="btn" id="cp">Copy path</button>')}</section>
     <section class="card set"><h3>Semantic Scholar</h3><div id="sk"><p class="sub">Looking…</p></div></section>
     <section class="card set"><h3>Backups</h3><div id="baks"><p class="sub">Looking…</p></div></section>

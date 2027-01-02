@@ -24,7 +24,7 @@ addEventListener('casebook-theme', () => { if (!document.body.dataset.ready) ret
 
 function nav() {
   const open = S.questions.filter(q => q.status === 'open').length, cur = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'home';
-  const L = [['home', 'Home', '', 'home'], ['papers', 'Papers', S.papers.filter(p => !p.book).length || '', 'papers'], [lastTab('Resources'), 'Resources', '', 'books'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags'], ['stats', 'Statistics', '', 'stats']], k = { paper: S.paper.get(seg()[1])?.book ? 'books' : 'papers', question: 'questions', tag: 'tags', claude: 'prompts' }[cur] || cur, on = sharedBy(k) ? lastTab(sharedBy(k)) : k;
+  const L = [['home', 'Home', '', 'home'], ['papers', 'Papers', S.papers.filter(p => !p.book).length || '', 'papers'], [lastTab('Resources'), 'Resources', '', 'books'], ['questions', 'Questions', open ? `<span class="hot n">${open} open</span>` : '', 'questions'], ['tags', 'Tags', '', 'tags']], k = { paper: S.paper.get(seg()[1])?.book ? 'books' : 'papers', question: 'questions', tag: 'tags', claude: 'prompts', stats: 'home' }[cur] || cur, on = sharedBy(k) ? lastTab(sharedBy(k)) : k;
   document.body.classList.toggle('reading', cur === 'paper');
   const typed = $('#q')?.value || '', focus = document.activeElement === $('#q');
   $('#nav').innerHTML = `<a class="brand" href="#/home" aria-label="Casebook, home"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M13 28H9a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v5"/><path d="M11 10h9"/><circle cx="18.500" cy="19.500" r="5.500"/><path d="M22.600 23.600L27.500 28.500"/></svg><span><b>Casebook</b></span></a>
@@ -61,7 +61,6 @@ addEventListener('casebook-added', async () => {
   scrollTo(0, y); if (on) document.getElementById(on)?.focus({ preventScroll: true });
 });
 
-addEventListener('casebook-add', () => add(shelfHere()));
 function firstRun() {
   const el = setMain(`<div class="homehead"><h1>Welcome to Casebook</h1><div class="bot"></div></div><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
@@ -82,7 +81,7 @@ function viewHome() {
   const begun = others.length ? `<div class="card" style="margin-bottom:12px"><h3>Also started</h3>${others.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${where(p)}</small></div></div>`).join('')}</div>` : '';
   const later = up.length ? `<div class="card"><h3>Read next</h3>${up.map(p => `<div class="row"><div class="grow"><a class="t" href="${paperUrl(p.id)}">${esc(p.meta.title)}</a><small>${esc(byline(p))}</small></div>${p.first.length ? `<a class="pill weak" href="${paperUrl(p.id, 0, 0, 'first')}">${plural(p.first.length, 'prerequisite')}</a>` : ''}</div>`).join('')}</div>` : '';
   const [left, right] = asked ? [asked, begun + later] : [later, begun];  // no empty column when there are no questions
-  setMain(`<div class="homehead"><h1>Home</h1><div class="bot"></div></div>${now ? `<div class="card" style="margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 320px"><span class="sub">Pick up where you left off</span><h2 style="margin:2px 0 4px;font-size:20px;line-height:1.3">${esc(now.meta.title)}</h2><span class="sub">${where(now)}</span></div><a class="btn pri" href="${paperUrl(now.id)}">Continue reading</a></div>` : ''}
+  setMain(`<div class="homehead"><h1>Home</h1><a class="tostats" href="#/stats">${ICON.stats}Statistics</a><div class="bot"></div></div>${now ? `<div class="card" style="margin-bottom:14px;display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div style="flex:1 1 320px"><span class="sub">Pick up where you left off</span><h2 style="margin:2px 0 4px;font-size:20px;line-height:1.3">${esc(now.meta.title)}</h2><span class="sub">${where(now)}</span></div><a class="btn pri" href="${paperUrl(now.id)}">Continue reading</a></div>` : ''}
     ${left && right ? `<div class="two"><div>${left}</div><div>${right}</div></div>` : left || right}`);
   robot($('.bot'));
 }

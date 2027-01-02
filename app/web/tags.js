@@ -19,7 +19,7 @@ async function remove(t) {
 }
 export function viewTags() {
   const el = setMain(`<div class="pagehead"><h1>Tags</h1></div><p class="lede">Label papers to find them again, and mark the ones that are prerequisite knowledge for a paper.</p>
-    ${S.tags.length ? '<div class="libbar"><input id="tf" type="search" placeholder="Find a tag" aria-label="Find a tag"><span class="sub" id="tc"></span></div><div id="tl"></div>' : '<div class="card"><h3>No tags yet</h3><p class="sub" style="margin:0">Open a paper and choose its Tags tab, or tick several papers on the Papers page to tag them together.</p></div>'}`);
+    ${S.tags.length ? '<div class="libbar"><input id="tf" type="search" placeholder="Find a tag" aria-label="Find a tag"><span class="sub" id="tc"></span></div><div id="tl"></div>' : '<div class="card"><h3>No tags yet</h3><p class="sub" style="margin:0">Open a paper and add one under its title, or tick several papers on the Papers page to tag them together.</p></div>'}`);
   if (!S.tags.length) return;
   const draw = () => {
     const f = $('#tf').value.toLowerCase(), l = S.tags.filter(t => t.title.toLowerCase().includes(f)), todo = l.filter(t => waiting(t).length).sort((a, b) => waiting(b).length - waiting(a).length), rest = l.filter(t => !todo.includes(t)).sort((a, b) => b.papers.length - a.papers.length || a.title.localeCompare(b.title));
@@ -47,14 +47,36 @@ export async function viewTag(id) {
   if ($('#fr')) $('#fr').innerHTML = r.map(h => hit(h, t.title.replace(/-/g, ' '))).join('') || '<p class="sub" style="margin:0">Nothing else.</p>';
 }
 
-/** The Tags tab of a paper: a label for each tag. A click moves it in or out of the prerequisites. */
-export function paperTags(el, key, changed) {
-  const p = S.paper.get(key), l = p.meta.tags, first = new Set(p.meta.prereqs.map(slug));
-  const chip = (t, i) => { const on = first.has(slug(t)); return `<span class="pill tg"><button data-first="${i}" aria-pressed="${on}" title="${on ? 'Not a prerequisite' : 'Mark as a prerequisite'}">${esc(t)}</button><button data-x="${i}" aria-label="Remove ${esc(t)}">×</button></span>`; };
-  const group = (title, on) => { const h = l.map((t, i) => first.has(slug(t)) === on ? chip(t, i) : '').join(''); return h && `<h3 class="tgh">${title}</h3><div class="chips">${h}</div>`; };
-  el.innerHTML = `<div id="tadd"></div>${group('Prerequisite knowledge', true)}${group(first.size ? 'Other tags' : 'Tags', false)}${l.length && !first.size ? '<p class="sub" style="margin:9px 0 0">Click a tag if this paper expects you to know it already.</p>' : ''}`;
-  const put = async (tags, prereqs) => { await api('paper', { key, meta: { tags, prereqs } }, 'PUT'); await refresh(); changed(); };
-  chipEditor($('#tadd', el), [], { draw: () => '', options: tagNames().filter(t => !l.some(x => slug(x) === slug(t))), placeholder: 'Add tags, with commas between them', save: async n => { await put([...l, ...n], p.meta.prereqs); setTimeout(() => $('#tadd input')?.focus(), 0); } });
-  $$('[data-first]', el).forEach(c => c.addEventListener('click', guard(async () => { const t = l[c.dataset.first]; await put(l, first.has(slug(t)) ? p.meta.prereqs.filter(x => slug(x) !== slug(t)) : [...p.meta.prereqs, t]); $$('.tg [data-first]').find(x => x.textContent === t)?.focus(); })));
-  $$('[data-x]', el).forEach(b => b.addEventListener('click', guard(() => { const t = slug(l[b.dataset.x]); return put(l.filter(x => slug(x) !== t), p.meta.prereqs.filter(x => slug(x) !== t)); })));
+const FEW = 6;
+/** The tags under a paper's title, prerequisites first. Each one opens a small menu, and the last button adds more. */
+export function paperTags(el, key) {
+  let all = false, adding = false;
+  const draw = () => {
+    const p = S.paper.get(key); if (!p || !el.isConnected) return;
+    const l = p.meta.tags, first = new Set(p.meta.prereqs.map(slug)), on = t => first.has(slug(t)), order = [...l.filter(on), ...l.filter(t => !on(t))], more = all || order.length <= FEW + 1 ? 0 : order.length - FEW;
+    const chip = t => `<details class="menu" data-t="${esc(t)}"><summary class="pill tg${on(t) ? ' first' : ''}"${on(t) ? ` title="Prerequisite knowledge for this paper" aria-label="${esc(t)}, prerequisite"` : ''}>${on(t) ? ICON.book : ''}<span>${esc(t)}</span></summary><div class="pop"><a href="${tagUrl(t)}">Everything with this tag</a><button data-first>${on(t) ? 'Not a prerequisite' : 'Mark as a prerequisite'}</button><button data-x class="danger">Remove from this paper</button></div></details>`;
+    el.innerHTML = order.slice(0, more ? FEW : undefined).map(chip).join('') + (more ? `<button class="pill rest" data-all>${more} more</button>` : '')
+      + (adding ? '<span id="tadd"></span>' : `<button class="pill add" data-add aria-label="Add a tag">${l.length ? 'Tag' : 'Add a tag'}</button>`);
+    const put = async (tags, prereqs, then) => { await api('paper', { key, meta: { tags, prereqs } }, 'PUT'); await refresh(); draw(); then?.(); };
+    $$('details', el).forEach(d => {
+      const t = d.dataset.t, without = x => x.filter(y => slug(y) !== slug(t));
+      $('[data-first]', d).addEventListener('click', guard(() => put(l, on(t) ? without(p.meta.prereqs) : [...p.meta.prereqs, t], () => $('summary', $$('details', el).find(x => x.dataset.t === t))?.focus())));
+      $('[data-x]', d).addEventListener('click', guard(() => put(without(l), without(p.meta.prereqs), () => $('[data-add]', el)?.focus())));
+    });
+    $('[data-all]', el)?.addEventListener('click', () => { all = true; draw(); $$('summary', el)[FEW]?.focus(); });
+    $('[data-add]', el)?.addEventListener('click', () => { adding = true; draw(); $('input', el).focus(); });
+    if (!adding) return;
+    chipEditor($('#tadd', el), [], { draw: () => '', options: tagNames().filter(t => !l.some(x => slug(x) === slug(t))), placeholder: 'Tags, with commas between', save: async n => { await put([...l, ...n], p.meta.prereqs); setTimeout(() => $('input', el)?.focus(), 0); } });
+    // the box closes by itself when it is left empty
+    const shut = () => { adding = false; draw(); };
+    $('input', el).addEventListener('blur', () => setTimeout(() => { if (adding && !el.contains(document.activeElement) && !$('input', el)?.value.trim()) shut(); }, 120));
+    $('#tadd', el).addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { shut(); $('[data-add]', el).focus(); } });
+  };
+  draw();
+  return {
+    /** Draw again after a change from somewhere else, unless something here is being used. */
+    draw: () => { if (!el.contains(document.activeElement) && !$('details[open]', el)) draw(); },
+    /** Show all of them and point them out. */
+    look: () => { const row = el.parentElement; all = true; draw(); row.classList.add('look'); setTimeout(() => row.classList.remove('look'), 2600); if (row.getBoundingClientRect().bottom > innerHeight) row.scrollIntoView({ block: 'center' }); },
+  };
 }
