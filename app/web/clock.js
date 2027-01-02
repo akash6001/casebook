@@ -45,7 +45,7 @@ export function engaged() {
   for (const [k, v] of keep) { cur.secs += v; if (+k) cur.pages[k] = (cur.pages[k] || 0) + v; }
   Object.assign(cur, { reading: true, look: {}, turns: [] }); tell();
 }
-/** A click on the clock: start now, pause until the next click, or go on. */
+/** A click on the clock: pause until the next click, or go on. */
 export function toggleClock() { if (!cur) return; if (cur.held) cur.held = false; else if (cur.reading) cur.held = true; if (!cur.reading) engaged(); tell(); }
 /** What time is being counted for right now, or null while just looking. */
 export const counting = () => cur?.reading && active() ? cur.what : null;
