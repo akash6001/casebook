@@ -15,7 +15,7 @@ export async function pdfjs() { const m = await import('./vendor/pdfjs/pdf.min.m
 export const readerHtml = `<div class="reader" id="reader"><div class="rbar"><button class="btn sm" id="wide" aria-pressed="false">Hide notes</button>
   <span class="grp2"><input id="pgn" aria-label="Page number"><span id="pgc" class="sub"></span></span>
   <span class="grp2"><button class="btn sm" id="zo" title="Zoom out" aria-label="Zoom out">−</button><button class="btn sm" id="zi" title="Zoom in" aria-label="Zoom in">+</button><button class="btn sm" id="fw" title="Fit the page to the window">Fit</button></span><span style="flex:1"></span>
-  <button class="clock off" id="clock">just looking</button><button class="btn sm pri" id="askp" title="Ask about this page (q)">Ask about this page</button></div>
+  <button class="clock off" id="clock">just looking</button></div>
   <div class="tip" id="tip" hidden><span style="flex:1"><b>Stuck on something?</b> Select the text to highlight it or ask about it.</span><button class="btn sm" id="tipx">Got it</button></div>
   <div class="rbody" id="rbody"><div class="pages" id="pages" tabindex="0" aria-label="The paper"><p class="sub" style="padding:20px">Loading the PDF…</p></div></div></div>`;
 
@@ -169,8 +169,8 @@ export async function openReader(d, params, hooks) {
   resized = () => zoom(fit());
   hooks.side = () => { if ($('#pp').classList.contains('noside')) $('#wide').click(); };
   if (!localStorage.getItem('casebook.tip')) { $('#tip').hidden = false; $('#tipx').addEventListener('click', () => { localStorage.setItem('casebook.tip', 1); $('#tip').hidden = true; }); }
-  const askPage = () => askBox($('#askp').getBoundingClientRect(), { paper: d.id, page: pos.page, y: pos.y }, { saved: hooks.asked });
-  $('#askp').addEventListener('click', askPage);
+  /** Ask about the page, in a box at the top of the paper. */
+  const askPage = () => { const r = pagesEl.getBoundingClientRect(); askBox({ mid: r.left + r.width / 2, top: r.top, bottom: r.top + 6 }, { paper: d.id, page: pos.page, y: pos.y }, { saved: hooks.asked }); };
   const off = onTick((st, s, held) => { const c = $('#clock'); if (!c) return off(); const time = `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`; c.className = 'clock ' + (st === 'on' ? 'on' : 'off'); c.textContent = st === 'on' ? time : st === 'paused' ? 'paused ' + time : 'just looking'; const tip = st === 'looking' ? 'Not counting yet. It starts once you stay on a page, or select, write or ask something. Click to start it now.' : held ? 'Paused by you. Click to go on.' : st === 'paused' ? 'Paused because you stopped. It goes on when you do. Click to keep it paused.' : 'Reading time on this visit. Click to pause.'; if (c.title !== tip) { c.title = tip; c.setAttribute('aria-label', `Reading clock, ${c.textContent}. ${tip}`); } });
   $('#clock').addEventListener('click', toggleClock);
 

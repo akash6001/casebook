@@ -1,10 +1,10 @@
 // Casebook: navigation, the home page, and keyboard shortcuts.
-import { $, $$, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, ICON, mayLeave, unsaved } from './ui.js';
+import { $, S, api, byline, dur, esc, paperUrl, plural, refresh, setMain, dialog, KEYS, lastTab, sharedBy, ICON, mayLeave, unsaved } from './ui.js';
 import { activeId, ask, drawTrail, readFor, touch } from './trail.js';
 import { counting, onTick, startClock, watch } from './clock.js';
 import { viewPaper } from './paper.js';
 import { addBox } from './add.js';
-import { hubBox, viewPapers } from './papers.js';
+import { viewPapers } from './papers.js';
 import { hit, questionTree, viewQuestion, viewQuestions } from './questions.js';
 import { viewTag, viewTags } from './tags.js';
 import { pasteNote, viewNote } from './notes.js';
@@ -65,11 +65,10 @@ addEventListener('casebook-add', () => add(shelfHere()));
 function firstRun() {
   const el = setMain(`<div class="homehead"><h1>Welcome to Casebook</h1><div class="bot"></div></div><p class="lede">Read papers without losing your place. Start by adding a few.</p>
     <div class="start"><label class="drop" id="fd" style="cursor:pointer"><span><b style="color:var(--ink);font-size:17px">Drop PDFs here</b><br>as many as you like</span><span class="btn pri">Choose files</span><input type="file" multiple accept="application/pdf" hidden></label>
-      <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" data-t="ref">Paste them</button></div>
-      <div class="card"><h3 style="margin:0">Copy from your robotics hub</h3><p class="sub">Brings PDFs, highlights and notes. The hub isn't changed.</p><button class="btn" data-t="hub">Choose papers</button></div></div>
+      <div class="card"><h3 style="margin:0">Paste links or references</h3><p class="sub">arXiv links, DOIs, BibTeX, or a reference list copied from a paper.</p><button class="btn" id="fp">Paste them</button></div></div>
     <h2 class="sec">Then</h2><ol class="steps" style="max-width:640px"><li><b>Select a passage that stops you</b><span class="sub">Highlight it, or ask a question about it.</span></li><li><b>Follow the question wherever it goes</b><span class="sub">Into other papers, or a chat with an AI.</span></li><li><b>Go back with one click</b><span class="sub">You return to the exact line you left.</span></li></ol>`);
   robot($('.bot', el));
-  $$('[data-t]', el).forEach(b => b.addEventListener('click', () => b.dataset.t === 'hub' ? hubBox(route) : add()));
+  $('#fp').addEventListener('click', () => add());
   $('#fd input').addEventListener('change', e => add({ files: [...e.target.files] }));
 }
 function viewHome() {

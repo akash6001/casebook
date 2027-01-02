@@ -13,10 +13,10 @@ const up = async () => { for (let i = 0; i < 100; i++) { try { return await get(
 let app = start(); const ended = end(app), wait = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? 'ok  ' : 'FAIL', m); };
 const get = async k => (await fetch(BASE + '/api/' + k)).json();
-await up();
+await up(); let shown; const said = [];  // the page and its warnings, to tell why a step failed
 const b = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : { channel: 'chrome' }) });
 try {
-  const cx = await b.newContext({ viewport: { width: 1300, height: 850 } }), p = await cx.newPage(); p.setDefaultTimeout(15000);
+  const cx = await b.newContext({ viewport: { width: 1300, height: 850 } }), p = shown = await cx.newPage(); p.setDefaultTimeout(15000); p.on('console', m => /warn|error/.test(m.type()) && said.push(m.text()));
   p.on('pageerror', e => ok(false, 'error on the page: ' + e.message)); p.on('dialog', d => { ok(false, 'the browser\'s own box: ' + d.message()); d.accept(); });
   const q = await b.newPage(), refs = ['Sample, A. Finding the way home. 2001.', 'Example, B. Small robots, big rooms. 2010.', 'Third, C. Walls and how to follow them. 2015.'];
   await q.setContent(`<h1 style="font-size:30px">Following Walls Home</h1><p>Robots drift, as shown before [1, 2]. Walls help [3].</p><p>Monte Carlo localization (MCL) finds the robot.</p><div style="break-before:page"><p>A zeppelin was used once.</p><h2>References</h2>${refs.map((r, i) => `<p>[${i + 1}] ${r}</p>`).join('')}</div>`); const pdf = await q.pdf(); await q.close();
@@ -93,7 +93,9 @@ try {
   ok((await p.locator('.hls q').allInnerTexts()).map(t => t.slice(0, 7).trim() + t.match(/\d+/)[0]).join() === 'Left li2,Left li9,Right l3', 'highlights are listed down the left column, then the right'); await p.locator('.hls a').last().click(); { const l = await lit(); ok(l.left > .48, `a highlight lights up in its own column: ${l.left.toFixed(2)} to ${l.right.toFixed(2)}`); }
   for (const [t, q] of [['Right line 5 ', 'Second?'], ['Left line 12 ', 'First?']]) { await drag(t); await p.click('.selpop [data-ask]'); await p.fill('#aq', q); await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.querySelector('.qbox')); } await p.click('#tabs [data-t=questions]'); await p.waitForSelector('.ql .qt'); ok(/^1\s*First\?[\s\S]*2\s*Second\?/.test((await p.innerText('.ql')).trim()), 'questions are numbered that way too');
   const qs = (await get('state')).questions, first = qs.find(x => x.title === 'First?'); await at('#/question/' + first.id); await p.waitForSelector('#crop i', { state: 'attached' }); ok(await p.evaluate(() => { const c = document.querySelector('#crop').getBoundingClientRect(), i = document.querySelector('#crop i').getBoundingClientRect(); return i.right < c.left + c.width * .52 && i.top > c.top && i.bottom < c.bottom; }), 'the picture on a question\'s page marks only the passage'); await p.click('.raised p a'); { const l = await lit(); ok(l.right < .52 && Math.abs(l.y - first.y) < .01, 'and its link lights that up'); }
-  await p.waitForFunction(() => !document.querySelector('.spot'), null, { timeout: 9000 }); await p.click('#askp'); await p.fill('#aq', 'About the page?'); await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.querySelector('.qbox')); const page = (await get('state')).questions.find(x => x.title === 'About the page?'); await fetch(BASE + '/api/question', { method: 'PUT', body: JSON.stringify({ id: page.id, answer: '', base: '' }) });
+  await p.waitForFunction(() => !document.querySelector('.spot'), null, { timeout: 9000 }); const spot = async () => { await p.keyboard.press('q'); const r = await p.evaluate(() => { const b = document.querySelector('.qbox').getBoundingClientRect(), a = document.querySelector('#pages').getBoundingClientRect(); return [Math.abs(b.left + b.right - a.left - a.right) / 2, b.top - a.top, b.right <= innerWidth && b.left >= 0]; }); await p.keyboard.press('Escape'); return r[0] < 9 && r[1] > 0 && r[1] < 30 && r[2]; };
+  await p.click('#tabs [data-t=questions]'); await p.waitForSelector('.qask'); ok(await spot() && /or press q/.test((await p.innerText('.qask')).replace(/\s+/g, ' ')), 'q opens the question box at the top of the paper, and the Questions tab says so'); await p.click('#wide'); await wait(300); ok(await spot(), 'with the notes hidden too'); await p.click('#wide'); await wait(300);
+  await p.keyboard.press('q'); await p.fill('#aq', 'About the page?'); await p.keyboard.press('Enter'); await p.waitForFunction(() => !document.querySelector('.qbox')); const page = (await get('state')).questions.find(x => x.title === 'About the page?'); await fetch(BASE + '/api/question', { method: 'PUT', body: JSON.stringify({ id: page.id, answer: '', base: '' }) });
   await at(`#/paper/${wide}?page=1&y=.2&at=q:${page.id}`); await p.waitForSelector('.qpin.look'); ok(!await p.locator('.spot').count(), 'a question about the whole page shows its number instead of a line'); await fetch(BASE + '/api/term', { method: 'POST', body: JSON.stringify({ title: 'Right ultrasound', paper: wide, page: 1, y: .5 }) });
   await at('#/search?q=ultrasound'); await p.locator('main .row a', { hasText: /two/i }).first().click(); await ready(); { const l = await lit(); ok(l.n === 2 && l.left < .4 && l.right > .6, 'a search result lights up the words that were searched for'); }
 
@@ -104,5 +106,9 @@ try {
   const shut = t => t.close({ runBeforeUnload: true });  // as a person closes it
   await shut(one); await two.reload(); await two.waitForSelector('main h1'); ok(await Promise.race([again, wait(13000).then(() => 'still running')]) === 'still running', 'it stays while a tab is open');
   await shut(two); const t0 = Date.now(); ok(await Promise.race([again, wait(20000).then(() => 'still running')]) === 0 && Date.now() - t0 > 8000, 'and quits after the last one');
-} catch (e) { ok(false, e.message.split('\n').slice(0, 4).join(' | ')); }
+} catch (e) {
+  ok(false, e.message.split('\n').slice(0, 4).join(' | '));
+  const now = shown?.evaluate(async () => ({ at: location.hash, visible: document.visibilityState, frames: await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), new Promise(r => setTimeout(r, 2000, false))]), pages: [...document.querySelectorAll('.pg')].map(x => [...x.children].map(c => c.className || c.tagName).join(' ') + ': ' + (x.querySelector('.textLayer')?.textContent || '').slice(0, 200)), main: document.querySelector('main')?.innerText.slice(0, 300) })).catch(e => e.message);
+  console.log('     the page then:', JSON.stringify(await Promise.race([now, wait(5000)])), said.slice(-8));
+}
 console.log(`${pass} passed, ${fail} failed`); await b.close(); app.kill(); process.exit(fail ? 1 : 0);

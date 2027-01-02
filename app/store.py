@@ -31,7 +31,7 @@ import unicodedata
 from pathlib import Path
 
 from . import answers, biblio, related
-from .notes import join_own, outside_code, parse_note, split_own
+from .notes import join_own, parse_note, split_own
 
 FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 STATUS = ("to-read", "reading", "read")
@@ -203,20 +203,6 @@ def code_kind(name: str) -> str:
 
 
 # ---------------------------------------------------------------- the person's files
-
-def split_hub_body(body: str):
-    """(summary, own notes and abstract) of a robotics-hub entry."""
-    parts = re.split(r"(?m)^(?=## )", outside_code(body))
-    summary, own, at = [], [], 0
-    for x in parts:
-        text = body[at:at + len(x)].strip()
-        at += len(x)
-        if re.match(r"## (my notes|abstract)\b", text, re.I):
-            own.append(text)
-        elif re.sub(r"(?m)^## .*$", "", text).strip():
-            summary.append(text)
-    return "\n\n".join(summary), "\n\n".join(own) or "## My notes"
-
 
 def data_folder(home=None) -> Path:
     """The usual folder. The app had two names before this one, so a folder from then is renamed.
@@ -1505,42 +1491,3 @@ class Casebook:
             s = max(s, t.find(" ", s, at) + 1)
         t = re.sub(r"(?m)^[ \t]*(?:#{1,6}|>|[-*])[ \t]+|\*\*|\[@[^\]]*\]", "", t[s:t.find(" ", at + 150)] if t.find(" ", at + 150) > 0 else t[s:])
         return ("… " if s else "") + re.sub(r"\s+", " ", t).strip()
-
-    # ----- copying papers in from the robotics hub -----
-    def hub_papers(self, folder) -> list:
-        base = Path(str(folder)).expanduser()
-        libs = sorted({*base.glob("hubs/*/library"), *([base / "library"] if (base / "library").is_dir() else [])})
-        out = []
-        for lib in libs:
-            for p in sorted(lib.glob("*/paper.md")):
-                m, _ = parse_md(p.read_text(encoding="utf-8", errors="replace"))
-                size = sum(f.stat().st_size for f in p.parent.iterdir() if f.is_file())
-                out.append({"key": p.parent.name, "title": str(m.get("title") or p.parent.name), "kind": str(m.get("kind") or "paper"),
-                            "year": m.get("year") or "", "size": size, "folder": str(p.parent), "topics": as_list(m.get("topics")),
-                            "have": bool(self.path("paper", p.parent.name).exists() or self.find_paper(m.get("doi", ""), m.get("arxiv", ""), m.get("title", "")))})
-        return out
-
-    def import_hub(self, folder, keys) -> dict:
-        """Copy entries over.  The hub is only read, and nothing here is overwritten."""
-        done, skipped = [], []
-        for e in self.hub_papers(folder):
-            if keys is not None and e["key"] not in keys:
-                continue
-            if e["have"] or self.path("paper", e["key"]).parent.exists():
-                skipped.append(e["key"])
-                continue
-            dst = self.path("paper", e["key"]).parent
-            tmp = self.root / ".cache" / f"import-{e['key']}"
-            shutil.rmtree(tmp, ignore_errors=True)
-            shutil.copytree(e["folder"], tmp)
-            meta, body, raw = self.read(tmp / "paper.md")
-            summary, own = split_hub_body(body)
-            if summary:  # the hub's summaries were written by an AI, so they are filed as its words
-                self.write(tmp / "paper.md", raw[:len(raw) - len(body)] + "\n" + own + "\n")
-                self.write(self.path("note", self.free_id("note", f"hub-{slugify(e['key'])}")), dump_md({
-                    "note": "paper", "title": "Summary from your robotics hub", "paper": e["title"], "id": "", "place": "", "parent": "",
-                    "tags": [], "prereqs": [], "read": "", "date": str(meta.get("added") or ""), "on": f"paper:{e['key']}",
-                    "written_by": "ai"}, join_own(summary, "")))
-            os.replace(tmp, dst)
-            done.append(e["key"])
-        return {"copied": done, "skipped": skipped}
