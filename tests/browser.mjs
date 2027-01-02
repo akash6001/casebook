@@ -30,7 +30,7 @@ await step('papers to start with', async () => {
 });
 await step('bulk PDFs', async () => {
   await go('#/papers', '#tb tr'); const before = (await state()).papers.length;
-  await p.click('#add'); await p.setInputFiles('#af', ['lynch2017solutions', 'mcguire2019indoor'].map(lib)); await p.waitForFunction(() => document.querySelectorAll('#res .ok').length === 2, null, { timeout: 90000 }); ok(!/Done/.test(await p.locator('.toast').textContent()), 'the list says it, so no message on top');
+  await p.click('#add'); await p.setInputFiles('#af', ['lynch2017solutions', 'mcguire2019indoor'].map(lib)); await p.waitForFunction(() => document.querySelectorAll('#res .ok').length === 2, null, { timeout: 90000 }); ok(!/Done/.test((await p.locator('.toast').allTextContents()).join()), 'the list says it, so no message on top');
   await shot('02-bulk'); const t = await p.innerText('#res'); console.log('  bulk:', t.replace(/\s+/g, ' ').slice(0, 420));
   const n = (await state()).papers.length; ok(n >= before + 2, `bulk add: ${before} -> ${n}`); await p.click('dialog [data-x]');
 });

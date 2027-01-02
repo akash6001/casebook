@@ -13,10 +13,10 @@ const up = async () => { for (let i = 0; i < 100; i++) { try { return await get(
 let app = start(); const ended = end(app), wait = ms => new Promise(r => setTimeout(r, ms));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? 'ok  ' : 'FAIL', m); };
 const get = async k => (await fetch(BASE + '/api/' + k)).json();
-await up();
+await up(); let shown; const said = [];  // the page and its warnings, to tell why a step failed
 const b = await chromium.launch({ headless: true, ...(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : { channel: 'chrome' }) });
 try {
-  const cx = await b.newContext({ viewport: { width: 1300, height: 850 } }), p = await cx.newPage(); p.setDefaultTimeout(15000);
+  const cx = await b.newContext({ viewport: { width: 1300, height: 850 } }), p = shown = await cx.newPage(); p.setDefaultTimeout(15000); p.on('console', m => /warn|error/.test(m.type()) && said.push(m.text()));
   p.on('pageerror', e => ok(false, 'error on the page: ' + e.message)); p.on('dialog', d => { ok(false, 'the browser\'s own box: ' + d.message()); d.accept(); });
   const q = await b.newPage(), refs = ['Sample, A. Finding the way home. 2001.', 'Example, B. Small robots, big rooms. 2010.', 'Third, C. Walls and how to follow them. 2015.'];
   await q.setContent(`<h1 style="font-size:30px">Following Walls Home</h1><p>Robots drift, as shown before [1, 2]. Walls help [3].</p><p>Monte Carlo localization (MCL) finds the robot.</p><div style="break-before:page"><p>A zeppelin was used once.</p><h2>References</h2>${refs.map((r, i) => `<p>[${i + 1}] ${r}</p>`).join('')}</div>`); const pdf = await q.pdf(); await q.close();
@@ -106,5 +106,9 @@ try {
   const shut = t => t.close({ runBeforeUnload: true });  // as a person closes it
   await shut(one); await two.reload(); await two.waitForSelector('main h1'); ok(await Promise.race([again, wait(13000).then(() => 'still running')]) === 'still running', 'it stays while a tab is open');
   await shut(two); const t0 = Date.now(); ok(await Promise.race([again, wait(20000).then(() => 'still running')]) === 0 && Date.now() - t0 > 8000, 'and quits after the last one');
-} catch (e) { ok(false, e.message.split('\n').slice(0, 4).join(' | ')); }
+} catch (e) {
+  ok(false, e.message.split('\n').slice(0, 4).join(' | '));
+  const now = shown?.evaluate(async () => ({ at: location.hash, visible: document.visibilityState, frames: await Promise.race([new Promise(r => requestAnimationFrame(() => r(true))), new Promise(r => setTimeout(r, 2000, false))]), pages: [...document.querySelectorAll('.pg')].map(x => [...x.children].map(c => c.className || c.tagName).join(' ') + ': ' + (x.querySelector('.textLayer')?.textContent || '').slice(0, 200)), main: document.querySelector('main')?.innerText.slice(0, 300) })).catch(e => e.message);
+  console.log('     the page then:', JSON.stringify(await Promise.race([now, wait(5000)])), said.slice(-8));
+}
 console.log(`${pass} passed, ${fail} failed`); await b.close(); app.kill(); process.exit(fail ? 1 : 0);
