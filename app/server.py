@@ -568,15 +568,6 @@ def make_handler(casebook: Casebook, tabs: Tabs):
         def get_search(self, q):
             self.ok(casebook.search(q.get("q", "")))
 
-        def get_hub(self, q):
-            folder = q.get("folder") or next((str(p) for p in (WEB.parents[2] / "robotics-hub", Path.home() / "code/robotics-hub",
-                                                              Path.home() / "robotics-hub", Path.home() / "Documents/robotics-hub")
-                                              if (p / "hubs").is_dir()), "")
-            self.ok({"folder": folder, "papers": casebook.hub_papers(folder) if folder else []})
-
-        def post_hub(self, b, q):
-            self.ok(casebook.import_hub(b["folder"], b.get("keys")))
-
         def post_tab(self, b, q):
             tabs.tell(str(b["id"])[:80], b.get("state"))
             self.ok()

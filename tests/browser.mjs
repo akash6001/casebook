@@ -1,7 +1,7 @@
 // Walks through the whole app in a real browser, on real papers.
 //   python3 casebook.py --data /tmp/empty-folder --no-browser &
 //   HUB=/path/to/robotics-hub CHROME=/path/to/chrome PW=/path/to/playwright-core/index.mjs node tests/browser.mjs
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const { chromium } = await import(process.env.PW || 'playwright-core');
 const BASE = process.env.BASE || 'http://127.0.0.1:8770', HUB = process.env.HUB, SHOTS = process.env.SHOTS || '/tmp/shots';
 mkdirSync(SHOTS, { recursive: true });
@@ -17,13 +17,19 @@ const A = 'tan2026oabug', B = 'mcguire2018comparative', lib = k => `${HUB}/hubs/
 
 const NOTE = `~~~~markdown\n---\nnote: paper\ntitle: Swarm gradient bug algorithm\npaper: Tan et al. (2026), OA-Bug: An Olfactory-Auditory Augmented Bug Algorithm for Swarm Robots in a Denied Environment\nid:\nplace:\nparent:\ntags: [swarm, bug algorithm]\nprereqs: [wall following, received signal strength]\nread: excerpt\ndate: 2026-12-24\n---\n\n## In one line\nTiny drones explore and come home by following walls.\n\n## How it works\nSignal falls with distance: $P = P_0 - 10\\gamma\\log_{10} d$ (general knowledge).\n\nSome chats write \\(x_i\\) or:\n\n\\[ y = \\frac{1}{2} \\]\n\nand \`\\(code\\)\`.\n\n<img src=x onerror="window.PWNED=1"><script>window.PWNED=1</script> [bad](javascript:window.PWNED=1)\n\n## Open questions\nNone\n\n## In my own words\n~~~~`;
 await step('nothing here yet', async () => { await go('', 'h1'); ok(await p.getByText('Drop PDFs here').isVisible(), 'an empty copy says how to start'); });
-await step('copy from hub', async () => {
-  await go('#/settings', '#hb'); await p.click('#hb'); await p.waitForSelector('#hf'); await p.fill('#hf', HUB); await p.click('#hg'); await p.waitForSelector('#hc');
-  await shot('01-hub-import'); await p.click('#hc'); await p.waitForFunction(() => /Copied \d+/.test(document.querySelector('.toast')?.textContent || ''), null, { timeout: 60000 });
-  const s = await state(); ok(s.papers.length > 20, 'papers copied: ' + s.papers.length); ok(!s.papers.some(x => x.meta.kind === 'book'), 'books are not ticked at first');
+// papers to test with, and a note on each like those of the first versions, written straight into the folder
+await step('papers to start with', async () => {
+  const { root } = await state(), from = `${HUB}/hubs/robotics/library`;
+  for (const k of readdirSync(from)) {
+    const raw = readFileSync(`${from}/${k}/paper.md`, 'utf8'), [, head, body] = /^(---\n[\s\S]*?\n---\n)([\s\S]*)$/.exec(raw); if (/^kind: "?(book|solutions|notes)/m.test(head)) continue;
+    const parts = body.split(/^(?=## )/m), own = parts.filter(x => /^## (my notes|abstract)\b/i.test(x)), rest = parts.filter(x => !own.includes(x)).join('').trim();
+    cpSync(`${from}/${k}`, `${root}/papers/${k}`, { recursive: true }); writeFileSync(`${root}/papers/${k}/paper.md`, head + '\n' + (own.join('\n') || '## My notes\n'));
+    if (rest) writeFileSync(`${root}/claude-notes/hub-${k}.md`, `---\nnote: "paper"\ntitle: "Summary from your robotics hub"\npaper: ${/^title: (.*)$/m.exec(head)[1]}\ntags: []\nprereqs: []\non: "paper:${k}"\nwritten_by: "ai"\n---\n\n${rest}\n`);
+  }
+  const s = await state(); ok(s.papers.length > 20, 'papers to start with: ' + s.papers.length);
 });
 await step('bulk PDFs', async () => {
-  await p.click('dialog [data-x]'); await go('#/papers', '#tb tr'); const before = (await state()).papers.length;
+  await go('#/papers', '#tb tr'); const before = (await state()).papers.length;
   await p.click('#add'); await p.setInputFiles('#af', ['lynch2017solutions', 'mcguire2019indoor'].map(lib)); await p.waitForFunction(() => document.querySelectorAll('#res .ok').length === 2, null, { timeout: 90000 }); ok(!/Done/.test(await p.locator('.toast').textContent()), 'the list says it, so no message on top');
   await shot('02-bulk'); const t = await p.innerText('#res'); console.log('  bulk:', t.replace(/\s+/g, ' ').slice(0, 420));
   const n = (await state()).papers.length; ok(n >= before + 2, `bulk add: ${before} -> ${n}`); await p.click('dialog [data-x]');

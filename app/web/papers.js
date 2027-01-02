@@ -1,5 +1,5 @@
 // All papers in one table, and what adds them.
-import { $, $$, S, STATUS, copy, menuAt, ours, trash, api, authors, byline, slug, tagPill, dialog, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when, openAdd, suggest } from './ui.js';
+import { $, $$, S, STATUS, copy, menuAt, ours, trash, api, authors, byline, slug, tagPill, dur, esc, guard, paperUrl, plural, refresh, setMain, tagUrl, toast, when, openAdd, suggest } from './ui.js';
 import { toBooks } from './books.js';
 import { resetPapers } from './reset.js';
 import { statusSelect, wireStatus } from './paper.js';
@@ -126,18 +126,3 @@ export function paperAdder({ table, tell, undo = () => '', book = false, folder 
 }
 export const isBib = t => /^\s*@\w+\s*\{/m.test(t);
 export const isPdf = f => /pdf$/i.test(f.type || f.name);
-
-/** Copy entries from the robotics hub. done() is called when the box closes. */
-export function hubBox(done) {
-  const d = dialog('Copy from your robotics hub', `<div class="toolbar" style="margin-top:0"><input class="inp" id="hf" style="flex:1" placeholder="Folder of your robotics hub" aria-label="Folder of your robotics hub"><button class="btn" id="hg">Look</button></div><div id="hl"></div>`);
-  d.addEventListener('close', () => refresh().then(() => done?.()));
-  const hub = guard(async folder => {
-    const h = await api('hub' + (folder ? '?folder=' + encodeURIComponent(folder) : '')), hl = $('#hl', d); if (folder || !$('#hf', d).value) $('#hf', d).value = h.folder;
-    if (!h.papers.length) { hl.innerHTML = `<p class="sub">${h.folder ? 'No papers were found in that folder.' : 'Type the folder where you keep robotics-hub, then Look.'}</p>`; return; }
-    hl.innerHTML = `<p class="sub">This copies entries with their PDFs, highlights and notes. Your hub isn't changed.</p><div class="toolbar"><button class="btn sm" data-all="1">Tick all</button><button class="btn sm" data-all="">Untick all</button></div><div style="max-height:300px;overflow:auto">${h.papers.map(p => `<label class="row" style="font-size:14px"><input type="checkbox" value="${esc(p.key)}"${p.have ? ' disabled' : !/^(book|solutions|notes)$/.test(p.kind) ? ' checked' : ''}><span class="grow">${esc(p.title)} <span class="sub">${esc(p.year)} · ${esc(p.kind)} · ${(p.size / 1e6).toFixed(1)} MB${p.have ? ' · already here' : ''}</span></span></label>`).join('')}</div><div class="toolbar"><button class="btn pri" id="hc">Copy the ticked ones</button></div>`;
-    $$('[data-all]', hl).forEach(b => b.addEventListener('click', () => $$('input:not([disabled])', hl).forEach(c => c.checked = !!b.dataset.all)));
-    $('#hc', hl).addEventListener('click', guard(async e => { const keys = $$('input:checked', hl).map(c => c.value); e.target.disabled = true; e.target.textContent = 'Copying…'; const r = await api('hub', { folder: h.folder, keys }); toast(`Copied ${plural(r.copied.length, 'entry').replace('entrys', 'entries')}`); hub(h.folder); }));
-  });
-  $('#hg', d).addEventListener('click', () => hub($('#hf', d).value.trim()));
-  $('#hf', d).addEventListener('keydown', e => { if (e.key === 'Enter') hub(e.target.value.trim()); }); hub();
-}

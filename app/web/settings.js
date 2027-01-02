@@ -1,7 +1,6 @@
 // Settings: when the reading clock runs, where the files are, and resets.
 import { KEYS, $, S, api, askText, copy, dialog, esc, guard, plural, refresh, setMain, sure, toast, when } from './ui.js';
 import { idleLimit, setIdle, setSettle, settleTime } from './clock.js';
-import { hubBox } from './papers.js';
 import { resetAll } from './reset.js';
 
 const opts = (l, now, name) => [...new Set([...l, now])].sort((a, b) => a - b).map(x => `<option value="${x}"${x === now ? ' selected' : ''}>${name(x)}</option>`).join('');
@@ -48,12 +47,11 @@ export function viewSettings() {
     <section class="card set"><h3>Reading timer</h3>${row('<label for="settle">Start after</label>', 'Time on one page. Selecting text, writing or asking starts it right away.', `<select class="inp" id="settle">${opts([15, 30, 60, 120], settleTime(), span)}</select>`)}
       ${row('<label for="idle">Pause after</label>', 'Time without scrolling, typing or moving the mouse.', `<select class="inp" id="idle">${opts([60, 120, 180, 300, 600], idleLimit(), span)}</select>`)}</section>
     <section class="card set"><h3>Keyboard shortcuts</h3>${KEYS}</section>
-    <section class="card set"><h3>Your files</h3>${row('Folder', `<code>${esc(S.root)}</code>`, '<button class="btn" id="cp">Copy path</button>')}
-      ${row('Robotics hub', 'Copy papers from it, with their PDFs, highlights and notes.', '<button class="btn" id="hb">Choose papers</button>')}</section>
+    <section class="card set"><h3>Your files</h3>${row('Folder', `<code>${esc(S.root)}</code>`, '<button class="btn" id="cp">Copy path</button>')}</section>
     <section class="card set"><h3>Semantic Scholar</h3><div id="sk"><p class="sub">Looking…</p></div></section>
     <section class="card set"><h3>Backups</h3><div id="baks"><p class="sub">Looking…</p></div></section>
     <section class="card set"><h3>Reset</h3>${row('All papers and books', 'You choose what to clear, such as reading time or highlights. To reset one, open it and use its … menu.', '<button class="btn danger" id="rp">Reset all</button>')}</section>`);
   $('#settle').addEventListener('change', e => setSettle(e.target.value)); $('#idle').addEventListener('change', e => setIdle(e.target.value));
-  $('#cp').addEventListener('click', () => copy(S.root)); $('#hb').addEventListener('click', () => hubBox()); $('#rp').addEventListener('click', resetAll);
+  $('#cp').addEventListener('click', () => copy(S.root)); $('#rp').addEventListener('click', resetAll);
   drawBackups(); drawKey();
 }
