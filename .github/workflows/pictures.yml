@@ -1,0 +1,17 @@
+# Temporary: takes pictures of the new layout for review. This branch is deleted afterwards.
+name: Pictures
+on: {push: {branches: [claude/calmer-layout-pictures]}}
+permissions: {contents: write}
+jobs:
+  pictures:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: sudo apt-get install -y -q fonts-liberation >/dev/null; npm install --no-save --no-package-lock --ignore-scripts playwright-core@1.66.1
+      - run: bash scratch/run.sh
+      - run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b claude/calmer-layout-results; git add -f out docs; git commit -q -m "Pictures"; git push -q -f origin HEAD:claude/calmer-layout-results

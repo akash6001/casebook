@@ -1,0 +1,40 @@
+// README pictures. Needs an EMPTY --data desk.  BASE=… CHROME=… PW=… OUT=<docs folder> node demo.mjs
+import { readFileSync } from 'node:fs'; const { chromium } = await import(process.env.PW); const B=process.env.BASE, OUT=process.env.OUT, here=new URL('.',import.meta.url).pathname;
+const b=await chromium.launch({executablePath:process.env.CHROME,args:['--no-sandbox']});
+const api=async(k,j,m='POST')=>(await fetch(B+'/api/'+k,{method:m,body:JSON.stringify(j)})).json();
+const q=await b.newPage(); await q.goto('file://'+here+'paper.html'); const pdf=await q.pdf({preferCSSPageSize:true,printBackground:true}); await q.close();
+const up=await (await fetch(B+'/api/upload',{method:'POST',body:pdf})).json();
+const file=async t=>{ const g=await b.newPage(); await g.setContent(`<h1>${t}</h1>`); const f=await g.pdf(); await g.close(); return (await (await fetch(B+'/api/upload',{method:'POST',body:f})).json()).upload; };
+const P=async(title,authors,year,added,status,tags,o={})=>api('paper',{meta:{title,authors,year,added,status,...o.meta},upload:o.upload||await file(title)}).then(async r=>{ await api('paper',{key:r.key,meta:{status,added}},'PUT'); for(const t of tags) await api('tag/papers',{name:t.replace('*',''),keys:[r.key],first:t.endsWith('*')}); return r.key; });
+await P('Ant Colony System: A Cooperative Learning Approach to the Traveling Salesman Problem','Dorigo, M.; Gambardella, L.',1997,'2026-12-03','to-read',['swarms','path planning']);
+await P('A New Approach to Linear Filtering and Prediction Problems','Kalman, R.',1960,'2026-12-05','to-read',['state estimation']);
+await P('A Formal Basis for the Heuristic Determination of Minimum Cost Paths','Hart, P.; Nilsson, N.; Raphael, B.',1968,'2026-12-07','to-read',['path planning']);
+await P('A Frontier-Based Approach for Autonomous Exploration','Yamauchi, B.',1997,'2026-12-08','reading',['exploration','mapping']);
+await P('Flocks, Herds, and Schools: A Distributed Behavioral Model','Reynolds, C.',1987,'2026-12-09','read',['swarms']);
+await P('Real-Time Obstacle Avoidance for Manipulators and Mobile Robots','Khatib, O.',1986,'2026-12-10','read',['obstacle avoidance','control']);
+const K=await P('Following Walls Home: Search with Very Small Flying Robots','Sample, A.; Example, B.',2026,'2026-12-12','reading',['tiny drones','exploration','wall following','odometry*','signal strength*'],{upload:up.upload});
+const cx=await b.newContext({viewport:{width:1360,height:850},deviceScaleFactor:1.5,colorScheme:'dark'}),p=await cx.newPage(); p.setDefaultTimeout(9000); p.on('pageerror',e=>console.log('ERR',e.message));
+await p.goto(B+`/#/paper/${K}?page=1`); await p.waitForSelector('.pg canvas'); await p.waitForTimeout(900); await p.getByRole('button',{name:'Got it'}).click().catch(()=>{});
+const mark=async(from,to,sel,then)=>{ await p.evaluate(([from,to])=>{ // the page's text can be in any pieces, so match letters and ignore spaces
+  const at=[]; let t=''; const w=document.createTreeWalker(document.querySelector('.pg .textLayer'),NodeFilter.SHOW_TEXT); while(w.nextNode()) [...w.currentNode.textContent].forEach((c,i)=>{ if(/\S/.test(c)){ t+=c; at.push([w.currentNode,i]); } });
+  const f=from.replace(/\s/g,''), z=to.replace(/\s/g,''), a=t.indexOf(f), e=t.indexOf(z,a)+z.length-1; if(a<0||e<a) throw new Error('not found: '+from);
+  at[a][0].parentElement.scrollIntoView({block:'center'}); const r=document.createRange(); r.setStart(...at[a]); r.setEnd(at[e][0],at[e][1]+1); getSelection().removeAllRanges(); getSelection().addRange(r); at[a][0].parentElement.dispatchEvent(new MouseEvent('mouseup',{bubbles:true})); },[from,to]); await p.waitForSelector('.selpop'); await p.click('.selpop '+sel); await then?.(); await p.waitForTimeout(500); };
+await mark('Received signal','closer','[data-c=yellow]:not([data-note])');
+await mark('range sensors saw','too early.','[data-ask]',async()=>{ await p.fill('#aq','Why does losing the wall make the drift worse?'); await p.keyboard.press('Enter'); });
+const st=async()=>(await fetch(B+'/api/state')).json(); let s=await st(); const Q=s.questions[0]; console.log(Q.title,Q.page,Q.y);
+const kid=async t=>(await api('question',{title:t,paper:K,page:1,y:Q.y,parent:Q.id,date:'2026-12-14'})).id;
+const k1=await kid('What is odometry drift?'); await kid('Could an optical flow camera reduce it?'); await api('question',{id:k1,answer:'The small errors in each movement estimate add up, so the position slowly goes wrong.',status:'answered',date:'2026-12-14'},'PUT');
+const y2=await p.evaluate(()=>{const g=document.querySelector('.pg').getBoundingClientRect(),x=document.querySelector('.hl i').getBoundingClientRect();return (x.top-g.top)/g.height;});
+await api('question',{title:'How many readings are enough to smooth the signal?',paper:K,page:1,y:y2-.02,date:'2026-12-14'});
+const shot=async(n,h,w,f)=>{ await p.goto('about:blank'); await p.goto(B+'/'+h); await p.waitForSelector(w); await p.waitForTimeout(1500); await f?.(); await p.waitForTimeout(300); await p.mouse.move(5,845); await p.screenshot({path:`${OUT}/${n}.png`}); };
+await shot('reading',`#/paper/${K}?page=1&tab=questions`,'.pg canvas',()=>p.evaluate(()=>{document.querySelector('#pages').scrollTop=170;}));
+const book=await b.newPage(); await book.setContent('<h1>Small Robots Indoors</h1><p>A handbook.</p><div style="break-before:page"><p>Without a wall to follow, nothing corrects the small errors in odometry, so the drift keeps growing until the robot meets something it knows.</p></div>'); const bp=await book.pdf(); await book.close();
+await api('paper',{meta:{title:'Small Robots Indoors',authors:'Example, B.',year:2021,added:'2026-12-02',shelf:'book',folder:'Robotics'},upload:(await (await fetch(B+'/api/upload',{method:'POST',body:bp})).json()).upload});
+await api('video',{link:'https://youtu.be/abcdefghijk',title:'Odometry drift, shown with a toy car',category:'Robotics',text:'Drives along a wall and then across an open floor.',channel:'Example channel'});
+await shot('question','#/question/'+Q.id,'#crop',async()=>{ await p.fill('#fq','odometry drift'); await p.waitForSelector('.hitline'); await p.evaluate(()=>document.activeElement.blur()); }); await shot('papers','#/papers','#tb tr'); await shot('prompts','#/prompts','.skills');
+await shot('add','#/desk','#addm',async()=>{ await p.click('#addm'); await p.fill('#ax','https://github.com/bitcraze/crazyflie-firmware\nhttps://youtu.be/abcdefghijk\narXiv:2209.14007'); });
+await shot('home','#/home','.robot',async()=>{ await p.click('.robot'); await p.waitForSelector('.says:not([hidden])'); await p.evaluate(()=>document.activeElement.blur()); });
+await api('people',{people:[['Reynolds','C.'],['Dorigo','M.'],['Khatib','O.']].map(([last,first])=>({last,first}))});
+{ const s=await st(), r=s.people.find(x=>/Reynolds/.test(JSON.stringify(x))); if(r) await api('person',{id:r.id,star:true},'PUT'); }
+await shot('people','#/people','.person');
+await b.close();
